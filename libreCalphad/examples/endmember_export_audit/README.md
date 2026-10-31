@@ -133,17 +133,28 @@ equivalent relational directions (`T >= 0` versus `0 <= T`). It does not reorder
 strictness, endpoints, fallback values, symbol assumptions, and noncommutative
 operand order remain significant.
 
-This is exact numeric-value normalization, **not a tolerance**. Even a tiny
-coefficient change from XML decimal rounding or a different log implementation
-still produces a finding; it is not automatically classified as harmless.
+Normalized expression comparisons use **`relative_tolerance: 1e-8` by default**,
+with **no absolute tolerance**. Corresponding numeric values match when
+`abs(a - b) <= relative_tolerance * max(abs(a), abs(b))`. This symmetric rule
+accepts small XML coefficient-rounding differences; it does not round the input
+values or rewrite their expressions. Zero versus a nonzero value still fails at
+the default tolerance, however small the nonzero value is.
+
+Set `"relative_tolerance": 0` on a native/runtime check for exact normalized
+numeric values, or supply another finite nonnegative relative tolerance.
+Conditions (including all interval bounds), exponents, and unconditional fallback
+values remain exact; branch priority and symbol assumptions are never relaxed.
+Commutative operands are matched one-to-one rather than greedily by numeric order.
 There is no algebraic simplification, reference-symbol resolution, or sampled
 thermodynamic comparison. Registry coefficient/literal checks retain their
-existing exact-value rules; expression text remains exact text.
+existing exact-value rules; phase-hint checks and expression text remain exact too.
 
 For representation-sensitive diagnostics, select `"comparison":
 "symbolic_structure"` explicitly. Runtime `"exact_text"` remains available too.
+Those modes always use zero effective tolerance, regardless of the numeric option.
 Reports preserve original `text`/`structure` snapshots and record the convention
-and, when both expressions were compared, `raw_structure_equal`. A normalized
+and effective `relative_tolerance`/`absolute_tolerance`, plus
+`raw_structure_equal` when both expressions were compared. A normalized
 pass can therefore show different original structures without hiding the inputs.
 Existing runtime plans selecting `symbolic_structure` remain strict until edited;
 native plans omitting `comparison` use the new normalized default.
@@ -241,8 +252,9 @@ as a scientific report. A zero exit code does not establish a complete export.
 - **Structural mismatch with similar printed expressions:** inspect `structure`
   evidence and `comparison` as well as text. Normalized comparisons accept equal
   integer/float values and condition ordering; strict structure comparisons do
-  not. Neither mode tolerates coefficient rounding, differing assumptions, or
-  changed masks. A mismatch is not automatically a physics discrepancy.
+  not. Normalized comparisons also accept corresponding numeric values within
+  the declared relative tolerance, but retain exact masks and assumptions. A
+  mismatch is not automatically a physics discrepancy.
 - **Runtime mismatch:** investigate source selection, mappings, builders, and
   loaded/consumer bindings. The finding does not prove caching was the cause.
 - **Magnetic hint mismatch:** do not change a phase-wide hint to accommodate one

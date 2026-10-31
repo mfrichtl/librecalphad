@@ -17,7 +17,8 @@ from libreCalphad.databases.endmember_registry_audit import (
     _coefficient, _literal_equal,
 )
 from libreCalphad.databases.endmember_runtime_audit import (
-    SymbolicComparison, _expression_snapshot, _expressions_equal,
+    DEFAULT_RELATIVE_TOLERANCE, SymbolicComparison, _effective_relative_tolerance,
+    _expression_snapshot, _expressions_equal,
 )
 
 if TYPE_CHECKING:
@@ -196,6 +197,7 @@ def compare_native_parameter(
     parse_expression: Callable[[str], object] | None = None,
     forbidden_parameter_types: tuple[str, ...] = (),
     comparison: SymbolicComparison = "representation_normalized",
+    relative_tolerance: float = DEFAULT_RELATIVE_TOLERANCE,
 ) -> AuditFinding:
     """Compare a direct order-zero native entry with its named fitted expectation.
 
@@ -204,9 +206,11 @@ def compare_native_parameter(
     by name, never from symbols/variable_values caches. The expected parameter
     window is [lower, upper), zero elsewhere. The default comparison ignores
     numerically equal integer/float storage and commutative ordering, retaining
-    exact numeric values, branch order, masks, and symbol assumptions. Strict
-    symbolic_structure remains available. Neither mode applies a tolerance,
-    algebraic simplification, or sampled thermodynamic comparison.
+    branch order, masks, and symbol assumptions. Numeric expression values use
+    relative_tolerance=1e-8 with no absolute tolerance; bounds, exponents, and
+    fallback values remain exact. Use relative_tolerance=0 for exact normalized
+    numeric values. Strict symbolic_structure remains available and always exact.
+    Neither mode applies algebraic simplification or thermodynamic sampling.
 
     normalization_basis documents why fitted values correspond to raw seed
     parameters. No scale/site-ratio correction is guessed or applied. Only exact
@@ -223,6 +227,7 @@ def compare_native_parameter(
         raise ValueError(
             "comparison must be 'symbolic_structure' or 'representation_normalized'."
         )
+    relative_tolerance = _effective_relative_tolerance(comparison, relative_tolerance)
     if (
         not isinstance(temperature_bounds, (tuple, list))
         or len(temperature_bounds) != 2
@@ -245,6 +250,7 @@ def compare_native_parameter(
         "temperature_bounds": [lower, upper],
         "normalization_basis": normalization_basis,
         "comparison": comparison, "scope": "direct_seed_records",
+        "relative_tolerance": relative_tolerance, "absolute_tolerance": 0.0,
         "fitted_model": _NATIVE_SOURCES[parameter_type][0],
         "fitted_parameter": _NATIVE_SOURCES[parameter_type][1],
         "forbidden_parameter_types": list(forbidden_parameter_types),
@@ -303,7 +309,7 @@ def compare_native_parameter(
         )
     if len(candidates) > 1:
         conflict = all(pair is not None for pair in pairs) and any(
-            not _expressions_equal(pair[0], pairs[0][0], comparison)
+            not _expressions_equal(pair[0], pairs[0][0], comparison, relative_tolerance)
             for pair in pairs[1:]
         )
         return _result(
@@ -319,7 +325,9 @@ def compare_native_parameter(
             expected=expected,
         )
     evidence["raw_structure_equal"] = expected_expr == pairs[0][0]
-    matches = _expressions_equal(expected_expr, pairs[0][0], comparison)
+    matches = _expressions_equal(
+        expected_expr, pairs[0][0], comparison, relative_tolerance
+    )
     return _result(
         check, evidence,
         "NATIVE_PARAMETER_MATCH" if matches else "NATIVE_PARAMETER_MISMATCH",

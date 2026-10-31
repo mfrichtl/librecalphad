@@ -364,7 +364,7 @@ def test_normalized_comparison_retains_meaningful_expression_differences(case, k
         condition = sp.And(temperature > 0, temperature < 1000)
         value, fallback = 2 * temperature, 0
         if kind == "value":
-            value = sp.Float("2.0000000000000004") * temperature
+            value = sp.Float("2.000001") * temperature
         elif kind == "bounds":
             condition = sp.And(temperature > 0, temperature < 1001)
         elif kind == "endpoint":
@@ -390,8 +390,91 @@ def test_normalized_comparison_retains_meaningful_expression_differences(case, k
     result = compare(
         case, build_expected=lambda entry: expected,
         comparison="representation_normalized",
+        relative_tolerance=0 if kind == "decimal_approximation" else 1e-8,
     )
     assert result.status == "failed"
+
+
+@pytest.mark.parametrize("expected,observed,tolerance,matches", [
+    (1, 1 + 5e-9, 1e-8, True), (1, 1 + 2e-8, 1e-8, False),
+    (-1, -1 - 5e-9, 1e-8, True),
+    (0, sp.Rational(1, 10**400), 1e-8, False),
+    (sp.Rational(1, 10**400), 0, 1e-8, False),
+    (7, 8, 0.125, True), (8, 7, 0.125, True), (7, 8, 0.124, False),
+    (10**400, 10**400 + 10**391, 1e-8, True),
+    (10**400, 10**400 + 10**393, 1e-8, False),
+    (sp.Rational(1, 10), sp.Float("0.1"), 1e-8, True),
+    (1, 1 + 5e-9, 0, False),
+])
+def test_normalized_numeric_tolerance_is_symmetric_relative_and_has_no_absolute_floor(
+    case, expected, observed, tolerance, matches
+):
+    _, _, runtime, options = case
+    runtime[options["runtime_key"]] = observed
+    result = compare(
+        case, build_expected=lambda entry: expected,
+        comparison="representation_normalized", relative_tolerance=tolerance,
+    )
+    assert (result.status == "passed") is matches
+    assert result.evidence["relative_tolerance"] == tolerance
+    assert result.evidence["absolute_tolerance"] == 0
+    json.dumps(result.to_dict(), allow_nan=False)
+
+
+@pytest.mark.parametrize("kind", ["condition", "exponent", "fallback"])
+def test_tiny_changes_to_expression_structure_remain_exact(case, kind):
+    _, _, runtime, options = case
+    temperature = sp.Symbol("T")
+    condition = temperature < 1000
+    value, fallback = temperature**2, sp.Integer(5)
+    expected = sp.Piecewise((value, condition), (fallback, True))
+    if kind == "condition":
+        condition = temperature < sp.Float("1000.000001")
+    elif kind == "exponent":
+        value = temperature**sp.Float("2.000000001")
+    else:
+        fallback = sp.Float("5.000000001")
+    runtime[options["runtime_key"]] = sp.Piecewise((value, condition), (fallback, True))
+    result = compare(
+        case, build_expected=lambda entry: expected,
+        comparison="representation_normalized",
+    )
+    assert result.status == "failed"
+
+
+def test_close_commutative_terms_use_a_complete_matching_not_greedy_order(case):
+    _, _, runtime, options = case
+    temperature = sp.Symbol("T")
+    def expression(coefficients):
+        return sp.Add(*(sp.Mul(value, temperature, evaluate=False)
+                        for value in coefficients), evaluate=False)
+    expected = expression((sp.Integer(1), sp.Rational(102, 100)))
+    observed = expression((sp.Rational(101, 100), sp.Rational(99, 100)))
+    runtime[options["runtime_key"]] = observed
+    result = compare(
+        case, build_expected=lambda entry: expected,
+        comparison="representation_normalized", relative_tolerance=0.02,
+    )
+    assert result.status == "passed"
+    runtime[options["runtime_key"]] = expression((sp.Rational(99, 100),) * 2)
+    assert compare(
+        case, build_expected=lambda entry: expected,
+        comparison="representation_normalized", relative_tolerance=0.02,
+    ).status == "failed"
+
+
+@pytest.mark.parametrize("tolerance", [-1, float("nan"), float("inf"), True, "1e-8"])
+def test_invalid_relative_tolerances_are_rejected(case, tolerance):
+    with pytest.raises(ValueError, match="relative_tolerance"):
+        compare(case, relative_tolerance=tolerance)
+
+
+def test_strict_runtime_comparisons_report_zero_effective_tolerance(case):
+    _, _, runtime, options = case
+    runtime[options["runtime_key"]] = 1 + 5e-9
+    result = compare(case, build_expected=lambda entry: 1)
+    assert result.status == "failed"
+    assert result.evidence["relative_tolerance"] == 0
 
 
 @pytest.mark.parametrize("kind", [

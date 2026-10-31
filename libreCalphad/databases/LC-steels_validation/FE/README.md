@@ -63,6 +63,11 @@ magnetic formula/extra-parameter inventory, and fit acceptance stay explicitly
 `not_checked`. Runtime checks need all four supplied tables: `plugin.stable`,
 `plugin.phase`, `consumer.stable`, and `consumer.phase`.
 
+The three native parameter checks declare relative tolerance `1e-8`, with no
+absolute tolerance; interval bounds/masks remain exact. Runtime checks in this
+draft still explicitly select strict `symbolic_structure`. See the shared guide
+for normalized runtime comparisons and per-check tolerance overrides.
+
 ## Models and fitting conventions
 
 ### Export through the reference-state plugin

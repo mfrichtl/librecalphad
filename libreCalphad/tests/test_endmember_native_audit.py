@@ -213,13 +213,72 @@ def test_equal_integer_float_values_and_condition_order_do_not_fail(case, kind, 
     assert compare(case, kind, comparison="symbolic_structure").status == "failed"
 
 
-def test_even_one_float_step_is_not_silently_tolerated(case):
+def test_one_float_step_passes_default_but_not_zero_tolerance(case):
     _, _, db, _ = case
     row = matching_row(case, "BMAGN")
     db._parameters.update(
         {"parameter": window(math.nextafter(2.0, math.inf))}, doc_ids=[row.doc_id]
     )
+    result = compare(case, "BMAGN")
+    assert result.status == "passed"
+    assert result.evidence["relative_tolerance"] == 1e-8
+    assert result.evidence["absolute_tolerance"] == 0
+    assert compare(case, "BMAGN", relative_tolerance=0).status == "failed"
+    strict = compare(case, "BMAGN", comparison="symbolic_structure")
+    assert strict.status == "failed"
+    assert strict.evidence["relative_tolerance"] == 0
+
+
+@pytest.mark.parametrize("kind,coefficient", [
+    ("THETA", 5.68205827952035),
+    ("BMAGN", 2.57531051532679),
+    ("TC", 1045.35253953725),
+])
+def test_xml_precision_rounding_passes_without_altering_parameters(
+    case, kind, coefficient
+):
+    _, models, db, _ = case
+    models["einstein"]["theta"][0] = 293.5530227028929
+    models["xiong"]["beta"][0] = 2.5753105153267883
+    models["xiong"]["Tc"][0] = 1045.352539537248
+    row = matching_row(case, kind)
+    db._parameters.update(
+        {"parameter": window(coefficient, upper=10000.0)}, doc_ids=[row.doc_id]
+    )
+    before = deepcopy(db._parameters.all())
+    assert compare(case, kind).status == "passed"
+    assert compare(case, kind, relative_tolerance=0).status == "failed"
+    assert db._parameters.all() == before
+
+
+@pytest.mark.parametrize("changed,expected_status", [
+    (2.0 * (1 + 5e-9), "passed"), (2.0 * (1 + 2e-8), "failed"),
+])
+def test_relative_tolerance_limits_native_value_changes(case, changed, expected_status):
+    _, _, db, _ = case
+    row = matching_row(case, "BMAGN")
+    db._parameters.update({"parameter": window(changed)}, doc_ids=[row.doc_id])
+    assert compare(case, "BMAGN").status == expected_status
+
+
+def test_tolerance_does_not_relax_native_bounds(case):
+    _, _, db, _ = case
+    row = matching_row(case, "BMAGN")
+    db._parameters.update(
+        {"parameter": window(2, upper=10000.00001)}, doc_ids=[row.doc_id]
+    )
     assert compare(case, "BMAGN").status == "failed"
+
+
+def test_tolerance_never_approves_duplicate_native_records(case):
+    target, _, db, _ = case
+    db.add_parameter(
+        "BMAGN", target.phase, target.constituent_array, 0, window(2.0 + 1e-9)
+    )
+    assert compare(case, "BMAGN").code == "NATIVE_PARAMETER_DUPLICATE"
+    assert compare(case, "BMAGN", relative_tolerance=0).code == (
+        "NATIVE_PARAMETER_CONFLICT"
+    )
 
 
 def test_duplicates_differing_only_in_representation_still_fail(case):
@@ -484,6 +543,9 @@ def test_compound_order_is_preserved_in_combined_report():
     ("temperature_bounds", (False, 100)), ("temperature_bounds", (0,)),
     ("forbidden_parameter_types", ("THETA",)),
     ("comparison", "guess"), ("comparison", "exact_text"),
+    ("relative_tolerance", -1), ("relative_tolerance", float("nan")),
+    ("relative_tolerance", float("inf")), ("relative_tolerance", True),
+    ("relative_tolerance", "1e-8"), ("relative_tolerance", 10**400),
 ])
 def test_invalid_configuration_is_rejected(case, option, value):
     with pytest.raises(ValueError):

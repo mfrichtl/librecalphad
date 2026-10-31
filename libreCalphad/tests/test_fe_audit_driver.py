@@ -199,10 +199,17 @@ def test_reports_are_reproducible_without_output_paths_or_timestamps(
     assert first == second
 
 
-def test_seed_rounding_is_reported_not_hidden_by_a_new_tolerance(
-    bundle, driver, tmp_path
+@pytest.mark.parametrize("tolerance,status", [
+    (None, "passed"), (1e-8, "passed"), (0, "failed"), (1e-16, "failed"),
+])
+def test_seed_rounding_respects_default_and_explicit_relative_tolerance(
+    bundle, driver, tmp_path, tolerance, status
 ):
-    path, _, fitted, registry, seed, tables = bundle
+    path, config, fitted, registry, seed, tables = bundle
+    if tolerance is not None:
+        spec = next(item for item in config["checks"]
+                    if item["check_id"] == "native.THETA")
+        spec["options"]["relative_tolerance"] = tolerance
     fitted["FE"]["BCC_A2"]["einstein"]["theta"][0] = 300.0
     registry["FE"]["einstein"]["theta"][0] = 300.0
     for name, data in (("fit.json", fitted), ("registry.json", registry)):
@@ -213,12 +220,20 @@ def test_seed_rounding_is_reported_not_hidden_by_a_new_tolerance(
         )}, lambda row: row["parameter_type"] == "THETA",
     )
     seed.to_file(path.parent / "inputs" / "seed.xml", if_exists="overwrite")
-    report = driver["audit_fe_export"](path, tmp_path / "report", runtime_tables=tables)
+    report = driver["audit_fe_export"](
+        save_plan(bundle), tmp_path / "report", runtime_tables=tables
+    )
     result = next(row for row in report["findings"]
                   if row["check_id"] == "native.THETA")
-    assert result["status"] == "failed"
-    assert result["code"] == "NATIVE_PARAMETER_MISMATCH"
+    assert result["status"] == status
+    assert result["code"] == (
+        "NATIVE_PARAMETER_MATCH" if status == "passed" else "NATIVE_PARAMETER_MISMATCH"
+    )
     assert result["evidence"]["comparison"] == "representation_normalized"
+    assert result["evidence"]["relative_tolerance"] == (
+        1e-8 if tolerance is None else tolerance
+    )
+    assert result["evidence"]["absolute_tolerance"] == 0
 
 
 def test_file_plan_can_normalize_native_and_runtime_representations(
@@ -349,6 +364,7 @@ def test_bcc_draft_declares_named_values_runtime_bindings_and_pending_checks():
     native = [spec["options"] for spec in specs if spec["kind"] == "native_parameter"]
     assert {options["parameter_type"] for options in native} == {"THETA", "BMAGN", "TC"}
     assert all(options["temperature_bounds"] == [0, 10000] for options in native)
+    assert all(options["relative_tolerance"] == 1e-8 for options in native)
     assert all("DRAFT" in options["normalization_basis"] for options in native)
     assert all(not options.get("forbidden_parameter_types", []) for options in native)
     pending = {spec["check_id"] for spec in specs if spec["kind"] == "not_checked"}
@@ -413,12 +429,14 @@ def test_example_and_guide_cover_normalized_and_strict_comparisons():
     assert selected
     assert all(spec["options"]["comparison"] == "representation_normalized"
                for spec in selected)
+    assert all(spec["options"]["relative_tolerance"] == 1e-8 for spec in selected)
     guide = (EXAMPLES / "README.md").read_text()
     for mode in ("representation_normalized", "symbolic_structure", "exact_text"):
         assert mode in guide
     assert "raw_structure_equal" in guide
     assert "Piecewise branches" in guide
-    assert "not a tolerance" in guide
+    assert "relative_tolerance: 1e-8" in guide
+    assert "no absolute tolerance" in guide
 
 
 @pytest.mark.parametrize("relative", [

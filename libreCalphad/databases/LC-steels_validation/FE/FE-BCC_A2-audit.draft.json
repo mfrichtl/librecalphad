@@ -178,6 +178,7 @@
       "kind": "native_parameter",
       "options": {
         "parameter_type": "THETA", "temperature_bounds": [0, 10000],
+        "relative_tolerance": 1e-8,
         "normalization_basis": "DRAFT raw native ln(einstein.theta) transfer, without site-ratio or molar scaling; effective Model and fitted Cp normalization remain unverified."
       }
     },
@@ -186,6 +187,7 @@
       "kind": "native_parameter",
       "options": {
         "parameter_type": "BMAGN", "temperature_bounds": [0, 10000],
+        "relative_tolerance": 1e-8,
         "normalization_basis": "DRAFT raw native xiong.beta transfer, without site-ratio or molar scaling; this does not validate magnetic Cp or its reference convention."
       }
     },
@@ -194,6 +196,7 @@
       "kind": "native_parameter",
       "options": {
         "parameter_type": "TC", "temperature_bounds": [0, 10000],
+        "relative_tolerance": 1e-8,
         "forbidden_parameter_types": [],
         "normalization_basis": "DRAFT raw native xiong.Tc transfer, without scaling; no assertion about absence of NT or other unmodeled parameter types is made."
       }
@@ -250,7 +253,7 @@
     "path_convention": "Paths are relative to this plan. The registry assumes the normally sibling librecalphad-refstates checkout; review if copied or installed elsewhere.",
     "registry_field_scope": "Check all five selected BCC models and their named values, including symbolic expression/bounds, the liquid_Cp fitting target, and legacy solid_enthalpy/solid_entropy fields. Their transfer does not establish independent Gibbs contributions or H/S offsets.",
     "excluded_metadata": ["fit/fix flags", "optimizer bounds and indices", "symbols", "variable_values", "Cp_fits.*", "HM_increment", "SM_increment"],
-    "native_window_review": "The draft mirrors the current native exporter window [0,10000), zero elsewhere. Review bounds and integer/float representation before live execution; no tolerance is introduced.",
+    "native_window_review": "The draft mirrors the current native exporter window [0,10000), zero elsewhere. Native normalized expression comparisons use relative_tolerance=1e-8 for numeric values, with no absolute tolerance. Bounds/masks remain exact after equal-value integer/float normalization; review normalization separately.",
     "pending_checks": {
       "thermodynamics.Cp": "Fitted versus effective pycalphad Cp, magnetic/melt boundaries, and XML round-trip parity are not implemented by this plan.",
       "thermodynamics.normalization": "Review seed site ratios and fitted/effective Model normalization independently; raw parameter transfer does not settle the convention.",

@@ -216,7 +216,7 @@ assert report["summary"]["complete"] is True
 ```text
 compare_runtime_reference(
     check, registry, runtime_references, *, registry_key, runtime_key,
-    runtime_name, build_expected, expectation_basis, comparison,
+    runtime_name, build_expected, expectation_basis, comparison, relative_tolerance=1e-8,
 ) -> AuditFinding
 ```
 
@@ -270,17 +270,31 @@ The comparison convention has no default:
   checks only text transfer, not mathematical validity or equivalence.
 - `representation_normalized`: supports the same symbolic inputs as
   `symbolic_structure` but compares representation-normalized tree keys. Integer,
-  rational, and floating atoms compare by exact rational numeric value, not
-  storage type or precision metadata. No decimal rounding or rational
-  approximation is performed: e.g. binary float `0.1` does not equal rational
-  `1/10`. Operand order is ignored for `And`/`Or` and commutative `Add`/`Mul`;
+  rational, and floating atoms retain their exact rational numeric values, not
+  storage type or precision metadata. Corresponding numeric values use
+  `relative_tolerance=1e-8` by default and zero absolute tolerance, with the
+  symmetric rule `abs(a-b) <= relative_tolerance * max(abs(a), abs(b))`.
+  Arithmetic on the exact rational values avoids floating overflow/underflow;
+  no decimal rounding, quantization, or rational approximation is performed.
+  Setting `relative_tolerance=0` restores exact normalized numeric matching (e.g.
+  binary float `0.1` then differs from rational `1/10`). Operand order is ignored
+  for `And`/`Or` and commutative `Add`/`Mul`;
   reversed relational spelling (`T >= 0` versus `0 <= T`) is normalized while
   preserving inequality strictness. Piecewise branch priority, fallback values,
   interval endpoints, symbol assumptions, and noncommutative operand order are
-  retained. No branches are rebuilt, simplified, merged, or dropped. Original
+  retained. Conditions, exponents, and unconditional fallback values always use
+  zero tolerance. Commutative numeric operands require a complete one-to-one
+  matching under the comparison, not greedy pairing or sorting by rounded values;
+  tolerant closeness is not a transitive equivalence relation. No branches are
+  rebuilt, simplified, merged, or dropped. Original
   text/structure evidence is preserved; `raw_structure_equal` records whether
-  the original converted expressions matched before normalization. No numerical
-  tolerance, algebraic equivalence test, or thermodynamic sampling is applied.
+  the original converted expressions matched before normalization. Evidence
+  includes the effective `relative_tolerance` and `absolute_tolerance`. Tolerances
+  must be finite, nonnegative Python numbers (not booleans). Strict
+  `symbolic_structure`/`exact_text` always use effective relative tolerance zero,
+  regardless of the supplied option. Registry coefficients/literals and native
+  phase hints remain exact. No algebraic equivalence test or thermodynamic
+  sampling is applied.
 
 Missing input dictionaries or a missing registry source yield `not_checked`;
 no expectation can be established from an absent source. Missing mappings,
@@ -354,7 +368,7 @@ The functions in `endmember_native_audit.py` consume an already-loaded pycalphad
 
 | Function | Scope |
 |---|---|
-| `compare_native_parameter(check, fitted_models, database, *, parameter_type, temperature_bounds, normalization_basis, parse_expression=None, forbidden_parameter_types=(), comparison="representation_normalized")` | Direct order-zero parameter records for the exact phase and ordered endmember. |
+| `compare_native_parameter(check, fitted_models, database, *, parameter_type, temperature_bounds, normalization_basis, parse_expression=None, forbidden_parameter_types=(), comparison="representation_normalized", relative_tolerance=1e-8)` | Direct order-zero parameter records for the exact phase and ordered endmember. |
 | `compare_native_magnetic_p(check, fitted_models, database, *, hint_name, expectation_basis)` | Named fitted `xiong.p` versus an explicitly selected phase-wide hint. |
 | `compare_native_phase_hint(check, database, *, hint_name, expected, expectation_basis)` | Exact literal equality of one explicitly selected phase-wide hint. |
 
@@ -378,9 +392,14 @@ precision metadata, explicitly select `comparison="symbolic_structure"`.
 Neither mode ignores changed branch order, endpoints, inequality strictness,
 fallbacks, or symbol assumptions. Raw text/structure snapshots remain unchanged;
 when both expressions are compared, evidence includes `raw_structure_equal`.
-THETA uses `math.log`; a differing numeric log/coefficient value still fails,
-even when caused by XML rounding. No numerical tolerance, algebraic
-simplification, or reference-symbol substitution is applied.
+THETA uses `math.log`; small numeric log/coefficient differences from XML rounding
+now pass within the default `relative_tolerance=1e-8`. The tolerance applies to
+corresponding numeric expression values, never interval bounds, exponents, or
+unconditional fallback values. No absolute tolerance is added. Set the per-check
+`relative_tolerance` option to zero for exact normalized values; strict structure
+mode always uses zero effective tolerance. Original values, raw structure, and
+effective tolerances remain in evidence. No algebraic simplification or
+reference-symbol substitution is applied.
 
 `normalization_basis` is required caller documentation, **not a verified unit
 conversion**. The checks compare raw parameter values; they do not multiply or
@@ -499,8 +518,8 @@ element/phase nesting or selects experimental datasets.
 | `registry_model` | `compare_registry_model`; explicit `registry_key`, `model`. |
 | `registry_parameter` | `compare_registry_parameter`; explicit key/model/parameter, optional `value_kind`. |
 | `registry_alias` | `compare_registry_alias`; explicit `registry_key`, `expected_alias`. |
-| `runtime_reference` | `compare_runtime_reference`; explicit registry/runtime keys, `runtime_name`, `expectation_basis`, `comparison`, and registered `builder` name or null. |
-| `native_parameter` | `compare_native_parameter`; explicit type/bounds/normalization basis, optional `comparison` (default `representation_normalized`), registered `parser` and JSON list `forbidden_parameter_types`. |
+| `runtime_reference` | `compare_runtime_reference`; explicit registry/runtime keys, `runtime_name`, `expectation_basis`, `comparison`, and registered `builder` name or null; optional `relative_tolerance` (default `1e-8` in normalized mode). |
+| `native_parameter` | `compare_native_parameter`; explicit type/bounds/normalization basis, optional `comparison` (default `representation_normalized`), `relative_tolerance` (default `1e-8`), registered `parser` and JSON list `forbidden_parameter_types`. |
 | `native_magnetic_p` | `compare_native_magnetic_p`; explicit `hint_name`, `expectation_basis`. |
 | `native_phase_hint` | `compare_native_phase_hint`; explicit `hint_name`, `expected`, `expectation_basis`. |
 | `not_checked` | Explicit planned placeholder with empty options; no comparison is attempted. |

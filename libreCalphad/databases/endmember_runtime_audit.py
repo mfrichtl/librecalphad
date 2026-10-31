@@ -7,6 +7,7 @@ thermodynamic equivalence, native contributions, or assessment approval.
 """
 
 from collections.abc import Callable, Mapping
+from fractions import Fraction
 import math
 from typing import Literal, TypeAlias
 
@@ -26,6 +27,19 @@ SymbolicComparison: TypeAlias = Literal[
 RuntimeComparison: TypeAlias = Literal[
     "symbolic_structure", "representation_normalized", "exact_text"
 ]
+DEFAULT_RELATIVE_TOLERANCE = 1e-8
+
+
+def _effective_relative_tolerance(comparison, value):
+    if type(value) not in (int, float) or value < 0:
+        raise ValueError("relative_tolerance must be a finite nonnegative number.")
+    try:
+        finite = math.isfinite(value)
+    except OverflowError:
+        finite = False
+    if not finite:
+        raise ValueError("relative_tolerance must be a finite nonnegative number.")
+    return float(value) if comparison == "representation_normalized" else 0.0
 
 
 def _normalized_expression_key(expression):
@@ -50,19 +64,80 @@ def _normalized_expression_key(expression):
                         else sp.StrictLessThan)
             args = tuple(reversed(args))
         children = tuple(key(child) for child in args)
-        if function in (sp.And, sp.Or) or (
+        unordered = function in (sp.And, sp.Or) or (
             function in (sp.Add, sp.Mul) and node.is_commutative is True
-        ):
+        )
+        if unordered:
             children = tuple(sorted(children, key=repr))
-        return ("node", function, children)
+        return ("node", function, children, unordered)
 
     return key(expression)
 
 
-def _expressions_equal(expected, observed, comparison):
-    if comparison == "representation_normalized":
+def _normalized_keys_equal(expected, observed, tolerance):
+    """Match corresponding numeric leaves, never conditions or branch structure."""
+    import sympy as sp
+    from sympy.functions.elementary.piecewise import ExprCondPair
+
+    if expected == observed:
+        return True
+    if expected[0] != observed[0]:
+        return False
+    if expected[0] == "number":
+        left, right = Fraction(*expected[1:]), Fraction(*observed[1:])
+        return abs(left - right) <= tolerance * max(abs(left), abs(right))
+    if expected[0] == "atom" or expected[1] != observed[1]:
+        return False
+    _, function, left, unordered = expected
+    _, _, right, other_unordered = observed
+    if len(left) != len(right) or unordered != other_unordered:
+        return False
+    if issubclass(function, sp.core.relational.Relational) or function in (
+        sp.And, sp.Or
+    ):
+        tolerance = Fraction(0)
+    if function == ExprCondPair:
+        # Conditions and unconditional fallback values remain exact.
+        branch_tolerance = Fraction(0) if left[1] == ("atom", "true") else tolerance
         return (
-            _normalized_expression_key(expected) == _normalized_expression_key(observed)
+            _normalized_keys_equal(left[0], right[0], branch_tolerance)
+            and _normalized_keys_equal(left[1], right[1], Fraction(0))
+        )
+    if function == sp.Pow:
+        return (
+            _normalized_keys_equal(left[0], right[0], tolerance)
+            and _normalized_keys_equal(left[1], right[1], Fraction(0))
+        )
+    if not unordered:
+        return all(_normalized_keys_equal(a, b, tolerance) for a, b in zip(left, right))
+
+    # Tolerant equality is not transitive. Find a complete one-to-one matching
+    # rather than relying on coefficient sorting or a greedy pairing.
+    candidates = [
+        [index for index, child in enumerate(right)
+         if _normalized_keys_equal(item, child, tolerance)]
+        for item in left
+    ]
+    assigned = {}
+    def assign(index, visited):
+        for candidate in candidates[index]:
+            if candidate in visited:
+                continue
+            visited.add(candidate)
+            if candidate not in assigned or assign(assigned[candidate], visited):
+                assigned[candidate] = index
+                return True
+        return False
+    return all(assign(index, set()) for index in range(len(left)))
+
+
+def _expressions_equal(
+    expected, observed, comparison, relative_tolerance=DEFAULT_RELATIVE_TOLERANCE
+):
+    if comparison == "representation_normalized":
+        return _normalized_keys_equal(
+            _normalized_expression_key(expected), _normalized_expression_key(observed),
+            Fraction(relative_tolerance),
         )
     return expected == observed
 
@@ -133,6 +208,7 @@ def compare_runtime_reference(
     build_expected: Callable[[JSONValue], object] | None,
     expectation_basis: str,
     comparison: RuntimeComparison,
+    relative_tolerance: float = DEFAULT_RELATIVE_TOLERANCE,
 ) -> AuditFinding:
     """Compare one supplied loaded reference with its registry-derived expectation.
 
@@ -147,7 +223,9 @@ def compare_runtime_reference(
     SymEngine objects/numbers; it does not simplify, resolve aliases, or evaluate
     sampled thermodynamics. representation_normalized additionally ignores equal
     integer/float storage, commutative ordering, and reversed relational spelling,
-    without numeric tolerances or reordering Piecewise branches.
+    with a default relative numeric tolerance of 1e-8 and no absolute tolerance.
+    Conditions, exponents, fallback values, and branch order remain exact.
+    Setting relative_tolerance=0 restores exact normalized numeric comparisons.
     exact_text requires nonempty strings on both sides
     and does no parsing/conversion. The convention has no implicit default.
 
@@ -179,12 +257,14 @@ def compare_runtime_reference(
         )
     if build_expected is not None and not callable(build_expected):
         raise TypeError("build_expected must be callable or None (unsupported).")
+    relative_tolerance = _effective_relative_tolerance(comparison, relative_tolerance)
     evidence = {
         "registry_key": registry_key,
         "runtime_key": key_evidence,
         "runtime_name": runtime_name,
         "expectation_basis": expectation_basis,
         "comparison": comparison,
+        "relative_tolerance": relative_tolerance, "absolute_tolerance": 0.0,
     }
 
     def finding(code, status, message, *, expected=None, observed=None):
@@ -258,7 +338,9 @@ def compare_runtime_reference(
         )
     observed_expression, observed = observed_pair
     evidence["raw_structure_equal"] = expected_expression == observed_expression
-    matches = _expressions_equal(expected_expression, observed_expression, comparison)
+    matches = _expressions_equal(
+        expected_expression, observed_expression, comparison, relative_tolerance
+    )
     return finding(
         "RUNTIME_REFERENCE_MATCH" if matches else "RUNTIME_REFERENCE_MISMATCH",
         "passed" if matches else "failed",
