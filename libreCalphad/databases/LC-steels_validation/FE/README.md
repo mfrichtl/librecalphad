@@ -1,6 +1,44 @@
 # Fe heat-capacity fitting
 
-From the repository root, with the package and ESPEI installed:
+## BCC candidate-fit driver
+
+From the repository root, with the package installed:
+
+```sh
+python3 libreCalphad/databases/LC-steels_validation/FE/FE-fit-bcc.py \
+  --datasets /path/to/ESPEI-datasets/datasets \
+  --models libreCalphad/databases/LC-steels_validation/FE/FE-params.json \
+  --output-dir /path/to/candidate-results/fe-bcc-001
+```
+
+All three paths are required. Relative paths use the current working directory;
+there are no implicit YAML/package-resource inputs. The output directory must be
+new, with an existing parent. This command selects active `BCC_A2`, `[FE, VA]`,
+`CPM` dataset JSON and uses only the `BCC_A2` model configuration. If Xiong is
+configured, `p` must already be fixed at `0.37`; conflicting inputs are rejected,
+not silently changed. A missing magnetic/melt model is not inserted automatically.
+
+The workflow is **select → fit candidate → save review bundle → stop**. Plots,
+residuals, optimizer/fit-quality diagnostics, provenance, and a Markdown report go
+only into the requested candidate directory. It does not update `FE-params.json`,
+`_fitted_params.json`, `_fit_diagnostics.json`, existing plots, registries, SER data,
+or databases. Inspect `report.md` even when the optimizer reports convergence.
+
+Exit status is 0 for converged or valid all-fixed candidates, 1 for saved
+non-converged/invalid candidates, and 2 for input/operational errors. A failed save
+can leave an explicitly incomplete directory; retry in a new directory.
+
+The narrow JSON reader does not import ESPEI or discover reference plugins. It
+validates one-pressure, one-manual-endmember `FE:VA` CPM arrays and converts numeric
+fields to floats without unit/site-ratio normalization. The default measurement
+basis is explicitly **as supplied, not independently verified**; override the
+declaration with `--normalization-basis` when appropriate. For input contracts,
+bundle contents, diagnostics/plot limitations, completion rules, and the staged
+workflow, see the shared [candidate-fit guide](../../../../docs/candidate-fitting.md).
+
+## Existing multi-phase fit-only helper
+
+The older `fit_cpm.py` interface is unchanged. With the package and ESPEI installed:
 
 ```sh
 python libreCalphad/databases/LC-steels_validation/FE/fit_cpm.py \
@@ -11,31 +49,25 @@ python libreCalphad/databases/LC-steels_validation/FE/fit_cpm.py \
 
 Choose `BCC_A2`, `FCC_A1`, `LIQUID`, or `GAS`. The command reads the phase settings from `FE-params.json` (override with `--params`) and selects matching Fe CPM datasets. It writes a fitted-parameters JSON file and a comparison plot to the output directory. Review the fit before using its parameters in the ESPEI workflow; the command does not update the database or reference states.
 
-## Combined BCC assessment script
+For BCC review bundles and reliable optimizer exit status, prefer `FE-fit-bcc.py`.
+The older helper does not provide the new candidate bundle/diagnostics contract.
 
-`FE-fit-bcc.py` is a separate, combined workflow. Its `FE-params.json` input,
-`_fitted_params.json` output, `_fit_diagnostics.json` output, and plots resolve
-relative to the script directory, regardless of the working directory. The
-dataset directory still comes from `system.datasets` in `run_param_gen.yaml`.
+## Archived combined BCC assessment workflow
 
-The script updates `FE.BCC_A2` in `_fitted_params.json`, preserving other entries.
-It separately updates `FE.BCC_A2` in `_fit_diagnostics.json` with optimizer
-success/status/message, iteration and evaluation counts, the optimizer parameter
-vector, the dimensionless relative-residual objective, and dataset references.
-Both files are written atomically **before plotting**, so a plotting failure does
-not lose the fit or its diagnostics. Fits that exhaust the iteration limit are
-still saved, and the existing downstream assessment behavior is unchanged.
+The former `FE-fit-bcc.py` body is preserved in `FE-fit-bcc-legacy.py` for reference.
+**It is not an approved exporter or a recommended way to promote a candidate.**
+Execution requires `--run-legacy-assessment` to acknowledge its assessment writes;
+`--help` or invocation without that flag cannot start the workflow. It is not an
+importable API and the new candidate driver never calls it.
 
-After saving and plotting, this script continues to update external reference-state
-files, regenerate databases, calculate properties, and adjust multi-phase offsets
-in `FE-params.json`. It is **not** a fit-only command. The saved Cp fit is a snapshot
-before those subsequent offset adjustments, not a final offset-calibrated assessment.
-
-TODOs:
-- Separate Cp fitting/persistence from the downstream assessment operations.
-- Define acceptance criteria and an approval mechanism before promoting fitted
-  results to assessment inputs or databases. Diagnostics currently record solver
-  status; they do not constitute approval.
+The archived body still uses script-relative model/shared-fit/plot paths and
+`run_param_gen.yaml` for datasets. It still saves shared fit artifacts before
+plotting, then writes companion registries/SER data and databases and adjusts
+four-phase offsets in `FE-params.json`. Known convergence-promotion, import caching,
+reference-convention, and underdetermined/mutable offset-solver issues remain
+uncorrected in this historical code. Its early Cp snapshot is not a final
+offset-calibrated assessment. Scientific acceptance and a separate, reviewed
+export/promotion workflow remain future work.
 
 ## Read-only export audit driver
 
@@ -68,6 +100,11 @@ absolute tolerance; interval bounds/masks remain exact. Runtime checks in this
 draft still explicitly select strict `symbolic_structure`. See the shared guide
 for normalized runtime comparisons and per-check tolerance overrides.
 
+The draft still reads the shared legacy `_fitted_params.json`, not a new candidate
+bundle. The new BCC driver deliberately leaves that artifact unchanged. Do not
+point the existing draft at `candidate.json` without a separately reviewed mapping;
+a candidate run does not automatically update or audit the assessment export.
+
 ## Models and fitting conventions
 
 ### Export through the reference-state plugin
@@ -84,7 +121,7 @@ process and check for stale symbols/unary parameters in the seed database.
 Current magnetic-parameter/formula and melt/two-state mismatches mean the existing
 combined scripts must not be treated as a verified, complete export workflow.
 
-To use numerical Debye fitting, supply a separate `--params` file with the phase's lattice entry replaced by `"debye": {"theta": [250, [200, 400], "fit"]}`. Use `[300, "fix"]` to hold theta fixed, or omit the bounds to use `(1e-6, 2500)` K. Select only one of `einstein`, `holzapfel`, and `debye`; theta and any custom lower bound must be positive. Debye fits can be plotted and saved as fitted-parameter JSON, but Gibbs reference-state generation and database parameter export are not implemented and explicitly reject these models. A Debye theta must not be substituted directly for pycalphad's Einstein theta.
+To use numerical Debye fitting, supply a separate `--models` file for the BCC driver (or `--params` for the older helper) with the phase's lattice entry replaced by `"debye": {"theta": [250, [200, 400], "fit"]}`. Use `[300, "fix"]` to hold theta fixed, or omit the bounds to use `(1e-6, 2500)` K. Select only one of `einstein`, `holzapfel`, and `debye`; theta and any custom lower bound must be positive. Debye fits can be plotted and saved, but Gibbs reference-state generation and database parameter export are not implemented and explicitly reject these models. A Debye theta must not be substituted directly for pycalphad's Einstein theta.
 
 Exact Debye Gibbs energy, enthalpy, and entropy are available numerically and as SymPy expressions through `libreCalphad.models.energy._debye_gibbs`, `_debye_enthalpy`, and `_debye_entropy`. These include zero-point energy `9R*theta/8` and use `S(0)=0`; enthalpy/entropy reference offsets must be added separately. Their integral expressions cannot be compiled by the current pycalphad/SymEngine backend, so these helpers do not enable database export. See the [energy expressions and usage](../../../../README.md#debye-gibbs-energy-enthalpy-and-entropy).
 

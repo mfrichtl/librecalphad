@@ -1,621 +1,205 @@
-from espei.datasets import load_datasets, recursive_glob
-from importlib import reload
-import importlib.resources as impresources
+"""Fit an unapproved BCC Fe Cp candidate and save a separate review bundle.
+
+No registry, SER metadata, database, shared fit artifact, or input configuration
+is updated. All paths are explicit and relative paths use the working directory.
+"""
+
+from __future__ import annotations
+
+import argparse
+from copy import deepcopy
+import hashlib
 import json
-from libreCalphad.atomic_io import write_json_atomic, write_xml_atomic
-from libreCalphad.databases.db_utils import load_database, upsert_db_param_from_models
-from libreCalphad.models.energy import (
-    calculate_offset,
-    calculate_transition_energies,
-    create_espei_custom_refstate_stable,
-    upsert_custom_refstate_json,
-)
-from libreCalphad.models.heat_capacity import fit_heat_capacity
-from libreCalphad.plotting import (
-    plot_calculated_gibbs_energies,
-    plot_calculated_heat_capacity,
-    plot_delta_energies,
-    plot_heat_capacity_from_models,
-)
-import matplotlib.pyplot as plt
-import numpy as np
-import os
-import pandas as pd
+import math
 from pathlib import Path
-from pycalphad import calculate, Database, variables as v
-from scipy.optimize import minimize
-import seaborn as sns
-from skopt import gp_minimize
-import symengine as se
-from tinydb import where
-import yaml
+from typing import TYPE_CHECKING
 
-FE_DIR = Path(__file__).resolve().parent
-
-param_gen_file = impresources.files("libreCalphad.databases") / "run_param_gen.yaml"
-with open(param_gen_file, "r") as f:
-    dataset_folder = yaml.safe_load(f)["system"]["datasets"]
-datasets = load_datasets(recursive_glob(dataset_folder))
-components = ["FE", "VA"]
-phase = ["BCC_A2"]
-query = (
-    (where("phases") == phase)
-    & (where("components") == components)
-    & (where("output") == "CPM")
-)
-search_results = datasets.search(query)
-
-param_input_file = FE_DIR / "FE-params.json"
-
-with open(param_input_file, "r") as f:
-    model_dict_input = json.load(f)
-min_fits, model_dict = fit_heat_capacity(
-    search_results, model_dict_input[phase[0]], verbose=True
-)
-T_melt = model_dict["melt"]["T_melt"][0]
-
-fitted_params_file = FE_DIR / "_fitted_params.json"
-if fitted_params_file.exists():
-    with fitted_params_file.open("r") as f:
-        params_json = json.load(f)
-else:
-    params_json = {"FE": {}}
-params_json.setdefault("FE", {})[phase[0]] = model_dict
-write_json_atomic(fitted_params_file, params_json, indent=4)
-
-# TODO: Define acceptance criteria and an approval step before promoting a fit
-# to assessment inputs/databases. For now, retain results even if not converged.
-if np.isscalar(min_fits):
-    fit_diagnostics = {
-        "success": bool(np.isfinite(min_fits)),
-        "status": 0 if np.isfinite(min_fits) else 1,
-        "message": "All parameters fixed; no optimization performed.",
-        "iterations": 0,
-        "evaluations": 1,
-        "parameters": [],
-        "objective": float(min_fits),
-    }
-else:
-    fit_diagnostics = {
-        "success": bool(min_fits.success),
-        "status": int(min_fits.status),
-        "message": str(min_fits.message),
-        "iterations": int(min_fits.nit),
-        "evaluations": int(min_fits.nfev),
-        "parameters": np.asarray(min_fits.x).tolist(),
-        "objective": float(min_fits.fun),
-    }
-fit_diagnostics.update(
-    {
-        "objective_name": "relative_residual_norm",
-        "objective_units": "dimensionless",
-        "dataset_count": len(search_results),
-        "references": sorted({dataset["reference"] for dataset in search_results}),
-    }
-)
-diagnostics_file = FE_DIR / "_fit_diagnostics.json"
-if diagnostics_file.exists():
-    with diagnostics_file.open("r") as f:
-        diagnostics_json = json.load(f)
-else:
-    diagnostics_json = {"FE": {}}
-diagnostics_json.setdefault("FE", {})[phase[0]] = fit_diagnostics
-write_json_atomic(diagnostics_file, diagnostics_json, indent=4)
-
-fig, ax = plot_heat_capacity_from_models(model_dict, datasets, phase, components)
-try:
-    fig.savefig(FE_DIR / "FE-BCC-CPM_fits.png")
-finally:
-    plt.close(fig)
+if TYPE_CHECKING:
+    from libreCalphad.fitting import CandidateFit
 
 
-# TODO: Separate Cp fitting/persistence from reference-state updates, database
-# generation, property validation, and multi-phase energy-offset fitting below.
-# Need to add the lattice stability for FE also, can directly write it to the json
-refstate_file = impresources.files("refstate") / "LCRefstates.json"
-with open(refstate_file, "r") as f:
-    refstate_dict = json.load(f)
-refstate_dict["FE-BCC_A2"] = "GHSERFE"
-write_json_atomic(refstate_file, refstate_dict, indent=True)
-
-# and update the SER
-ser_file = impresources.files("refstate") / "LCSERparams.json"
-with open(ser_file, "r") as f:
-    ser_dict = json.load(f)
-# ser_dict["FE"] = {"phase": "BCC_A2", "mass": 55.847, "H298": H298, "S298": S298}
-write_json_atomic(ser_file, ser_dict, indent=True)
-
-# Update the refstate file
-refstate_file = impresources.files("refstate") / "LCRefstates.json"
-
-# Add the fitted refstate results
-# Not passing the phase as a kwarg makes libreCalphad assume this is a stable phase Gibbs energy expression
-upsert_custom_refstate_json(refstate_file, "FE", min_fits, model_dict=model_dict)
-
-# load espei to load the new definition
-import espei
-
-# Now let's update the input dbf
-input_db_file = impresources.files("libreCalphad.databases") / "LC-steels-input.xml"
-input_dbf = Database(input_db_file)
-species_dict = {sp.name: sp for sp in input_dbf.species}
-constituent_array = ((species_dict["FE"],), (species_dict["VA"],))
-input_dbf = upsert_db_param_from_models(
-    input_dbf, model_dict, "BCC_A2", constituent_array
-)
-write_xml_atomic(input_db_file, input_dbf)
-
-
-phase_model_file = impresources.files("libreCalphad.databases") / "phase_models.json"
-with open(phase_model_file, "r") as f:
-    phase_models = json.load(f)
-
-reload(espei)
-dbf = espei.generate_parameters(
-    phase_models, datasets, "LCRefState", "linear", dbf=input_dbf
-)
-db_file = impresources.files("libreCalphad.databases") / "LC-steels-thermo.xml"
-write_xml_atomic(db_file, dbf)
-
-# now let's calculate some stuffs
-H298 = (
-    calculate(dbf, components, "BCC_A2", T=298.15, P=101325, N=1, output="HM")
-    .HM.squeeze()
-    .values
-)
-S298 = (
-    calculate(dbf, components, "BCC_A2", T=298.15, P=101325, N=1, output="SM")
-    .SM.squeeze()
-    .values
-)
-LCSER_json = impresources.files("refstate") / "LCSERparams.json"
-with open(LCSER_json, "r") as f:
-    LCSER_dict = json.load(f)
-LCSER_dict["FE"] = {
-    "phase": phase[0],
-    "mass": 55.845,
-    "H298": float(H298),
-    "S298": float(S298),
-}
-
-write_json_atomic(LCSER_json, LCSER_dict, indent=4)
-
-# Reload ESPEI to use his new refstate data
-# doesn't seem to work
-reload(espei)
-
-melt_calc_HM = calculate(
-    dbf, components, phase, T=T_melt - 0.01, P=101325, N=1, output="HM"
-)
-melt_calc_SM = calculate(
-    dbf, components, phase, T=T_melt - 0.01, P=101325, N=1, output="SM"
-)
-melt_calc_CPM = calculate(
-    dbf, components, phase, T=T_melt - 0.01, P=101325, N=1, output="heat_capacity"
-)
-print(f"Melt HM={melt_calc_HM.HM.squeeze().values}")
-print(f"Melt SM={melt_calc_SM.SM.squeeze().values}")
-print(f"Melt CPM={melt_calc_CPM.heat_capacity.squeeze().values}")
-
-with open(param_input_file, "r") as f:
-    model_dict_input = json.load(f)
-melt_HM_min = calculate_transition_energies(dbf, components, phase, T_melt, "HM")
-print(f"Melt enthalpy offset required = {melt_HM_min.x[0]} J/mol-formula")
-# model_dict_input[phase[0]]["melt"]["solid_enthalpy"][0] = (
-#     model_dict_input[phase[0]]["melt"]["solid_enthalpy"][0] + melt_HM_min.x[0]
-# )
-melt_SM_min = calculate_transition_energies(dbf, components, phase, T_melt, "SM")
-print(f"Melt entropy offset required = {melt_SM_min.x[0]} J/mol-K-formula")
-# model_dict_input[phase[0]]["melt"]["solid_entropy"][0] = (
-#     model_dict_input[phase[0]]["melt"]["solid_entropy"][0] + melt_SM_min.x[0]
-# )
-write_json_atomic(param_input_file, model_dict_input, indent=4)
-# Plot CPM
-query = (
-    (where("phases") == phase)
-    & (where("components") == components)
-    & (where("output") == "CPM")
-)
-search_results = datasets.search(query)
-phases = ["BCC_A2", "FCC_A1", "GAS", "LIQUID"]
-fig, ax = plt.subplots(figsize=(8, 6))
-plot_calculated_heat_capacity(
-    dbf, components, phases, {v.T: (0, 2500, 2), v.P: 101325, v.N: 1}, fig=fig, ax=ax
-)
-fig.savefig(FE_DIR / "CPM-CALC-all_phases.png")
-plt.close()
-
-fig, ax = plt.subplots(figsize=(8, 6))
-plot_calculated_heat_capacity(
-    dbf,
-    components,
-    ["BCC_A2"],
-    {v.T: (0, 2500, 2), v.P: 101325, v.N: 1},
-    datasets=search_results,
-    fig=fig,
-    ax=ax,
-)
-plt.savefig(FE_DIR / f"CPM-CALC-FE-{phase[0]}.png")
-plt.close()
-
-# Enthalpy plotting
-
-query = (
-    (where("phases") == phase)
-    & (where("components") == components)
-    & (where("output") == "HM")
-)
-search_results = datasets.search(query)
-
-
-enthalpy_df = pd.DataFrame()
-for result in search_results:
-    res_dict = {
-        "T": result["conditions"]["T"],
-        "HM_meas": np.array(result["values"]).squeeze(),
-        "reference": result["reference"],
-    }
-    enthalpy_calc_arr = np.array([])
-    for temp in result["conditions"]["T"]:
-        enthalpy_calc = calculate(
-            dbf, components, phase, T=temp, P=101325, N=1, output="HM"
-        )
-        enthalpy_calc_arr = np.append(
-            enthalpy_calc_arr, enthalpy_calc.HM.squeeze().values
-        )
-    res_dict["HM_calc"] = enthalpy_calc_arr
-
-    if enthalpy_df.empty:
-        enthalpy_df = pd.DataFrame(res_dict)
-    else:
-        enthalpy_df = pd.concat(
-            [enthalpy_df, pd.DataFrame(res_dict)], ignore_index=True
-        )
-enthalpy_df["HM_error"] = enthalpy_df["HM_meas"] - enthalpy_df["HM_calc"]
-hm_fits = calculate_offset(enthalpy_df["T"], enthalpy_df["HM_error"])
-print(
-    f"Enthalpy calculation is {hm_fits[0][0]} J/mol-formula different than measurements."
+NORMALIZATION_BASIS = (
+    "Cp on the supplied FE-VA experimental measurement basis; "
+    "no unit or site-ratio conversion applied; normalization not independently verified"
 )
 
-query = (
-    (where("phases") == phase)
-    & (where("components") == components)
-    & (where("output") == "DH")
-)
-search_results = datasets.search(query)
 
-for result in search_results:
-    res_dict = {
-        "T": result["conditions"]["T"],
-        "HM_meas": np.array(result["values"]).squeeze() - H298,
-        "reference": result["reference"],
-    }
-    enthalpy_calc_arr = np.array([])
-    for temp in result["conditions"]["T"]:
-        enthalpy_calc = calculate(
-            dbf, components, phase, T=temp, P=101325, N=1, output="HM"
-        )
-        enthalpy_calc_arr = np.append(
-            enthalpy_calc_arr, enthalpy_calc.HM.squeeze().values - H298
-        )
-    res_dict["HM_calc"] = enthalpy_calc_arr
-
-    if enthalpy_df.empty:
-        enthalpy_df = pd.DataFrame(res_dict)
-    else:
-        enthalpy_df = pd.concat(
-            [enthalpy_df, pd.DataFrame(res_dict)], ignore_index=True
-        )
-
-fig, ax = plt.subplots()
-calc_res = calculate(
-    dbf,
-    components,
-    phase,
-    T=(0.5, np.max(enthalpy_df["T"]) + 200, 2),
-    P=101325,
-    N=1,
-    output="HM",
-)
-ax.plot(calc_res.T, calc_res.HM.squeeze())
-sns.scatterplot(enthalpy_df, x="T", y="HM_meas", hue="reference", ax=ax)
-ax.set_xlabel("Temperature (K)")
-ax.set_ylabel("Enthalpy (J/mol-formula)")
-ax.legend()
-fig.tight_layout()
-plt.savefig(FE_DIR / f"HM-CALC-FE-{phase[0]}.png")
-plt.close()
-
-parity_array = np.linspace(
-    np.min(enthalpy_df["HM_meas"]) - 100, np.max(enthalpy_df["HM_meas"]) + 100
-)
-fig, ax = plt.subplots()
-sns.scatterplot(enthalpy_df, x="HM_meas", y="HM_calc", hue="reference", ax=ax)
-ax.plot(parity_array, parity_array)
-ax.set_xlabel("Measured Enthalpy (J/mol-formula)")
-ax.set_ylabel("Calculated Enthalpy (J/mol-formula)")
-ax.legend()
-fig.tight_layout()
-plt.savefig(FE_DIR / f"HM-parity_plot-FE-{phase[0]}.png")
-plt.close()
-
-fig, ax = plt.subplots()
-sns.scatterplot(enthalpy_df, x="T", y="HM_error", hue="reference", ax=ax)
-ax.set_xlabel("Temperature (K)")
-ax.set_ylabel("Enthalpy Error (J/mol-formula)")
-ax.legend()
-fig.tight_layout()
-plt.savefig(FE_DIR / f"HM-error_plot-FE-{phase[0]}.png")
-plt.close()
-
-# Entropy plotting
-
-entropy_df = pd.DataFrame()
-query = (
-    (where("phases") == phase)
-    & (where("components") == components)
-    & (where("output") == "SM")
-)
-search_results = datasets.search(query)
-
-fig, ax = plt.subplots()
-calc_res = calculate(
-    dbf, components, phase, T=(0.5, 2000, 2), P=101325, N=1, output="SM"
-)
-ax.plot(calc_res.T, calc_res.SM.squeeze())
-for result in search_results:
-    res_dict = {
-        "T": result["conditions"]["T"],
-        "SM_meas": np.array(result["values"]).squeeze(),
-        "reference": result["reference"],
-    }
-    entropy_calc_arr = np.array([])
-    for temp in result["conditions"]["T"]:
-        entropy_calc = calculate(
-            dbf, components, phase, T=temp, P=101325, N=1, output="SM"
-        )
-        entropy_calc_arr = np.append(entropy_calc_arr, entropy_calc.SM.squeeze().values)
-    res_dict["SM_calc"] = entropy_calc_arr
-
-    if entropy_df.empty:
-        entropy_df = pd.DataFrame(res_dict)
-    else:
-        entropy_df = pd.concat([entropy_df, pd.DataFrame(res_dict)], ignore_index=True)
-entropy_df["SM_error"] = entropy_df["SM_meas"] - entropy_df["SM_calc"]
-sm_fits = calculate_offset(entropy_df["T"], entropy_df["SM_error"])
-print(
-    f"Entropy calculation is {sm_fits[0][0]} J/mol-K-formula different than measurements."
-)
-query = (
-    (where("phases") == phase)
-    & (where("components") == components)
-    & (where("output") == "DS")
-)
-search_results = datasets.search(query)
-
-for result in search_results:
-    res_dict = {
-        "T": result["conditions"]["T"],
-        "SM_meas": np.array(result["values"]).squeeze() + S298,
-        "reference": result["reference"],
-    }
-    entropy_calc_arr = np.array([])
-    for temp in result["conditions"]["T"]:
-        entropy_calc = calculate(
-            dbf, components, phase, T=temp, P=101325, N=1, output="SM"
-        )
-        entropy_calc_arr = np.append(entropy_calc_arr, entropy_calc.SM.squeeze().values)
-    res_dict["SM_calc"] = entropy_calc_arr
-
-    if entropy_df.empty:
-        entropy_df = pd.DataFrame(res_dict)
-    else:
-        entropy_df = pd.concat([entropy_df, pd.DataFrame(res_dict)], ignore_index=True)
+def _number(value, name, *, finite=False):
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError(f"{name} must be numeric.")
+    try:
+        value = float(value)
+    except (ValueError, OverflowError) as exc:
+        raise ValueError(f"{name} must be numeric.") from exc
+    if finite and not math.isfinite(value):
+        raise ValueError(f"{name} must be finite.")
+    return value
 
 
-fig, ax = plt.subplots()
-sns.scatterplot(entropy_df, x="T", y="SM_meas", hue="reference", ax=ax)
-ax.plot(calc_res.T, calc_res.SM.squeeze())
-ax.set_xlabel("Temperature (K)")
-ax.set_ylabel("Entropy (J/mol-formula-K)")
-ax.legend()
-fig.tight_layout()
-plt.savefig(FE_DIR / f"SM-CALC-FE-{phase[0]}.png")
-
-fig, ax = plt.subplots()
-sns.scatterplot(entropy_df, x="T", y="SM_error", hue="reference", ax=ax)
-ax.set_xlabel("Temperature (K)")
-ax.set_ylabel("Enthalpy Error (J/mol-K-formula)")
-ax.legend()
-fig.tight_layout()
-plt.savefig(FE_DIR / f"SM-error_plot-FE-{phase[0]}.png")
-plt.close()
-
-# Gibbs plotting
-query = (
-    (where("phases") == phase)
-    & (where("components") == components)
-    & (where("output") == "GM")
-)
-search_results = datasets.search(query)
-calc_res = calculate(
-    dbf, components, phase, T=(0.5, 2000, 2), P=101325, N=1, output="GM"
-)
-
-fig, ax = plt.subplots()
-for result in search_results:
-    ax.scatter(
-        result["conditions"]["T"],
-        np.array(result["values"]).squeeze(),
-        label=result["reference"],
-    )
-ax.plot(calc_res.T, calc_res.GM.squeeze())
-ax.set_xlabel("Temperature (K)")
-ax.set_ylabel("Gibbs energy (J/mol-formula)")
-ax.legend()
-fig.tight_layout()
-fig.savefig(FE_DIR / f"GM-CALC-{phase[0]}.png")
-
-fig, ax = plt.subplots(figsize=(6, 4))
-conditions = {v.T: (0.5, 4000, 5), v.P: 101325, v.N: 1}
-plot_calculated_gibbs_energies(
-    dbf, ["FE", "VA"], phases, conditions, print_transition_temps=True, fig=fig, ax=ax
-)
-fig.savefig(FE_DIR / "GM-CALC-all_phases.png")
-plt.close()
-
-# BCC_A2 - FCC_A1
-dg_phases = ["BCC_A2", "FCC_A1"]
-# DG
-dg_conditions = {v.T: (0.5, 2000, 2), v.P: 101325, v.N: 1}
-fig, ax = plt.subplots()
-plot_delta_energies(
-    dbf, components, dg_phases, dg_conditions, datasets, output="GM", fig=fig, ax=ax
-)
-plt.savefig(FE_DIR / "DG-BCC_A2-FCC_A1.png")
-plt.close()
-
-# DH data
-fig, ax = plt.subplots()
-plot_delta_energies(
-    dbf, components, dg_phases, conditions, datasets, output="HM", fig=fig, ax=ax
-)
-plt.savefig(FE_DIR / "DH-BCC_A2-FCC_A1.png")
-plt.close()
-
-# error_df = pd.DataFrame(error_dict)
-fig, ax = plt.subplots()
-# sns.scatterplot(data=error_df, x="T", y="DH_error", hue="reference")
-# ax.set_xlabel("Temperature (K)")
-# ax.set_ylabel(
-#     r"Error in $\Delta H^{\mathrm{\alpha} \rightarrow \mathrm{\gamma}}$ (J/mol)"
-# )
-# ax.legend()
-# fig.tight_layout()
-plot_delta_energies(
-    dbf,
-    components,
-    dg_phases,
-    conditions,
-    datasets,
-    output="HM",
-    error=True,
-    fig=fig,
-    ax=ax,
-)
-plt.savefig(FE_DIR / "DH-error-BCC_A2-FCC_A1.png")
-plt.close()
-
-# melting point
-"""
-TODO: create a function to fine-tune the enthalpy and entropy offsets (E0) for each phase so that I
-can dial in the transition temperatures as close as possible.
-
-I think this will just require a single initial calculation of enthalpy and entropy for each phase in the transition and then a minimization of the energy differences by adjusting each phase enthalpy and entropy.
-
-I think I can simultaneously adjust this for multiple phases to get as close as possible for a given CPM fit of each phase.
-"""
+def _prepare_dataset(dataset, label):
+    """Validate/convert only the supported one-pressure, one-endmember CPM shape."""
+    result = deepcopy(dataset)
+    conditions = result.get("conditions")
+    solver = result.get("solver")
+    if not isinstance(conditions, dict) or not isinstance(solver, dict):
+        raise ValueError(f"{label}: conditions and a manual endmember solver required.")
+    if solver.get("mode") != "manual" or solver.get("sublattice_configurations") != (
+        [["FE", "VA"]]
+    ):
+        raise ValueError(f"{label}: expected one manual FE:VA endmember configuration.")
+    ratios = solver.get("sublattice_site_ratios")
+    if not isinstance(ratios, list) or len(ratios) != 2:
+        raise ValueError(f"{label}: two positive sublattice site ratios required.")
+    solver["sublattice_site_ratios"] = [
+        _number(value, f"{label} site ratio", finite=True) for value in ratios
+    ]
+    if any(value <= 0 for value in solver["sublattice_site_ratios"]):
+        raise ValueError(f"{label}: site ratios must be positive.")
+    temperatures = conditions.get("T")
+    if not isinstance(temperatures, list):
+        temperatures = [temperatures]
+    if not temperatures:
+        raise ValueError(f"{label}: at least one temperature required.")
+    temperatures = [_number(t, f"{label} T", finite=True) for t in temperatures]
+    if any(t < 0 for t in temperatures):
+        raise ValueError(f"{label}: temperatures must be nonnegative.")
+    pressure = conditions.get("P")
+    pressures = pressure if isinstance(pressure, list) else [pressure]
+    if len(pressures) != 1:
+        raise ValueError(f"{label}: exactly one positive pressure required.")
+    pressure_value = _number(pressures[0], f"{label} P", finite=True)
+    if pressure_value <= 0:
+        raise ValueError(f"{label}: exactly one positive pressure required.")
+    conditions["P"] = [pressure_value] if isinstance(pressure, list) else pressure_value
+    conditions["T"] = temperatures
+    values = result.get("values")
+    if (
+        not isinstance(values, list) or len(values) != 1
+        or not isinstance(values[0], list) or len(values[0]) != len(temperatures)
+        or any(not isinstance(row, list) or len(row) != 1 for row in values[0])
+    ):
+        raise ValueError(f"{label}: CPM values must have shape (1, number of T, 1).")
+    # As in ESPEI's numeric cleaning, retain nonfinite observations for the fitter
+    # to classify as an invalid result; never drop them or change their weight.
+    result["values"] = [[[_number(row[0], f"{label} CPM")] for row in values[0]]]
+    if not isinstance(result.get("reference"), str) or not result["reference"].strip():
+        raise ValueError(f"{label}: a nonempty reference string required.")
+    return result
 
 
-def _solve_for_HM_SM_offsets(x, dbf, components, transition_list, phase_dict):
-    # x[0]: phases[0] HM offset
-    # x[1]: phases[0] SM offset
-    # x[2]: phases[1] HM offset
-    # x[3]: phases[1] SM offset
-    # x[n-1]: phases[n] HM offset
-    # x[n]: phases[n] SM offset
-    gibbs_diffs = []
-    for transition_dict in transition_list:
-        conditions = transition_dict["conditions"]
-        phases = transition_dict["phases"]
-        gibbs_energies = []
-        for i in range(len(phases)):
-            phase = phases[i]
-            phase_energies = []
-            phase_idx = phase_dict[phase]["x_idx"]
-
-            gibbs_energies.append(
-                transition_dict[phase]["HM"]
-                + x[phase_idx[0]]
-                - conditions[v.T] * (transition_dict[phase]["SM"] + x[phase_idx[1]])
-            )
-            phase_dict[phase]["HM_offset"] = x[phase_idx[0]]
-            phase_dict[phase]["SM_offset"] = x[phase_idx[1]]
-            phase_dict[phase]["GM"] = gibbs_energies[i]
-        if len(gibbs_energies) == 2:
-            gibbs_diffs.append(np.abs(gibbs_energies[0] - gibbs_energies[1]))
-        else:
-            raise NotImplementedError(
-                f"Solving for transitions of {len(gibbs_energies)} phases not yet implemented"
-            )
-    return np.sqrt(np.mean(np.square(gibbs_diffs)))
-
-
-transition_list = [
-    {"conditions": {v.T: 1185, v.N: 1, v.P: 101325}, "phases": ["BCC_A2", "FCC_A1"]},
-    {"conditions": {v.T: 1667, v.N: 1, v.P: 101325}, "phases": ["BCC_A2", "FCC_A1"]},
-    {"conditions": {v.T: 1811, v.N: 1, v.P: 101325}, "phases": ["BCC_A2", "LIQUID"]},
-    {"conditions": {v.T: 3132, v.N: 1, v.P: 101325}, "phases": ["LIQUID", "GAS"]},
-]
-
-
-phase_dict = {}
-bounds = []
-for transition_dict in transition_list:
-    phases = transition_dict["phases"]
-    conditions = transition_dict["conditions"]
-    for phase in phases:
-        transition_dict[phase] = {"HM": 0, "SM": 0}
-        if phase not in list(phase_dict.keys()):
-            phase_dict[phase] = {
-                "x_idx": [
-                    2 * len(list(phase_dict.keys())),
-                    2 * len(list(phase_dict.keys())) + 1,
-                ]
-            }
-            bounds.append((-np.inf, np.inf))
-            bounds.append((-np.inf, np.inf))
-        for energy in ["HM", "SM"]:
-            calc_res = calculate(
-                dbf,
-                components,
-                phase,
-                T=conditions[v.T],
-                P=conditions[v.P],
-                N=conditions[v.N],
-                output=energy,
-            )
-            transition_dict[phase][energy] = getattr(calc_res, energy).values.squeeze()
-
-x0 = np.zeros(2 * len(list(phase_dict.keys())))
-min_fits = minimize(
-    _solve_for_HM_SM_offsets,
-    x0=x0,
-    args=(dbf, components, transition_list, phase_dict),
-    method="Nelder-Mead",
-    options={"adaptive": True, "disp": True},
-)
-# min_fits = gp_minimize(_solve_for_HM_SM_offsets, bounds, acq_func="EI", x0=x0)
-
-print(min_fits)
-print(phase_dict)
-with open(param_input_file, "r") as f:
-    model_dict_input = json.load(f)
-for phase, values in phase_dict.items():
-    offset_dict = model_dict_input[phase]["offset"]
-    for energy in ["HM", "SM"]:
-        offset_list = offset_dict[energy]
-        if f"{energy}_increment" in list(offset_dict.keys()):
-            last_inc = offset_dict[f"{energy}_increment"]
-        else:
-            last_inc = 0
-        if last_inc == phase_dict[phase][f"{energy}_offset"]:
-            # need to run the script again to update the calcs
+def _load_bcc_datasets(directory):
+    selected, sources = [], []
+    for path in sorted(directory.rglob("*.json")):
+        if not path.is_file():
             continue
-        else:
-            offset_dict[energy] = [
-                offset_list[0] + phase_dict[phase][f"{energy}_offset"],
-                "fix",
-            ]
-            offset_dict[f"{energy}_increment"] = phase_dict[phase][f"{energy}_offset"]
-write_json_atomic(param_input_file, model_dict_input, indent=4)
+        label = path.relative_to(directory).as_posix()
+        raw = path.read_bytes()
+        try:
+            dataset = json.loads(raw)
+        except (ValueError, UnicodeError) as exc:
+            raise ValueError(f"Invalid dataset JSON: {label}") from exc
+        if not isinstance(dataset, dict) or not (
+            dataset.get("phases") == ["BCC_A2"]
+            and dataset.get("components") == ["FE", "VA"]
+            and dataset.get("output") == "CPM"
+        ):
+            continue
+        if type(dataset.get("disabled", False)) is not bool:
+            raise ValueError(f"{label}: disabled must be a boolean.")
+        if dataset.get("disabled", False):
+            continue
+        selected.append(_prepare_dataset(dataset, label))
+        sources.append({"dataset": label, "sha256": hashlib.sha256(raw).hexdigest()})
+    if not selected:
+        raise ValueError("No active CPM datasets found for BCC_A2 ['FE', 'VA'].")
+    return selected, sources
+
+
+def run_bcc_candidate_fit(
+    datasets_directory: str | Path,
+    models_file: str | Path,
+    output_directory: str | Path,
+    *,
+    normalization_basis: str = NORMALIZATION_BASIS,
+) -> CandidateFit:
+    """Select BCC Fe data, fit, save, and return the unapproved candidate."""
+    from libreCalphad.fitting import fit_heat_capacity_candidate, save_candidate
+
+    datasets_directory, models_file = Path(datasets_directory), Path(models_file)
+    output_directory = Path(output_directory)
+    if not datasets_directory.is_dir():
+        raise ValueError("Dataset directory does not exist or is not a directory.")
+    if not models_file.is_file():
+        raise ValueError("Models input does not exist or is not a file.")
+    if output_directory.exists() or output_directory.is_symlink():
+        raise FileExistsError(
+            "Output directory must be new; existing paths are refused."
+        )
+    if not output_directory.parent.is_dir():
+        raise ValueError("Output parent directory must already exist.")
+    if not isinstance(normalization_basis, str) or not normalization_basis.strip():
+        raise ValueError("normalization_basis must be a nonempty declaration.")
+    raw_models = models_file.read_bytes()
+    configuration = json.loads(raw_models)
+    models = configuration.get("BCC_A2") if isinstance(configuration, dict) else None
+    if not isinstance(models, dict) or not models:
+        raise ValueError("Models input must contain a nonempty BCC_A2 configuration.")
+    if "xiong" in models:
+        magnetic = models["xiong"]
+        p = magnetic.get("p") if isinstance(magnetic, dict) else None
+        if not isinstance(p, list) or not p or not (
+            p[0] == 0.37 and "fix" in p and "fit" not in p
+        ):
+            raise ValueError(
+                "BCC Xiong p must be fixed at 0.37; input was not changed."
+            )
+    datasets, sources = _load_bcc_datasets(datasets_directory)
+    candidate = fit_heat_capacity_candidate(
+        datasets, models, normalization_basis=normalization_basis,
+        provenance={
+            "driver": "FE-fit-bcc.py",
+            "target": {"phase": "BCC_A2", "constituent_array": [["FE"], ["VA"]]},
+            "selection": {"phases": ["BCC_A2"], "components": ["FE", "VA"],
+                          "output": "CPM", "include_disabled": False},
+            "dataset_count": len(datasets), "sources": sources,
+            "models_source": {"name": models_file.name,
+                              "sha256": hashlib.sha256(raw_models).hexdigest()},
+            "input_conversion": "T, P, site ratios, and CPM converted to floats only.",
+            "pressure_handling": (
+                "P retained as provenance; Cp models depend on T only."
+            ),
+        },
+    )
+    save_candidate(candidate, output_directory)
+    return candidate
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--datasets", type=Path, required=True,
+                        help="Root of the ESPEI-format dataset JSON tree")
+    parser.add_argument("--models", type=Path, required=True,
+                        help="Settings JSON containing BCC_A2, e.g. FE-params.json")
+    parser.add_argument("--output-dir", type=Path, required=True,
+                        help="New candidate directory; its parent must exist")
+    parser.add_argument("--normalization-basis", default=NORMALIZATION_BASIS,
+                        help="Measurement-basis declaration, not a unit conversion")
+    args = parser.parse_args(argv)
+    try:
+        candidate = run_bcc_candidate_fit(
+            args.datasets, args.models, args.output_dir,
+            normalization_basis=args.normalization_basis,
+        )
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError, ArithmeticError,
+            AssertionError) as exc:
+        parser.error(str(exc))
+    print(f"FE BCC_A2 candidate: {candidate.outcome}; "
+          f"objective={candidate.objective_value:g}")
+    print(f"Report: {args.output_dir / 'report.md'}")
+    print("Unapproved candidate; no assessment inputs, databases, "
+          "or registries updated.")
+    return 0 if candidate.outcome in ("converged", "not_optimized") else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
