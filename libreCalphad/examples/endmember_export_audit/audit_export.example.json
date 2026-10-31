@@ -29,6 +29,15 @@
       }
     },
     {
+      "check_id": "registry.symbolic_LT.temp_bounds",
+      "target": "bcc-example",
+      "kind": "registry_parameter",
+      "options": {
+        "registry_key": "FE", "model": "symbolic_LT", "parameter": "temp_bounds",
+        "value_kind": "literal"
+      }
+    },
+    {
       "check_id": "registry.stable_alias",
       "target": "bcc-example",
       "kind": "registry_alias",
@@ -102,6 +111,7 @@
     }
   ],
   "provenance": {
-    "purpose": "Illustrative unavailable-input plan, not an approved live FE scope"
+    "purpose": "Illustrative unavailable-input plan, not an approved live FE scope",
+    "temperature_bounds": "Source model temp_bounds may use numeric Infinity/-Infinity endpoints. Literal checks compare their numeric signs; reports encode infinite endpoints explicitly."
   }
 }

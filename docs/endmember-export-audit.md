@@ -157,12 +157,18 @@ compound key merely because its contents match.
   text and temperature bounds. It performs no symbolic simplification, numerical
   expression evaluation, unit conversion, or normalization. Booleans and numbers
   are distinct; equal integer/float numeric values compare equal.
+- Numeric `Infinity`/`-Infinity` endpoints of a two-item `temp_bounds` sequence
+  are supported. Compare numeric values before report encoding, preserving sign
+  and distinguishing them from strings or tagged dictionaries. Findings encode
+  an infinite endpoint as `{"kind": "nonfinite", "value": "Infinity"}` or
+  `{"kind": "nonfinite", "value": "-Infinity"}` so reports remain strict JSON.
 - Comparisons are **exact**, with no implicit tolerance or fit-acceptance policy.
   Only explicitly selected values are checked. Extra models, extra parameters,
   cached vectors, and diagnostic/provenance differences are not audited.
-- Invalid API configuration/container types and selected nonfinite or non-JSON
-  values raise errors rather than manufacturing scientific outcomes. Convert
-  scientific objects explicitly. Unselected fit metadata is not serialized.
+- Invalid API configuration/container types and selected nonfinite values other
+  than these bounds, or non-JSON values, raise errors rather than manufacturing
+  scientific outcomes. Convert scientific objects explicitly. Unselected fit
+  metadata is not serialized.
 
 Example using isolated input dictionaries (not live assessment files):
 
@@ -230,8 +236,10 @@ it does **not** imply that LCRefState currently accepts compound keys. Neither
 stable element keys nor `(element, phase)` keys are inferred.
 
 `build_expected` must be a side-effect-free caller-supplied function. It receives
-a detached, strict finite JSON copy of the selected model dictionary or alias
-string and returns the expected reference expression. Use the existing
+a detached copy of the selected model dictionary or alias string, retaining
+numeric infinite endpoints of two-item `temp_bounds` sequences, and returns the
+expected reference expression. Other source values must remain finite and
+JSON-compatible. Use the existing
 `create_espei_custom_refstate_stable` for LCRefState model dictionaries; this
 adapter does not replace its implementation or Debye safeguards. For alias
 entries, supply a separate builder that reproduces the intended **whole** alias
@@ -253,6 +261,10 @@ The comparison convention has no default:
   thermodynamic evaluation. Algebraically equivalent expressions with different
   trees may fail, including integer/float representation differences. Conversion
   can canonicalize backend representation; this is not raw backend-tree identity.
+  Symbolic signed infinities are accepted only as direct relational endpoints,
+  retaining the full relation/mask in the expression comparison and text/structure
+  evidence. They are not accepted as Gibbs values or coefficients; NaN and complex
+  infinity remain invalid everywhere.
 - `exact_text`: requires nonempty expression strings on both sides and compares
   them exactly. Upstream text conversion is the caller's responsibility. This
   checks only text transfer, not mathematical validity or equivalence.
@@ -262,10 +274,11 @@ no expectation can be established from an absent source. Missing mappings,
 builders, unsupported source/expression types, or a builder's
 `NotImplementedError` yield `unsupported`. Once an expectation is established,
 a missing runtime key or unequal supported expressions yields `failed`.
-Nonfinite symbolic values and non-JSON source payloads raise errors, as do other
-builder exceptions; they are not swallowed as mismatch results. Selected source
-metadata must also be strict finite JSON because the entire selected entry is
-copied; unrelated registry entries are not serialized.
+Nonfinite symbolic values outside these relational endpoints and non-JSON source
+payloads raise errors, as do other builder exceptions; they are not swallowed as
+mismatch results. Selected source metadata must also be finite, except numeric
+infinite `temp_bounds` endpoints, because the entire selected entry is copied;
+unrelated registry entries are not serialized.
 
 Example with synthetic tables, using the existing model builder and an explicit
 alias wrapper matching the current plugin convention (not loading that plugin):
@@ -446,8 +459,8 @@ for the maintained walkthrough, including the current FE-specific CLI.
 
 Plan schema `"1.0"` is distinct from the report schema, even though both currently
 use that version. Unknown fields, check kinds, callback names, or adapter options
-are errors, not silent omissions. Duplicate JSON keys and nonfinite JSON data
-are rejected. Required top-level fields:
+are errors, not silent omissions. Duplicate JSON keys are rejected in all files;
+configuration/plan values must be strict finite JSON. Required top-level fields:
 
 | Field | Meaning |
 |---|---|
@@ -482,7 +495,13 @@ remain unsupported according to the adapter contract. Invalid/misspelled names
 raise configuration errors. No scientific check plan is inferred from input
 contents, and placeholders remain `AUDIT_CHECK_NOT_RUN`.
 
-The file runner accepts TDB/XML seed text and JSON fit/registry objects. Explicit
+The file runner accepts TDB/XML seed text and JSON fit/registry objects. Fit and
+registry files additionally support numeric `Infinity`/`-Infinity` endpoints in
+two-item `temp_bounds` sequences, even in unselected phases. Numeric infinities
+are preserved for comparisons/builders, never replaced by finite cutoffs or
+decoded from strings/report tags. NaN, infinite coefficients, and other nonfinite
+metadata remain errors. This source-input exception does not relax plan/report
+serialization or finite native `temperature_bounds` windows. Explicit
 missing paths fail; they are not reclassified as unavailable inputs. File hashes
 describe the exact bytes parsed, not a second read of mutable sources. Reports
 contain source-role hashes, configuration hash, package/Python versions, the

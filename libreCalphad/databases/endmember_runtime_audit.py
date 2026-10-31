@@ -14,9 +14,9 @@ from libreCalphad.databases.endmember_audit import (
     AuditCheck,
     AuditFinding,
     JSONValue,
-    _json_snapshot,
     _require_text,
 )
+from libreCalphad.databases.endmember_audit_values import _model_snapshot
 
 
 RuntimeKey: TypeAlias = str | tuple["RuntimeKey", ...]
@@ -62,7 +62,18 @@ def _expression_snapshot(value, comparison):
         return None
     if not isinstance(expression, sp.Expr):
         return None
-    if expression.has(sp.nan, sp.oo, -sp.oo, sp.zoo):
+    def invalid_nonfinite(node):
+        if node in (sp.nan, sp.oo, -sp.oo, sp.zoo):
+            return True
+        # An infinite interval endpoint is not an infinite Gibbs value. Keep
+        # the full relational tree in the comparison and serialized structure.
+        relational = isinstance(node, sp.core.relational.Relational)
+        return any(
+            invalid_nonfinite(child) for child in node.args
+            if not (relational and child in (sp.oo, -sp.oo))
+        )
+
+    if invalid_nonfinite(expression):
         raise ValueError("Reference expressions must not contain nonfinite values.")
     return expression, {"text": str(expression), "structure": sp.srepr(expression)}
 
@@ -82,7 +93,7 @@ def compare_runtime_reference(
     """Compare one supplied loaded reference with its registry-derived expectation.
 
     Keys are explicit and opaque; nested tuple keys retain sublattice order.
-    build_expected receives a detached JSON copy of the selected registry model
+    build_expected receives a detached copy of the selected registry model
     dictionary or alias string. It must be side-effect-free and must implement
     the caller's declared expectation_basis, including masks/normalization. Use
     the existing reference-state builder for LCRefState model entries; alias
@@ -95,8 +106,10 @@ def compare_runtime_reference(
 
     Missing inputs/source entries are not_checked. Missing mappings/builders or
     unsupported expression types are unsupported. A missing loaded key or unequal
-    supported expressions fails. Builder NotImplementedError is unsupported;
-    other builder errors and nonfinite/non-JSON inputs propagate to the caller.
+    supported expressions fails. Builder NotImplementedError is unsupported.
+    Numeric infinite temp_bounds endpoints remain numeric for the builder;
+    symbolic infinities are allowed only as direct relational endpoints, not
+    Gibbs values. Other builder errors and nonfinite/non-JSON inputs propagate.
     """
     if not isinstance(check, AuditCheck):
         raise TypeError("check must be an AuditCheck.")
@@ -147,7 +160,7 @@ def compare_runtime_reference(
             "RUNTIME_SOURCE_ENTRY_MISSING", "not_checked",
             "The mapped registry source is missing; no expectation can be established.",
         )
-    entry = _json_snapshot(registry[registry_key], "registry source")
+    entry = _model_snapshot(registry[registry_key], "registry source")
     if not isinstance(entry, (dict, str)) or (
         isinstance(entry, str) and not entry.strip()
     ):

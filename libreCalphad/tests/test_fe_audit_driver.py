@@ -361,6 +361,20 @@ def test_user_guide_covers_current_check_kinds_and_example():
     assert "[audit_export.example.json](audit_export.example.json)" in guide
 
 
+def test_example_and_guide_explain_infinite_source_bounds_and_report_encoding():
+    example = json.loads((EXAMPLES / "audit_export.example.json").read_text())
+    spec = next(item for item in example["checks"]
+                if item["check_id"] == "registry.symbolic_LT.temp_bounds")
+    assert spec["kind"] == "registry_parameter"
+    assert spec["options"]["parameter"] == "temp_bounds"
+    assert spec["options"]["value_kind"] == "literal"
+    guide = (EXAMPLES / "README.md").read_text()
+    assert "[0, Infinity]" in guide
+    assert '{"kind": "nonfinite", "value": "Infinity"}' in guide
+    assert "NaN" in guide
+    assert "native `temperature_bounds`" in guide
+
+
 @pytest.mark.parametrize("relative", [
     "README.md", "AGENTS.md", "docs/endmember-export-audit.md",
     "docs/unary-reference-state-export.md",
@@ -462,6 +476,82 @@ def test_strict_input_json_rejects_duplicates_nonfinite_and_nonobjects(
     (path.parent / "inputs" / "fit.json").write_text(raw)
     with pytest.raises(ValueError):
         driver["audit_fe_export"](path, tmp_path / "report")
+    assert not (tmp_path / "report").exists()
+
+
+@pytest.mark.parametrize("role", ["fit", "registry"])
+def test_cli_accepts_infinite_bounds_in_unselected_models(
+    bundle, driver, tmp_path, capsys, role
+):
+    path, _, fitted, registry, *_ = bundle
+    value = fitted if role == "fit" else registry
+    value["UNSELECTED"] = {"symbolic": {"temp_bounds": [0, float("inf")]}}
+    source = path.parent / "inputs" / f"{role}.json"
+    raw = json.dumps(value).encode()
+    source.write_bytes(raw)
+    output = tmp_path / "report"
+    assert driver["main"]([
+        "--config", str(path), "--output-dir", str(output),
+    ]) == 1
+    assert capsys.readouterr().err == ""
+    report = json.loads((output / "audit.json").read_text())
+    assert report["summary"]["counts"]["passed"] == 10
+    source_role = "fitted_parameters" if role == "fit" else "registry"
+    assert report["provenance"]["sources"][source_role]["sha256"] == (
+        hashlib.sha256(raw).hexdigest()
+    )
+    assert source.read_bytes() == raw
+    json.dumps(report, allow_nan=False)
+
+
+def test_selected_infinite_bounds_reach_comparison_and_runtime_builders(
+    bundle, driver, tmp_path
+):
+    path, config, fitted, registry, _, tables = bundle
+    model = {"expression": "a*T", "a": [2], "temp_bounds": [0, float("inf")]}
+    fitted["FE"]["BCC_A2"]["symbolic"] = deepcopy(model)
+    registry["FE"]["symbolic"] = deepcopy(model)
+    config["checks"].append(check(
+        "registry.bounds", "registry_parameter", registry_key="FE",
+        model="symbolic", parameter="temp_bounds", value_kind="literal",
+    ))
+    for name, data in (("fit", fitted), ("registry", registry)):
+        (path.parent / "inputs" / f"{name}.json").write_text(json.dumps(data))
+    for label in ("plugin.stable", "consumer.stable"):
+        tables[label]["FE"] = driver["_models"](registry["FE"])
+    report = driver["audit_fe_export"](
+        save_plan(bundle), tmp_path / "report", runtime_tables=tables
+    )
+    assert report["summary"]["counts"]["passed"] == 14
+    bounds = report["findings"][-1]
+    assert bounds["expected"] == bounds["observed"] == [
+        0, {"kind": "nonfinite", "value": "Infinity"},
+    ]
+    json.dumps(report, allow_nan=False)
+
+
+@pytest.mark.parametrize("role", ["fit", "registry"])
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -float("inf")])
+def test_file_inputs_still_reject_nonfinite_coefficients(
+    bundle, driver, tmp_path, role, value
+):
+    path, _, fitted, registry, *_ = bundle
+    data = fitted if role == "fit" else registry
+    models = data["FE"]["BCC_A2"] if role == "fit" else data["FE"]
+    models["einstein"]["theta"][0] = value
+    (path.parent / "inputs" / f"{role}.json").write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="einstein.theta.*finite"):
+        driver["audit_fe_export"](path, tmp_path / "report")
+    assert not (tmp_path / "report").exists()
+
+
+def test_configuration_does_not_accept_nonstandard_infinity_numbers(
+    bundle, driver, tmp_path
+):
+    _, config, *_ = bundle
+    config["provenance"]["invalid"] = float("inf")
+    with pytest.raises(ValueError, match="finite JSON"):
+        driver["audit_fe_export"](save_plan(bundle), tmp_path / "report")
     assert not (tmp_path / "report").exists()
 
 

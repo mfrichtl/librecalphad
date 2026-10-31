@@ -18,6 +18,7 @@ from libreCalphad.databases.endmember_audit import (
     AuditCheck, EndmemberTarget, _json_snapshot, _require_text,
     audit_endmember_export,
 )
+from libreCalphad.databases.endmember_audit_values import _model_snapshot
 from libreCalphad.databases.endmember_native_audit import (
     compare_native_magnetic_p, compare_native_parameter, compare_native_phase_hint,
 )
@@ -218,7 +219,7 @@ def run_endmember_audit(
     )
 
 
-def _strict_json(data, role):
+def _strict_json(data, role, *, model_input=False):
     def pairs(items):
         result = {}
         for key, value in items:
@@ -226,7 +227,8 @@ def _strict_json(data, role):
                 raise ValueError(f"Duplicate JSON key in {role}: {key!r}.")
             result[key] = value
         return result
-    return _json_snapshot(
+    snapshot = _model_snapshot if model_input else _json_snapshot
+    return snapshot(
         json.loads(data.decode("utf-8"), object_pairs_hook=pairs), role
     )
 
@@ -267,7 +269,9 @@ def run_endmember_audit_files(
     Null input paths mean unavailable; named missing files are errors. Hashes
     describe the exact bytes parsed, including seed TDB/XML text. Provenance
     records logical roles and versions, not automatic absolute filesystem paths.
-    Runtime tables must already be loaded by the caller; no discovery is done.
+    Fit/registry temp_bounds endpoints may be numeric infinities; other numbers
+    and configuration/report payloads remain finite. Runtime tables must already
+    be loaded by the caller; no discovery is done.
     """
     config_path = Path(config_path).resolve()
     output_dir = Path(output_dir).resolve()
@@ -308,7 +312,7 @@ def run_endmember_audit_files(
             inputs[role] = Database.from_string(raw.decode("utf-8"), fmt=fmt)
             sources[role]["format"] = fmt
         else:
-            inputs[role] = _strict_json(raw, role)
+            inputs[role] = _strict_json(raw, role, model_input=True)
             if not isinstance(inputs[role], dict):
                 raise ValueError(f"{role} must contain a JSON object.")
     if runtime_tables is not None and not isinstance(runtime_tables, Mapping):

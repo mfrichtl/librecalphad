@@ -238,6 +238,68 @@ def test_literal_comparisons_are_explicit_and_type_safe(
     assert result.evidence["value_kind"] == "literal"
 
 
+@pytest.mark.parametrize("expected,observed,matches", [
+    ([0, float("inf")], [0.0, float("inf")], True),
+    ([-float("inf"), float("inf")], [-float("inf"), float("inf")], True),
+    ([0, float("inf")], [0, 10000], False),
+    ([0, float("inf")], [0, -float("inf")], False),
+    ([0, float("inf")], [0, "Infinity"], False),
+    ([0, float("inf")], [0, {"kind": "nonfinite", "value": "Infinity"}], False),
+])
+def test_infinite_temperature_bounds_compare_before_report_encoding(
+    case, expected, observed, matches
+):
+    _, key, fitted, registry = case
+    fitted["symbolic_LT"]["temp_bounds"] = expected
+    registry[key]["symbolic_LT"]["temp_bounds"] = observed
+    before = deepcopy((fitted, registry))
+    result = parameter(
+        case, model="symbolic_LT", parameter="temp_bounds", value_kind="literal"
+    )
+    assert (result.status == "passed") is matches
+    assert result.expected[-1] == {"kind": "nonfinite", "value": "Infinity"}
+    assert json.loads(json.dumps(result.to_dict(), allow_nan=False)) == result.to_dict()
+    assert (fitted, registry) == before
+
+
+@pytest.mark.parametrize("side", ["fitted", "stored"])
+def test_nan_temperature_bounds_remain_invalid(case, side):
+    _, key, fitted, registry = case
+    destination = fitted if side == "fitted" else registry[key]
+    destination["symbolic_LT"]["temp_bounds"] = [0, float("nan")]
+    with pytest.raises(ValueError, match="finite"):
+        parameter(
+            case, model="symbolic_LT", parameter="temp_bounds", value_kind="literal"
+        )
+
+
+def test_missing_stored_bounds_report_the_infinite_expectation(case):
+    _, key, fitted, registry = case
+    fitted["symbolic_LT"]["temp_bounds"] = [0, float("inf")]
+    del registry[key]["symbolic_LT"]["temp_bounds"]
+    result = parameter(
+        case, model="symbolic_LT", parameter="temp_bounds", value_kind="literal"
+    )
+    assert result.code == "REGISTRY_PARAMETER_MISSING"
+    assert result.status == "failed"
+    assert result.expected == [0, {"kind": "nonfinite", "value": "Infinity"}]
+    json.dumps(result.to_dict(), allow_nan=False)
+
+
+def test_model_with_infinite_bounds_in_alias_slot_is_a_reportable_mismatch(case):
+    target, _, _, _ = case
+    result = compare_registry_alias(
+        AuditCheck("registry.alias", target),
+        {"alias": {"symbolic": {"temp_bounds": [0, float("inf")]}}},
+        registry_key="alias", expected_alias="GHSEREXAMPLE",
+    )
+    assert result.status == "failed"
+    assert result.observed["symbolic"]["temp_bounds"][1] == {
+        "kind": "nonfinite", "value": "Infinity",
+    }
+    json.dumps(result.to_dict(), allow_nan=False)
+
+
 @pytest.mark.parametrize("name", [
     "variable_values", "symbols", "Cp_fits.x", "Cp_fits.RSE",
     "HM_increment", "SM_increment",

@@ -76,6 +76,26 @@ Sublattice order matters: AL:NI and NI:AL are different targets. Compound target
 do not inherit FE site ratios or molar conventions. Native checks compare raw
 parameters, record seed site ratios, and apply **no automatic scaling**.
 
+### Infinite source temperature bounds
+
+Fit and registry artifacts may use numeric `Infinity` or `-Infinity` at the
+endpoints of a two-item `temp_bounds` list, such as `[0, Infinity]`. These are
+accepted source-file extensions for unbounded intervals, including in unselected
+phases; you do **not** need a BCC-only snapshot or an arbitrary finite cutoff.
+The loader preserves the numbers for model builders and hashes the original
+file bytes. `NaN`, infinite coefficients, and other nonfinite metadata are still
+rejected. Plans (including native `temperature_bounds`) remain strict finite JSON.
+
+The example's `registry.symbolic_LT.temp_bounds` check shows the required
+`value_kind: "literal"`. Numeric infinite endpoints compare exactly by sign;
+they do not match the string `"Infinity"` or a report tag. Reports remain standard
+JSON: an infinite endpoint is shown as
+`{"kind": "nonfinite", "value": "Infinity"}` (or `"-Infinity"`), not a nonstandard
+number. This is an explicit representation, not replacement of an infinite bound.
+Runtime structural checks retain infinite relational endpoints and masks while
+still rejecting infinite/NaN Gibbs values. Accepting a bound does not establish
+the physical validity of the interval or provide thermodynamic parity.
+
 ### Declare each comparison
 
 Each check supplies a stable `check_id`, target `id`, `kind`, and `options`.

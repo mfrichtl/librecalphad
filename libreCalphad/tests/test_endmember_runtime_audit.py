@@ -189,6 +189,59 @@ def test_builder_receives_copy_not_live_registry_data(case):
     assert registry == before
 
 
+@pytest.mark.parametrize("lower", [0, -float("inf")])
+def test_builder_receives_numeric_infinite_bounds_and_preserves_relational_masks(
+    case, lower
+):
+    _, registry, runtime, options = case
+    entry = registry[options["registry_key"]]
+    entry["symbolic"]["temp_bounds"] = [lower, float("inf")]
+    temperature = sp.Symbol("T")
+    expression = sp.Piecewise(
+        (2 * temperature, sp.And(temperature > lower, temperature < sp.oo)),
+        (0, True),
+    )
+    runtime[options["runtime_key"]] = expression
+    before = deepcopy(registry)
+    def builder(source):
+        assert source["symbolic"]["temp_bounds"] == [lower, float("inf")]
+        source["symbolic"]["temp_bounds"][1] = 5000
+        return expression
+    result = compare(case, build_expected=builder)
+    assert result.status == "passed"
+    assert "oo" in result.expected["text"]
+    assert json.loads(json.dumps(result.to_dict(), allow_nan=False)) == result.to_dict()
+    assert registry == before
+    runtime[options["runtime_key"]] = expression.xreplace({sp.oo: sp.Integer(5000)})
+    assert compare(case, build_expected=builder).status == "failed"
+
+
+def test_existing_gibbs_builder_supports_unbounded_model_sources(case):
+    from libreCalphad.models.energy import create_espei_custom_refstate_stable
+
+    _, registry, runtime, options = case
+    registry[options["registry_key"]] = {
+        "symbolic": {"expression": "a*T", "a": [2], "temp_bounds": [0, float("inf")]},
+    }
+    runtime[options["runtime_key"]] = create_espei_custom_refstate_stable(
+        registry[options["registry_key"]]
+    )
+    result = compare(case, build_expected=create_espei_custom_refstate_stable)
+    assert result.status == "passed"
+
+
+@pytest.mark.parametrize("value", [sp.oo, -sp.oo, sp.nan, sp.zoo])
+def test_infinite_relational_endpoints_do_not_allow_nonfinite_branch_values(
+    case, value
+):
+    temperature = sp.Symbol("T")
+    expression = sp.Piecewise(
+        (value, sp.And(temperature > 0, temperature < sp.oo)), (0, True),
+    )
+    with pytest.raises(ValueError, match="nonfinite"):
+        compare(case, build_expected=lambda entry: expression)
+
+
 @pytest.mark.parametrize("backend", ["sympy", "symengine"])
 def test_aliases_compare_full_wrappers_with_explicit_keys(case, backend):
     check, _, _, options = case

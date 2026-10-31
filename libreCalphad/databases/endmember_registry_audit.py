@@ -17,6 +17,7 @@ from libreCalphad.databases.endmember_audit import (
     _json_snapshot,
     _require_text,
 )
+from libreCalphad.databases.endmember_audit_values import _model_snapshot
 
 
 def _validate_inputs(check, registry, registry_key):
@@ -183,6 +184,14 @@ def _literal_equal(expected, observed):
     return expected == observed
 
 
+def _literal_parameter(value, parameter, name, *, for_report=False):
+    if parameter == "temp_bounds":
+        return _model_snapshot(
+            {"temp_bounds": value}, name, for_report=for_report
+        )["temp_bounds"]
+    return _json_snapshot(value, name)
+
+
 def compare_registry_parameter(
     check: AuditCheck,
     fitted_models: Mapping[str, JSONValue] | None,
@@ -198,6 +207,8 @@ def compare_registry_parameter(
     coefficient compares a finite Python int/float, either directly or at index 0
     of a fit parameter record. literal compares JSON values (e.g. expression text
     or temp_bounds) without symbolic algebra, unit conversion, or normalization.
+    Numeric infinite temp_bounds endpoints compare by sign and are explicitly
+    tagged in report evidence, not converted into finite cutoffs or strings.
     Scientific objects require explicit conversion before calling this adapter.
     """
     _require_text(parameter, "parameter")
@@ -226,7 +237,7 @@ def compare_registry_parameter(
     labels = {"model": model, "parameter": parameter}
     expected = (
         _coefficient(fitted[parameter]) if value_kind == "coefficient"
-        else _json_snapshot(fitted[parameter], "fitted parameter")
+        else _literal_parameter(fitted[parameter], parameter, "fitted parameter")
     )
     if value_kind == "coefficient" and expected is None:
         return _result(
@@ -234,29 +245,39 @@ def compare_registry_parameter(
             "The fitted coefficient must be numeric or a nonempty parameter "
             "record beginning with a number.", evidence, **labels,
         )
+    expected_report = (
+        _literal_parameter(expected, parameter, "fitted parameter", for_report=True)
+        if value_kind == "literal" else expected
+    )
     if parameter not in stored:
         return _result(
             check, "REGISTRY_PARAMETER_MISSING", "failed",
             "The named fitted parameter is missing from the stored model.",
-            evidence, expected=expected, **labels,
+            evidence, expected=expected_report, **labels,
         )
     observed = (
         _coefficient(stored[parameter]) if value_kind == "coefficient"
-        else _json_snapshot(stored[parameter], "stored parameter")
+        else _literal_parameter(stored[parameter], parameter, "stored parameter")
     )
     if value_kind == "coefficient" and observed is None:
         return _result(
             check, "REGISTRY_PARAMETER_INVALID", "failed",
             "The stored coefficient is not a numeric value or parameter record.",
             evidence, expected=expected,
-            observed=_json_snapshot(stored[parameter], "stored parameter"), **labels,
+            observed=_model_snapshot(
+                stored[parameter], "stored parameter", for_report=True
+            ), **labels,
         )
     matches = _literal_equal(expected, observed)
+    if value_kind == "literal":
+        observed = _literal_parameter(
+            observed, parameter, "stored parameter", for_report=True
+        )
     return _result(
         check, "REGISTRY_PARAMETER_MATCH" if matches else "REGISTRY_PARAMETER_MISMATCH",
         "passed" if matches else "failed",
         "The named values agree exactly." if matches else "The named values differ.",
-        evidence, expected=expected, observed=observed, **labels,
+        evidence, expected=expected_report, observed=observed, **labels,
     )
 
 
@@ -280,7 +301,7 @@ def compare_registry_alias(
     )
     if finding is not None:
         return finding
-    observed = _json_snapshot(entry, "stored alias")
+    observed = _model_snapshot(entry, "stored alias", for_report=True)
     matches = isinstance(observed, str) and observed == expected_alias
     return _result(
         check, "REGISTRY_ALIAS_MATCH" if matches else "REGISTRY_ALIAS_MISMATCH",
