@@ -12,9 +12,12 @@ compare selected fitted-model values with a caller-supplied stored registry.
 `libreCalphad/databases/endmember_runtime_audit.py` compares registry-derived
 expectations with supplied loaded reference dictionaries. These modules do not
 read assessment files, import/reload plugins or ESPEI/pycalphad, write results,
-or make fit-acceptance/promotion decisions. Database and thermodynamic comparisons
-are not implemented. File loading, serialization to files, and command-line
-presentation remain separate work.
+or make fit-acceptance/promotion decisions.
+`libreCalphad/databases/endmember_native_audit.py` additionally reads supplied
+seed databases to compare direct native parameter records and phase-wide hints.
+Effective pycalphad Model contributions and thermodynamic comparisons are not
+implemented. File loading, serialization to files, and command-line presentation
+remain separate work.
 
 FE unary endmembers are the first intended scientific test case, not an
 architectural restriction. Compound endmembers use the same report contract.
@@ -317,6 +320,112 @@ native terms were exported, or that Cp/G/H/S agree. Declare stable-expression an
 phase-alias checks separately; do not treat matching plugin/consumer dictionaries
 as complete export validation.
 
+## Read-only native seed adapters
+
+The functions in `endmember_native_audit.py` consume an already-loaded pycalphad
+`Database` and return one `AuditFinding` per declared check:
+
+| Function | Scope |
+|---|---|
+| `compare_native_parameter(check, fitted_models, database, *, parameter_type, temperature_bounds, normalization_basis, parse_expression=None, forbidden_parameter_types=())` | Direct order-zero parameter records for the exact phase and ordered endmember. |
+| `compare_native_magnetic_p(check, fitted_models, database, *, hint_name, expectation_basis)` | Named fitted `xiong.p` versus an explicitly selected phase-wide hint. |
+| `compare_native_phase_hint(check, database, *, hint_name, expected, expectation_basis)` | Exact literal equality of one explicitly selected phase-wide hint. |
+
+The fitted dictionary must already be selected for the endmember. Native source
+mappings are `einstein.theta` → `THETA=ln(theta)`, `xiong.beta` → `BMAGN`,
+`xiong.Tc` → `TC`, `xiong.Tn` → `NT`, and `two-state.expression` → `GD`.
+Named coefficients may be finite Python numbers or parameter records beginning
+with a number; flags, optimizer indices, `symbols`, and `variable_values` are not
+coefficient sources. Nonpositive Einstein theta raises an error. A Debye model
+makes the THETA check `unsupported`, even if Einstein is also present: Debye
+theta is never silently exported as Einstein THETA. Checking another individual
+native parameter does not establish that a Debye-containing fit can be exported.
+
+`temperature_bounds=(lower, upper)` is required. The expected native parameter
+is its fitted value on `[lower, upper)` and zero elsewhere, matching the current
+exporter's wrapper when `(0, 10000)` is explicitly supplied. The comparison uses
+exact SymPy-tree equality after known symbolic backend conversion, including
+branch masks and numeric precision. THETA uses `math.log`; floating-log/backend
+representation differences may produce a mismatch. No numerical tolerance,
+algebraic simplification, or reference-symbol substitution is applied.
+
+`normalization_basis` is required caller documentation, **not a verified unit
+conversion**. The checks compare raw parameter values; they do not multiply or
+divide by site ratios, atom counts, formula units, or a molar factor. Seed site
+ratios are included in evidence. The caller must establish that its selected fit
+and raw parameter convention correspond; compound normalization must not inherit
+Fe assumptions. Species/vacancy labels and sublattice order are preserved.
+
+For GD, the caller supplies a side-effect-free `parse_expression(text)` for its
+**trusted** fitted expression text. The adapter never chooses a parser or parses
+strings implicitly. Do not use an evaluating parser on untrusted text. The
+parser must return a supported symbolic expression; the adapter then substitutes
+each free coefficient by its actual symbol/name from the fitted dictionary.
+`T` and `P` remain independent variables. Missing named coefficients remain
+`not_checked`; caches never fill gaps. Parser `NotImplementedError` is
+`unsupported`; other parser errors propagate. Parsed source structure and the
+named coefficient values are recorded explicitly in evidence.
+
+The adapter validates that the target is allowed by the seed phase. Only exact
+direct records are selected: wildcard contributions, ordered/disordered-phase
+inheritance, interactions, and effective Model summations are **not** validated.
+A missing direct entry fails even if some inherited/wildcard expression might
+apply in a full Model. Missing phases and invalid constituent arrays also fail.
+Missing inputs or unavailable fitted expectations remain `not_checked`;
+unsupported fitted/native expression shapes remain `unsupported`. Selected
+nonfinite or non-JSON evidence raises errors rather than becoming a pass.
+
+Multiple records are never silently summed, chosen, or overwritten: identical
+duplicates fail with `NATIVE_PARAMETER_DUPLICATE`, differing supported expressions
+with `NATIVE_PARAMETER_CONFLICT`, and unexpected direct parameter orders with
+`NATIVE_PARAMETER_ORDER_CONFLICT`. Optional `forbidden_parameter_types` declares
+additional absence assertions for this same target; a found type fails with
+`NATIVE_FORBIDDEN_PARAMETER_PRESENT`. **TC and NT can legitimately coexist** and
+are not mutually exclusive by default. Declare a forbidden branch only when the
+assessment requires its absence.
+
+Magnetic `p` and activation hints require separate checks. For the current
+pycalphad model, callers can explicitly select
+`ihj_magnetic_structure_factor` for fitted `p`, and separately expect
+`ihj_magnetic_afm_factor=0` for Xiong activation. Equality of these hints does not
+validate the installed magnetic formula, gas constant, melt masking, or total
+Cp. The adapter never changes a phase-wide hint to accommodate one endmember.
+
+Example with an isolated compound seed constructed in memory (no file I/O or
+ESPEI generation):
+
+```python
+import math
+from pycalphad import Database, variables as v
+import symengine as se
+
+from libreCalphad.databases.endmember_audit import (
+    AuditCheck, EndmemberTarget, audit_endmember_export,
+)
+from libreCalphad.databases.endmember_native_audit import compare_native_parameter
+
+seed = Database()
+seed.elements.update(("AL", "NI"))
+seed.species.update((v.Species("AL"), v.Species("NI")))
+seed.add_phase("B2", {}, (2, 1))
+seed.add_phase_constituents("B2", [["AL"], ["NI"]])
+target = EndmemberTarget("B2", (("AL",), ("NI",)))
+seed.add_parameter(
+    "THETA", target.phase, target.constituent_array, 0,
+    se.Piecewise((math.log(300), se.And(v.T >= 0, v.T < 10000)), (0, True)),
+)
+check = AuditCheck("native.THETA", target)
+finding = compare_native_parameter(
+    check, {"einstein": {"theta": [300, "fix"]}}, seed,
+    parameter_type="THETA", temperature_bounds=(0, 10000),
+    normalization_basis="synthetic raw native theta; no molar scaling",
+)
+report = audit_endmember_export([check], [finding])
+assert report["summary"]["counts"]["passed"] == 1
+assert report["findings"][0]["evidence"]["site_ratios"] == [2, 1]
+# This checks parameter transfer only, not compound Cp or reference conventions.
+```
+
 ## Serialization and provenance
 
 The returned dictionary has five top-level fields:
@@ -347,12 +456,9 @@ the builder produces the same content.
 
 ## Next implementation stages
 
-1. Add native seed-database comparisons alongside the stored-registry and supplied
-   runtime-reference adapters. Callers must declare scope; adapters must not
-   apply unary registry rules to compounds by assumption.
-2. Add a thin FE driver that handles explicit paths, provenance collection, and
+1. Add a thin FE driver that handles explicit paths, provenance collection, and
    output formatting. Keep FE-specific choices outside this library module.
-3. Add separate thermodynamic comparisons, generation, acceptance policies, and
+2. Add separate thermodynamic comparisons, generation, acceptance policies, and
    promotion operations only as authorized. The report architecture implements
    none of these operations by itself.
 

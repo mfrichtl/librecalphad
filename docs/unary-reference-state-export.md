@@ -24,9 +24,10 @@ The [endmember audit report API](endmember-export-audit.md) is the reusable
 reporting foundation for this workflow. It supports compound as well as unary
 endmember identities. Separate read-only adapters compare selected fitted models
 with a supplied stored registry, then registry-derived expressions with supplied
-loaded reference dictionaries. Keys, builders, and comparison conventions are
-explicit; plugins are not imported/reloaded automatically. Native database and
-thermodynamic comparisons described here are not yet implemented.
+loaded reference dictionaries. Native adapters compare direct seed parameter
+records and selected phase hints. Keys, bounds, normalization bases, and comparison
+conventions are explicit; plugins are not imported/reloaded automatically.
+Effective Model contributions and thermodynamic comparisons are not yet validated.
 
 ## Plugin contract and key mapping
 

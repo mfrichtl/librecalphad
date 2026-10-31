@@ -54,9 +54,11 @@ endmembers by phase and sublattice configuration. It assembles structured report
 from an explicit check plan and supplied findings. Separate read-only adapters
 compare selected fitted models, named coefficients/literals, and explicit symbol
 aliases against a supplied stored registry, then registry-derived expectations
-against supplied loaded reference dictionaries. Runtime mappings, builders, and
-comparison conventions are explicit. These checks do not load/reload plugins,
-modify assessment files, inspect databases, or validate thermodynamics. See the
+against supplied loaded reference dictionaries. Native seed adapters also compare
+direct `THETA`, magnetic, and `GD` records and explicitly selected phase hints.
+Mappings, bounds, builders/parsers, and normalization bases are explicit. These
+checks do not load/reload plugins, modify assessment files, generate databases,
+or validate thermodynamics. See the
 [audit report architecture](docs/endmember-export-audit.md) for the API, status
 semantics, strict JSON output, and planned comparison adapters.
 
