@@ -23,6 +23,7 @@ from libreCalphad.databases.endmember_audit_runner import (
 SCRIPT = (Path(__file__).resolve().parents[1]
           / "databases/LC-steels_validation/FE/audit_export.py")
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples/endmember_export_audit"
+DRAFT = SCRIPT.with_name("FE-BCC_A2-audit.draft.json")
 
 
 @pytest.fixture
@@ -246,6 +247,87 @@ def test_example_plan_is_an_explicit_incomplete_scope_without_live_inputs(
     assert report["summary"]["status"] == "incomplete"
     assert report["summary"]["counts"]["passed"] == 0
     assert all(row["status"] == "not_checked" for row in report["findings"])
+
+
+def test_bcc_draft_schema_without_loading_its_live_sources(driver):
+    config = json.loads(DRAFT.read_text())
+    driver["_validate_fe"](config)
+    def unexpected(entry):
+        pytest.fail("Draft schema validation must not build a live expectation.")
+    report = run_endmember_audit(
+        config, builders={"LCRefState.models": unexpected,
+                          "LCRefState.alias_0_10000": unexpected},
+    )
+    assert report["summary"]["checks_planned"] == 39
+    assert report["summary"]["counts"]["not_checked"] == 39
+    assert report["summary"]["complete"] is False
+    assert report["scope"][0]["target"] == {
+        "phase": "BCC_A2", "constituent_array": [["FE"], ["VA"]],
+    }
+
+
+def test_bcc_draft_identifies_user_selected_inputs_with_relative_paths():
+    config = json.loads(DRAFT.read_text())
+    repository = Path(__file__).resolve().parents[2]
+    inputs = config["inputs"]
+    assert all(not Path(path).is_absolute() for path in inputs.values())
+    assert (DRAFT.parent / inputs["fitted_parameters"]).resolve() == (
+        SCRIPT.parent / "_fitted_params.json"
+    )
+    assert (DRAFT.parent / inputs["seed"]).resolve() == (
+        repository / "libreCalphad/databases/LC-steels-thermo.xml"
+    )
+    assert (DRAFT.parent / inputs["registry"]).resolve() == (
+        repository.parent / "librecalphad-refstates/LCRefstates.json"
+    )
+    assert config["targets"] == [{
+        "id": "fe-bcc", "phase": "BCC_A2",
+        "constituent_array": [["FE"], ["VA"]], "fit_path": ["FE", "BCC_A2"],
+    }]
+
+
+def test_bcc_draft_declares_named_values_runtime_bindings_and_pending_checks():
+    config = json.loads(DRAFT.read_text())
+    specs = config["checks"]
+    assert {spec["options"]["model"] for spec in specs
+            if spec["kind"] == "registry_model"} == {
+        "einstein", "melt", "offset", "symbolic_LT", "xiong",
+    }
+    named = {(spec["options"]["model"], spec["options"]["parameter"])
+             for spec in specs if spec["kind"] == "registry_parameter"}
+    expected = {
+        "einstein": ("theta",),
+        "melt": (
+            "T_melt", "liquid_Cp", "a", "b", "c", "solid_enthalpy", "solid_entropy"
+        ),
+        "offset": ("HM", "SM"),
+        "symbolic_LT": ("a", "b", "expression", "temp_bounds"),
+        "xiong": ("beta", "p", "Tc"),
+    }
+    assert named == {
+        (model, name) for model, names in expected.items() for name in names
+    }
+    literal = {spec["options"]["parameter"] for spec in specs
+               if spec["kind"] == "registry_parameter"
+               and spec["options"].get("value_kind") == "literal"}
+    assert literal == {"expression", "temp_bounds"}
+    runtime = [spec["options"] for spec in specs if spec["kind"] == "runtime_reference"]
+    assert {options["runtime_name"] for options in runtime} == {
+        "plugin.stable", "plugin.phase", "consumer.stable", "consumer.phase",
+    }
+    native = [spec["options"] for spec in specs if spec["kind"] == "native_parameter"]
+    assert {options["parameter_type"] for options in native} == {"THETA", "BMAGN", "TC"}
+    assert all(options["temperature_bounds"] == [0, 10000] for options in native)
+    assert all("DRAFT" in options["normalization_basis"] for options in native)
+    assert all(not options.get("forbidden_parameter_types", []) for options in native)
+    pending = {spec["check_id"] for spec in specs if spec["kind"] == "not_checked"}
+    assert pending == set(config["provenance"]["pending_checks"])
+    assert pending == {
+        "thermodynamics.Cp", "thermodynamics.normalization",
+        "thermodynamics.reference_convention", "seed.reference_state_entries",
+        "native.magnetic_formula", "native.unmodeled_parameter_inventory",
+        "fit.acceptance",
+    }
 
 
 def test_documented_example_cli_reports_incomplete_without_modifying_plan(

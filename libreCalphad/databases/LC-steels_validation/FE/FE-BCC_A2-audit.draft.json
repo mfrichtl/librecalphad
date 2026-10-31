@@ -1,0 +1,264 @@
+{
+  "schema_version": "1.0",
+  "inputs": {
+    "fitted_parameters": "_fitted_params.json",
+    "registry": "../../../../../librecalphad-refstates/LCRefstates.json",
+    "seed": "../../LC-steels-thermo.xml"
+  },
+  "targets": [
+    {
+      "id": "fe-bcc",
+      "phase": "BCC_A2",
+      "constituent_array": [["FE"], ["VA"]],
+      "fit_path": ["FE", "BCC_A2"]
+    }
+  ],
+  "checks": [
+    {
+      "check_id": "registry.models.einstein", "target": "fe-bcc",
+      "kind": "registry_model",
+      "options": {"registry_key": "FE", "model": "einstein"}
+    },
+    {
+      "check_id": "registry.models.melt", "target": "fe-bcc",
+      "kind": "registry_model",
+      "options": {"registry_key": "FE", "model": "melt"}
+    },
+    {
+      "check_id": "registry.models.offset", "target": "fe-bcc",
+      "kind": "registry_model",
+      "options": {"registry_key": "FE", "model": "offset"}
+    },
+    {
+      "check_id": "registry.models.symbolic_LT", "target": "fe-bcc",
+      "kind": "registry_model",
+      "options": {"registry_key": "FE", "model": "symbolic_LT"}
+    },
+    {
+      "check_id": "registry.models.xiong", "target": "fe-bcc",
+      "kind": "registry_model",
+      "options": {"registry_key": "FE", "model": "xiong"}
+    },
+    {
+      "check_id": "registry.einstein.theta", "target": "fe-bcc",
+      "kind": "registry_parameter",
+      "options": {"registry_key": "FE", "model": "einstein", "parameter": "theta"}
+    },
+    {
+      "check_id": "registry.melt.T_melt", "target": "fe-bcc",
+      "kind": "registry_parameter",
+      "options": {"registry_key": "FE", "model": "melt", "parameter": "T_melt"}
+    },
+    {
+      "check_id": "registry.melt.liquid_Cp", "target": "fe-bcc",
+      "kind": "registry_parameter",
+      "options": {"registry_key": "FE", "model": "melt", "parameter": "liquid_Cp"}
+    },
+    {
+      "check_id": "registry.melt.a", "target": "fe-bcc",
+      "kind": "registry_parameter",
+      "options": {"registry_key": "FE", "model": "melt", "parameter": "a"}
+    },
+    {
+      "check_id": "registry.melt.b", "target": "fe-bcc",
+      "kind": "registry_parameter",
+      "options": {"registry_key": "FE", "model": "melt", "parameter": "b"}
+    },
+    {
+      "check_id": "registry.melt.c", "target": "fe-bcc",
+      "kind": "registry_parameter",
+      "options": {"registry_key": "FE", "model": "melt", "parameter": "c"}
+    },
+    {
+      "check_id": "registry.melt.solid_enthalpy", "target": "fe-bcc",
+      "kind": "registry_parameter",
+      "options": {"registry_key": "FE", "model": "melt", "parameter": "solid_enthalpy"}
+    },
+    {
+      "check_id": "registry.melt.solid_entropy", "target": "fe-bcc",
+      "kind": "registry_parameter",
+      "options": {"registry_key": "FE", "model": "melt", "parameter": "solid_entropy"}
+    },
+    {
+      "check_id": "registry.offset.HM", "target": "fe-bcc",
+      "kind": "registry_parameter",
+      "options": {"registry_key": "FE", "model": "offset", "parameter": "HM"}
+    },
+    {
+      "check_id": "registry.offset.SM", "target": "fe-bcc",
+      "kind": "registry_parameter",
+      "options": {"registry_key": "FE", "model": "offset", "parameter": "SM"}
+    },
+    {
+      "check_id": "registry.symbolic_LT.a", "target": "fe-bcc",
+      "kind": "registry_parameter",
+      "options": {"registry_key": "FE", "model": "symbolic_LT", "parameter": "a"}
+    },
+    {
+      "check_id": "registry.symbolic_LT.b", "target": "fe-bcc",
+      "kind": "registry_parameter",
+      "options": {"registry_key": "FE", "model": "symbolic_LT", "parameter": "b"}
+    },
+    {
+      "check_id": "registry.symbolic_LT.expression", "target": "fe-bcc",
+      "kind": "registry_parameter",
+      "options": {
+        "registry_key": "FE", "model": "symbolic_LT", "parameter": "expression",
+        "value_kind": "literal"
+      }
+    },
+    {
+      "check_id": "registry.symbolic_LT.temp_bounds", "target": "fe-bcc",
+      "kind": "registry_parameter",
+      "options": {
+        "registry_key": "FE", "model": "symbolic_LT", "parameter": "temp_bounds",
+        "value_kind": "literal"
+      }
+    },
+    {
+      "check_id": "registry.xiong.beta", "target": "fe-bcc",
+      "kind": "registry_parameter",
+      "options": {"registry_key": "FE", "model": "xiong", "parameter": "beta"}
+    },
+    {
+      "check_id": "registry.xiong.p", "target": "fe-bcc",
+      "kind": "registry_parameter",
+      "options": {"registry_key": "FE", "model": "xiong", "parameter": "p"}
+    },
+    {
+      "check_id": "registry.xiong.Tc", "target": "fe-bcc",
+      "kind": "registry_parameter",
+      "options": {"registry_key": "FE", "model": "xiong", "parameter": "Tc"}
+    },
+    {
+      "check_id": "registry.stable_alias", "target": "fe-bcc",
+      "kind": "registry_alias",
+      "options": {"registry_key": "FE-BCC_A2", "expected_alias": "GHSERFE"}
+    },
+    {
+      "check_id": "runtime.plugin.stable", "target": "fe-bcc",
+      "kind": "runtime_reference",
+      "options": {
+        "registry_key": "FE", "runtime_key": "FE", "runtime_name": "plugin.stable",
+        "builder": "LCRefState.models", "comparison": "symbolic_structure",
+        "expectation_basis": "Existing LCRefState Gibbs builder applied once to the stored FE model entry; native terms remain separate."
+      }
+    },
+    {
+      "check_id": "runtime.consumer.stable", "target": "fe-bcc",
+      "kind": "runtime_reference",
+      "options": {
+        "registry_key": "FE", "runtime_key": "FE", "runtime_name": "consumer.stable",
+        "builder": "LCRefState.models", "comparison": "symbolic_structure",
+        "expectation_basis": "Existing LCRefState Gibbs builder applied once to the stored FE model entry; inspect the already-bound consumer dictionary independently."
+      }
+    },
+    {
+      "check_id": "runtime.plugin.stable_alias", "target": "fe-bcc",
+      "kind": "runtime_reference",
+      "options": {
+        "registry_key": "FE-BCC_A2", "runtime_key": ["FE", "BCC_A2"],
+        "runtime_name": "plugin.phase", "builder": "LCRefState.alias_0_10000",
+        "comparison": "symbolic_structure",
+        "expectation_basis": "The stored GHSERFE alias symbol on 0<T<10000.0, zero otherwise; do not substitute or add the stable Gibbs expression again."
+      }
+    },
+    {
+      "check_id": "runtime.consumer.stable_alias", "target": "fe-bcc",
+      "kind": "runtime_reference",
+      "options": {
+        "registry_key": "FE-BCC_A2", "runtime_key": ["FE", "BCC_A2"],
+        "runtime_name": "consumer.phase", "builder": "LCRefState.alias_0_10000",
+        "comparison": "symbolic_structure",
+        "expectation_basis": "The stored GHSERFE alias symbol on 0<T<10000.0, zero otherwise; inspect the already-bound consumer dictionary independently."
+      }
+    },
+    {
+      "check_id": "native.THETA", "target": "fe-bcc",
+      "kind": "native_parameter",
+      "options": {
+        "parameter_type": "THETA", "temperature_bounds": [0, 10000],
+        "normalization_basis": "DRAFT raw native ln(einstein.theta) transfer, without site-ratio or molar scaling; effective Model and fitted Cp normalization remain unverified."
+      }
+    },
+    {
+      "check_id": "native.BMAGN", "target": "fe-bcc",
+      "kind": "native_parameter",
+      "options": {
+        "parameter_type": "BMAGN", "temperature_bounds": [0, 10000],
+        "normalization_basis": "DRAFT raw native xiong.beta transfer, without site-ratio or molar scaling; this does not validate magnetic Cp or its reference convention."
+      }
+    },
+    {
+      "check_id": "native.TC", "target": "fe-bcc",
+      "kind": "native_parameter",
+      "options": {
+        "parameter_type": "TC", "temperature_bounds": [0, 10000],
+        "forbidden_parameter_types": [],
+        "normalization_basis": "DRAFT raw native xiong.Tc transfer, without scaling; no assertion about absence of NT or other unmodeled parameter types is made."
+      }
+    },
+    {
+      "check_id": "native.magnetic.p", "target": "fe-bcc",
+      "kind": "native_magnetic_p",
+      "options": {
+        "hint_name": "ihj_magnetic_structure_factor",
+        "expectation_basis": "Compare named fitted xiong.p with the supplied BCC_A2 phase-wide structure-factor hint; do not change that hint to force agreement."
+      }
+    },
+    {
+      "check_id": "native.magnetic.activation", "target": "fe-bcc",
+      "kind": "native_phase_hint",
+      "options": {
+        "hint_name": "ihj_magnetic_afm_factor", "expected": 0,
+        "expectation_basis": "The requested Xiong branch uses AFM/Weiss factor zero in the current pycalphad implementation; installed-formula parity is a separate pending check."
+      }
+    },
+    {
+      "check_id": "thermodynamics.Cp", "target": "fe-bcc",
+      "kind": "not_checked", "options": {}
+    },
+    {
+      "check_id": "thermodynamics.normalization", "target": "fe-bcc",
+      "kind": "not_checked", "options": {}
+    },
+    {
+      "check_id": "thermodynamics.reference_convention", "target": "fe-bcc",
+      "kind": "not_checked", "options": {}
+    },
+    {
+      "check_id": "seed.reference_state_entries", "target": "fe-bcc",
+      "kind": "not_checked", "options": {}
+    },
+    {
+      "check_id": "native.magnetic_formula", "target": "fe-bcc",
+      "kind": "not_checked", "options": {}
+    },
+    {
+      "check_id": "native.unmodeled_parameter_inventory", "target": "fe-bcc",
+      "kind": "not_checked", "options": {}
+    },
+    {
+      "check_id": "fit.acceptance", "target": "fe-bcc",
+      "kind": "not_checked", "options": {}
+    }
+  ],
+  "provenance": {
+    "assessment_status": "Draft FE BCC_A2 transfer-audit scope; not fit acceptance or export approval.",
+    "input_selection": "User selected BCC_A2 first, the existing fitted artifact and companion registry, and LC-steels-thermo.xml for read-only inspection.",
+    "seed_role": "The thermo database is inspected as the supplied artifact; it is not assumed to be a clean parameter-generation seed.",
+    "path_convention": "Paths are relative to this plan. The registry assumes the normally sibling librecalphad-refstates checkout; review if copied or installed elsewhere.",
+    "registry_field_scope": "Check all five selected BCC models and their named values, including symbolic expression/bounds, the liquid_Cp fitting target, and legacy solid_enthalpy/solid_entropy fields. Their transfer does not establish independent Gibbs contributions or H/S offsets.",
+    "excluded_metadata": ["fit/fix flags", "optimizer bounds and indices", "symbols", "variable_values", "Cp_fits.*", "HM_increment", "SM_increment"],
+    "native_window_review": "The draft mirrors the current native exporter window [0,10000), zero elsewhere. Review bounds and integer/float representation before live execution; no tolerance is introduced.",
+    "pending_checks": {
+      "thermodynamics.Cp": "Fitted versus effective pycalphad Cp, magnetic/melt boundaries, and XML round-trip parity are not implemented by this plan.",
+      "thermodynamics.normalization": "Review seed site ratios and fitted/effective Model normalization independently; raw parameter transfer does not settle the convention.",
+      "thermodynamics.reference_convention": "Absolute H/S conventions and offset calibration remain undecided; named offset transfer is not reference-state validation.",
+      "seed.reference_state_entries": "GHSERFE symbol contents, existing unary G, SER rows, and double counting require separate seed inspection; the native adapter does not resolve them.",
+      "native.magnetic_formula": "Installed magnetic formula, gas constants, ground-state reference, and melt masking require separate thermodynamic comparisons.",
+      "native.unmodeled_parameter_inventory": "No automatic prohibition of NT, GD, wildcard, interaction, or inherited parameters is inferred from the selected BCC fit.",
+      "fit.acceptance": "Optimizer diagnostics and experimental fit quality require separate review; a saved fit is not an accepted assessment."
+    }
+  }
+}

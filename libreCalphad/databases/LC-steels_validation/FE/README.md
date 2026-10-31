@@ -50,6 +50,19 @@ Follow that guide for setup, CLI/Python usage, report interpretation, and curren
 limitations. Confirm the live FE seed, phase scope, bounds, and normalization
 bases before using it on assessment data; the example is not an approved plan.
 
+### Draft BCC test-case plan
+
+[FE-BCC_A2-audit.draft.json](FE-BCC_A2-audit.draft.json) selects BCC_A2 FE:VA,
+the existing `_fitted_params.json`, the normally sibling companion registry, and
+the explicitly selected `LC-steels-thermo.xml` artifact. Paths are relative to
+this folder and must be rebased if the draft is copied elsewhere. It is a source
+draft, not an audit result or authorization to run/promote an assessment. Review
+its raw native normalization declarations and parameter windows before execution.
+Cp, effective normalization, H/S reference conventions, seed reference entries,
+magnetic formula/extra-parameter inventory, and fit acceptance stay explicitly
+`not_checked`. Runtime checks need all four supplied tables: `plugin.stable`,
+`plugin.phase`, `consumer.stable`, and `consumer.phase`.
+
 ## Models and fitting conventions
 
 ### Export through the reference-state plugin
