@@ -45,8 +45,11 @@ It retains unsuccessful/invalid candidates without approving them for export.
 `fit_heat_capacity_candidate` wraps the existing Cp fitter on caller-selected data,
 returning those candidates without writing or exporting results. See the
 [candidate-fit guide](docs/candidate-fitting.md) for types, outcome rules, adapter
-provenance, and synthetic examples. Persistence and the existing FE workflow are
-unchanged; the combined FE scripts are not yet fit-only.
+provenance, and synthetic examples. `save_candidate` explicitly writes a new review
+directory containing strict-JSON evidence, goodness-of-fit diagnostics, residuals,
+plots, and a human-readable report. Experimental observations and synthetic targets
+are summarized separately. Saved candidates remain unapproved, and the combined FE
+scripts are not yet fit-only.
 
 ## Unary reference-state export
 

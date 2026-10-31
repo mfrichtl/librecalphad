@@ -474,9 +474,9 @@ def test_fitting_does_not_import_espei_or_discover_reference_plugins(tmp_path):
 def test_documented_fit_only_example():
     root = Path(__file__).resolve().parents[2]
     guide = (root / "docs/candidate-fitting.md").read_text()
-    examples = [part.split("```", 1)[0] for part in guide.split("```python\n")[1:]]
-    assert len(examples) == 2
+    section = guide.split("## Fit-only heat-capacity adapter", 1)[1]
+    example = section.split("```python\n", 1)[1].split("```", 1)[0]
     namespace = {}
-    exec(compile(examples[1], "fit-only-example", "exec"), namespace)
+    exec(compile(example, "fit-only-example", "exec"), namespace)
     assert namespace["candidate"].outcome == "not_optimized"
     assert namespace["candidate"].provenance["evaluation"]["synthetic_points"] == 0

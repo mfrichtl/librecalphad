@@ -7,8 +7,10 @@ from libreCalphad.fitting.candidate import (
     OptimizerDiagnostics,
 )
 from libreCalphad.fitting.heat_capacity import fit_heat_capacity_candidate
+from libreCalphad.fitting.diagnostics import build_fit_diagnostics
+from libreCalphad.fitting.persistence import save_candidate
 
 __all__ = [
     "CandidateFit", "FitObjective", "FitOutcome", "OptimizerDiagnostics",
-    "fit_heat_capacity_candidate",
+    "fit_heat_capacity_candidate", "build_fit_diagnostics", "save_candidate",
 ]

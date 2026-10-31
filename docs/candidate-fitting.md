@@ -5,6 +5,8 @@ fitting, assessment acceptance, and export. The contract types provide in-memory
 results and detached dictionary snapshots. The separate `fit_heat_capacity_candidate`
 adapter calls the existing numerical fitter on caller-selected data. Neither API
 writes files, updates registries/databases, or changes the existing FE scripts.
+The separate `save_candidate` function explicitly writes a new review bundle;
+`build_fit_diagnostics` computes descriptive statistics without writing files.
 Importing `libreCalphad.fitting` loads no scientific engines or plugins; invoking
 the fitting adapter loads its scientific dependencies but not ESPEI/reference plugins.
 
@@ -196,6 +198,129 @@ tags, not arbitrary cutoffs or raw nonstandard JSON numbers. No paths, revisions
 reference conventions, or software-version completeness are discovered implicitly.
 Extra caller metadata must be convertible to this snapshot format.
 
-Candidate-directory persistence and the BCC fit-only driver are still future stages.
+## Save a candidate review bundle
+
+```python
+from libreCalphad.fitting import save_candidate
+
+# Uses the candidate already fitted above. The parent directory must exist;
+# this run directory must not exist, even if it is empty or a prior failed run.
+run_directory = save_candidate(candidate, "candidate-run-001")
+```
+
+`save_candidate(candidate, output_directory, *, temperature_breaks=(100., 300.,
+1000., 2000.), bound_proximity_fraction=0.01)` returns the directory as a `Path`.
+It does **not** fit/re-fit, reconstruct expressions, reevaluate a model, discover
+plugins, update assessment inputs, or promote the candidate. It works for converged,
+non-converged, all-fixed, and invalid candidates. These controls affect reporting,
+not the fitting objective, parameters, or acceptance.
+
+Each new directory contains:
+
+```text
+candidate.json             # Canonical, complete CandidateFit.to_dict() snapshot
+diagnostics.json           # Optimizer facts, descriptive metrics, flags, point rows
+provenance.json            # Detached candidate provenance
+residuals.csv              # Aligned per-point values, masks, residuals, constraints
+report.md                  # Human-readable summary with embedded plot links
+manifest.json              # Completion record, file SHA-256 hashes, software versions
+plots/
+    cp_fit.png             # Full range and low-temperature detail
+    residuals.png          # Signed absolute and relative residuals versus temperature
+    parity.png             # Observed versus predicted Cp, with identity line
+```
+
+All JSON is strict, with nonfinite numerical evidence encoded using the existing
+tags. CSV carries those tags as JSON text in a cell and unavailable values as blank
+cells. `candidate.json` round-trips to the dictionary snapshot, **not** to executable
+model inputs; no decoder turns nonfinite tags into coefficients or bounds.
+
+Software versions include Python and the installed numerical/plotting distributions;
+unavailable distribution metadata remains null. Version collection does not import
+ESPEI or the reference plugin. Git revisions, data hashes, and scientific reference
+conventions are not inferred; supply assessment-specific provenance explicitly.
+Saving duplicates the supplied input evidence in candidate/provenance snapshots;
+do not supply credentials or private paths as metadata.
+
+### Fit-quality statistics
+
+`build_fit_diagnostics(candidate, *, temperature_breaks=...,
+bound_proximity_fraction=...)` is the pure report builder used by the saver.
+It reads only the adapter's declared `legacy_objective_rows` evidence. It does not
+guess observations or row alignment from arbitrary candidate provenance.
+
+- **Separate scopes:** experimental observations, synthetic targets, and all
+  objective rows. Synthetic targets never count as independent measurements.
+- **Absolute and relative errors:** signed bias, MAE, RMSE, median absolute error,
+  and maximum absolute error, with usable-point counts. Absolute errors retain the
+  caller-declared Cp basis; relative metrics are fractions, while plots use percent.
+- **Per-reference and temperature-bin summaries:** experimental metrics and shares
+  of the experimental squared-relative-error objective expose which sources and
+  ranges dominate. Synthetic metrics are separate for every temperature bin.
+  Default bins are below 100 K, [100,300), [300,1000), [1000,2000), and 2000 K upward;
+  supply any finite strictly increasing list/tuple of breaks, including an empty
+  sequence for one unbounded bin. Null outer endpoints mean unbounded ranges, not
+  missing bounds or thermodynamic model windows. Nonfinite temperatures have explicit
+  unbinned counts and are omitted from temperature plots/bins.
+- **Observed-zero constraints:** matching zeros contribute zero to the objective;
+  nonzero predictions at observed zero contribute Infinity. Both counts are explicit.
+  Relative descriptive metrics and relative plots exclude all observed zeros,
+  rather than silently dividing by zero or inventing a relative residual of zero.
+- **Parameter review:** named initial/final values, requested/effective fit/fix
+  instructions, and proximity to **explicit finite configured bounds**. The default
+  near-bound threshold is 1% of the bound span (configurable from 0 to 0.5). Flags
+  distinguish outside, at/near lower/upper, and interior. Fixed parameters, missing
+  bounds, unbounded bounds, and unavailable configuration remain `not_checked`.
+  Backend-default/effective optimizer bounds are not recorded by the adapter, so
+  they are **not inferred or claimed checked**. Requested-fit parameters that the
+  backend fixed, such as a melt constant derived from `liquid_Cp`, are flagged.
+- **Objective comparison:** reported, adapter-recomputed, and diagnostic-recomputed
+  norms are retained separately. Numerical differences are evidence, not an automatic
+  acceptance policy. No optimizer outcome or objective value is silently rewritten.
+
+Missing/invalid alignment gives unavailable metrics rather than truncated rows or
+zero errors. Nonfinite predictions remain in the evidence; descriptive statistics
+use finite residuals only and explicitly report partial coverage/counts. A missing
+or empty group has null metrics and objective shares, never a perfect-fit score.
+If the total experimental objective is zero, unavailable, or infinite, its fractional
+contributions remain null. No unavailable metric is converted to a pass.
+
+### Plot interpretation and limitations
+
+Plots distinguish experimental references from gray synthetic crosses. Cp panels
+join **stored objective-row predictions**; this is not a smooth dense-grid model
+evaluation or a check of branch continuity. The low-temperature detail uses the
+first configured temperature break (or 100 K when no breaks are supplied).
+Finite-pair coverage and the unapproved candidate outcome appear on each figure.
+Unavailable predictions/diagnostics produce labeled placeholder panels, not fake
+curves or zero residuals. PNGs use an explicit Agg canvas without changing pyplot's
+backend/global figure registry; scientific imports remain deferred until plotting.
+
+These are **unweighted, in-sample descriptive diagnostics**, not uncertainty
+estimates, confidence intervals, goodness-of-fit significance tests, identifiability
+checks, independent validation, thermodynamic parity, or scientific acceptance.
+No R², AIC, or reduced chi-square is invented without a suitable statistical model.
+Inspect per-reference/temperature behavior and constraint/bound flags, not just a
+single norm. Candidate coefficients and the legacy objective remain unchanged.
+
+### Completion and failure safety
+
+An exclusive directory creation refuses existing directories (including empty
+ones), files, and symlinks. The saver does not create missing parents or overwrite
+earlier runs. Validation precedes directory creation. A `.incomplete` marker is
+written before bundle files; individual JSON files use atomic writes. The completion
+manifest is written after every report/plot and hash is ready, then the marker is
+removed. **A complete bundle requires both `manifest.json` and absence of
+`.incomplete`.** Completion describes the bundle, not fit quality or approval.
+
+On a write or plotting exception, the exception propagates and the partial directory
+and any written evidence remain for inspection. A marker (when successfully written)
+or a missing completion manifest identifies an incomplete run. A failure removing
+the marker also leaves the bundle incomplete even if a manifest exists. The saver
+never deletes/reuses such directories; retry in a new directory. Publication is not
+an all-or-nothing directory transaction. No full model loader or manifest-verification
+API is provided yet; readers should check completion markers and file hashes.
+
+The BCC fit-only driver is still a future stage.
 **The existing combined FE scripts remain unchanged and still perform their original
 assessment updates when run.** This adapter does not make them fit-only retroactively.
