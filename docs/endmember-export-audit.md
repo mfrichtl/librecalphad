@@ -6,16 +6,18 @@ The reporting API lives in `libreCalphad/databases/endmember_audit.py`:
 audit_endmember_export(planned_checks, findings=(), *, provenance=None) -> dict
 ```
 
-**This first implementation assembles reports from supplied findings. It does not
-yet compare fitted models, registries, loaded plugins, or databases.** It reads no
-assessment files, imports no ESPEI/pycalphad modules, writes no results, and makes
-no fit-acceptance or promotion decision. File loading, comparison adapters,
-serialization to files, and command-line presentation are separate work.
+**The report builder assembles supplied findings; it does not run comparisons.**
+Read-only adapters in `libreCalphad/databases/endmember_registry_audit.py` now
+compare selected fitted-model values with a caller-supplied stored registry.
+Neither module reads assessment files, imports ESPEI/pycalphad, writes results,
+or makes fit-acceptance/promotion decisions. Loaded-plugin, database, and
+thermodynamic comparisons are not implemented. File loading, serialization to
+files, and command-line presentation remain separate work.
 
 FE unary endmembers are the first intended scientific test case, not an
 architectural restriction. Compound endmembers use the same report contract.
 The existing [unary reference-state workflow](unary-reference-state-export.md)
-describes the specific LCRefState adapter that will need to supply checks later;
+describes the specific LCRefState mapping that a caller can supply explicitly;
 its unary key convention is not imposed on all endmember reports.
 
 ## Identities and findings
@@ -41,7 +43,7 @@ and duplicate results raise errors rather than silently extending scope or
 discarding evidence. Output follows plan order, not finding arrival order.
 
 Reference phases, site ratios, species compositions, normalization, plugin names,
-and paths are not guessed. Future comparisons must receive the relevant data
+and paths are not guessed. Comparisons must receive the relevant data
 explicitly; their reference/normalization basis can be recorded in evidence.
 
 ## Outcome is not approval
@@ -109,6 +111,92 @@ assert report["summary"]["counts"]["not_checked"] == 1
 assert report["findings"][1]["code"] == "AUDIT_CHECK_NOT_RUN"
 ```
 
+## Read-only stored-registry adapters
+
+All three functions return one `AuditFinding` for a caller-declared `AuditCheck`:
+
+| Function | Comparison |
+|---|---|
+| `compare_registry_model(check, fitted_models, registry, *, registry_key, model)` | Checks that the requested fitted model and stored model are parameter dictionaries. Presence only, not coefficient agreement or export support. |
+| `compare_registry_parameter(check, fitted_models, registry, *, registry_key, model, parameter, value_kind="coefficient")` | Compares one named coefficient or explicit literal value. |
+| `compare_registry_alias(check, registry, *, registry_key, expected_alias)` | Compares the stored entry with the supplied symbol string. Does not resolve or validate the symbol's expression. |
+
+Select the fitted endmember dictionary **before** calling these functions. For
+example, select `artifact["FE"]["BCC_A2"]` in a unary driver; do not pass the
+outer artifact. `registry` is the already-loaded registry mapping. Registry keys
+are explicit and opaque: bare element keys, phase keys, and compound keys are
+never constructed or validated against the target by the adapter. The caller is
+responsible for selecting the right fit and mapping it to the right target/key.
+This API does not establish that the current LCRefState plugin supports a
+compound key merely because its contents match.
+
+- `registry_key=None` yields `REGISTRY_MAPPING_UNSUPPORTED`/`unsupported`, even
+  for a unary target; no key convention is inferred.
+- `fitted_models=None` or `registry=None` means input was not supplied and yields
+  `not_checked`. An empty mapping means supplied but empty, not unavailable.
+- A missing fitted model/parameter yields `not_checked`: no expectation can be
+  established. A non-dictionary fitted model or nonnumeric fitted coefficient
+  yields `unsupported`.
+- A missing mapped registry entry, model, or named parameter, or an invalid stored
+  model/coefficient shape, yields `failed`. Evidence distinguishes missing values
+  from explicit nulls using presence flags.
+- `value_kind="coefficient"` accepts a finite Python `int`/`float`, or the first
+  item of a nonempty parameter list/tuple. It ignores subsequent flags, bounds,
+  and optimizer indices. Booleans are not coefficients. Cached `variable_values`,
+  `symbols`, `Cp_fits.x`, `Cp_fits.RSE`, and offset increment metadata are not
+  coefficient sources; select the thermodynamic coefficient by name. `expression`
+  and `temp_bounds` require literal mode so a bounds list cannot accidentally be
+  treated as a coefficient record.
+- `value_kind="literal"` compares detached JSON values, including expression
+  text and temperature bounds. It performs no symbolic simplification, numerical
+  expression evaluation, unit conversion, or normalization. Booleans and numbers
+  are distinct; equal integer/float numeric values compare equal.
+- Comparisons are **exact**, with no implicit tolerance or fit-acceptance policy.
+  Only explicitly selected values are checked. Extra models, extra parameters,
+  cached vectors, and diagnostic/provenance differences are not audited.
+- Invalid API configuration/container types and selected nonfinite or non-JSON
+  values raise errors rather than manufacturing scientific outcomes. Convert
+  scientific objects explicitly. Unselected fit metadata is not serialized.
+
+Example using isolated input dictionaries (not live assessment files):
+
+```python
+from libreCalphad.databases.endmember_audit import (
+    AuditCheck, EndmemberTarget, audit_endmember_export,
+)
+from libreCalphad.databases.endmember_registry_audit import (
+    compare_registry_model, compare_registry_parameter, compare_registry_alias,
+)
+
+target = EndmemberTarget("BCC_A2", (("FE",), ("VA",)))
+fitted_models = {"einstein": {"theta": [300.0, "fit", 0]}}
+stored_registry = {
+    "FE": {"einstein": {"theta": [300, "fix"]}},
+    "FE-BCC_A2": "GHSERFE",
+}
+checks = [AuditCheck(name, target) for name in (
+    "registry.einstein", "registry.einstein.theta", "registry.stable_alias",
+)]
+findings = [
+    compare_registry_model(
+        checks[0], fitted_models, stored_registry,
+        registry_key="FE", model="einstein",
+    ),
+    compare_registry_parameter(
+        checks[1], fitted_models, stored_registry,
+        registry_key="FE", model="einstein", parameter="theta",
+    ),
+    compare_registry_alias(
+        checks[2], stored_registry,
+        registry_key="FE-BCC_A2", expected_alias="GHSERFE",
+    ),
+]
+report = audit_endmember_export(checks, findings)
+assert report["summary"]["counts"]["passed"] == 3
+assert report["summary"]["complete"] is True
+# This has not checked native THETA, a loaded plugin, symbol contents, or Cp.
+```
+
 ## Serialization and provenance
 
 The returned dictionary has five top-level fields:
@@ -139,10 +227,9 @@ the builder produces the same content.
 
 ## Next implementation stages
 
-1. Add read-only adapters that compare fitted models, registries, runtime plugin
-   dictionaries, and seed database entries. They must declare scope and provide
-   findings under this contract; they must not apply unary registry rules to
-   compound endmembers by assumption.
+1. Extend read-only comparisons from the stored-registry adapters to runtime
+   plugin dictionaries and seed database entries. Callers must declare scope;
+   adapters must not apply unary registry rules to compounds by assumption.
 2. Add a thin FE driver that handles explicit paths, provenance collection, and
    output formatting. Keep FE-specific choices outside this library module.
 3. Add separate thermodynamic comparisons, generation, acceptance policies, and

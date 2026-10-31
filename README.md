@@ -50,9 +50,11 @@ not a validated database export.
 ## Endmember export audit reports
 
 The reusable `audit_endmember_export` API represents unary and compound
-endmembers by phase and sublattice configuration. Its first implementation
-assembles structured reports from an explicit check plan and supplied findings;
-it does not yet compare or modify models, registries, or databases. See the
+endmembers by phase and sublattice configuration. It assembles structured reports
+from an explicit check plan and supplied findings. Separate read-only adapters
+compare selected fitted models, named coefficients/literals, and explicit symbol
+aliases against a supplied stored registry; they do not load or modify assessment
+files, inspect loaded plugins/databases, or validate thermodynamics. See the
 [audit report architecture](docs/endmember-export-audit.md) for the API, status
 semantics, strict JSON output, and planned comparison adapters.
 

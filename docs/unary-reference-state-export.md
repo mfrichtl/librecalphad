@@ -22,8 +22,9 @@ or that existing assessment outputs have been accepted.
 
 The [endmember audit report API](endmember-export-audit.md) is the reusable
 reporting foundation for this workflow. It supports compound as well as unary
-endmember identities, but currently assembles supplied findings only; it does not
-yet perform the registry, database, or thermodynamic comparisons described here.
+endmember identities. Separate read-only adapters compare selected fitted models
+with a supplied stored registry using explicit keys; loaded-plugin, database, and
+thermodynamic comparisons described here are not yet implemented.
 
 ## Plugin contract and key mapping
 

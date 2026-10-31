@@ -36,6 +36,7 @@
 - Identify targets by phase and ordered sublattice constituent array, not by a unary element name. Support compound endmembers and preserve vacancy/species labels; do not infer reference phases, site ratios, or normalization from Fe conventions.
 - Declare check scope explicitly. Missing results must remain `not_checked`; empty or unsupported scopes must not become passes. Status, completeness, severity, and assessment approval are distinct concepts.
 - Keep comparison logic and I/O outside the report builder. Findings/provenance must serialize as strict finite JSON snapshots; convert scientific objects explicitly. Test future adapters using isolated unary and multi-component fixtures before applying them to live assessments.
+- Stored-registry checks use `endmember_registry_audit.py` with explicitly selected endmember model dictionaries and registry keys. Model presence, exact named coefficient/literal transfer, and symbol alias equality are separate checks; they do not establish plugin/export support or thermodynamic parity. Do not infer key conventions, use cached optimizer vectors as coefficients, or turn unavailable inputs/unsupported mappings into passes.
 
 ## Python Guidelines
 
