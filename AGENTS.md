@@ -18,6 +18,12 @@
 - Ask for clarification when requirements are ambiguous or when a change could alter public behavior.
 - Avoid exposing secrets, credentials, private paths, or other sensitive data in code, logs, tests, or documentation.
 
+## Candidate-fit results
+
+- Use `libreCalphad.fitting` for candidate result contracts; see `docs/candidate-fitting.md`. The current API only represents supplied results and creates in-memory snapshots: it does not fit, persist, export, or approve them. Keep numerical fitting and acceptance/promotion separate.
+- Supply named fitted/fixed coefficients explicitly, not optimizer indices or legacy model instruction lists. Numerical validity covers only finite supplied coefficients/objective and nonempty finite predictions, not physical validity or thermodynamic parity. Preserve optimizer failure diagnostics; all-fixed evaluation is `not_optimized`, never optimizer convergence.
+- Preserve nonfinite failed-fit numbers as explicit tags in strict-JSON snapshots. Provenance/configuration bounds must be explicitly encoded separately from numeric coefficients. Do not alter live FE scripts, assessment inputs, or companion registries when extending only the contract.
+
 ## Unary reference-state export
 
 - Use the companion `librecalphad-refstates` repository (normally a sibling checkout) and its ESPEI `LCRefState` plugin for fitted unary Gibbs reference states. Follow `docs/unary-reference-state-export.md`; do not replace this architecture with direct unary `G` writes without explicit approval.

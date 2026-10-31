@@ -37,6 +37,15 @@ as an Einstein temperature. See the
 [Fe fitting workflow](libreCalphad/databases/LC-steels_validation/FE/README.md) for
 experimental-data selection and output review.
 
+## Candidate-fit results
+
+The `libreCalphad.fitting` result contract separates named coefficients,
+optimizer diagnostics, and finite-value checks from scientific acceptance.
+It retains unsuccessful/invalid candidates without approving them for export.
+See the [candidate-fit contract](docs/candidate-fitting.md) for types, outcome
+rules, and a synthetic example. This stage does not run a fitter, persist files,
+or change the existing FE workflow.
+
 ## Unary reference-state export
 
 Fitted unary endmembers are exported through the companion
