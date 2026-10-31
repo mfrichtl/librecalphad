@@ -441,7 +441,8 @@ loads the declared sources, invokes the runner, and writes `audit.json`. A
 caller-owned pure `validate_config` can enforce assessment-specific target rules.
 The FE wrapper supplies FE validation and registered LCRefState builders; generic
 code does not infer Fe registry conventions or normalization. See the
-[FE driver workflow](../libreCalphad/databases/LC-steels_validation/FE/README.md#read-only-export-audit-driver).
+[audit user guide and example](../libreCalphad/examples/endmember_export_audit/README.md)
+for the maintained walkthrough, including the current FE-specific CLI.
 
 Plan schema `"1.0"` is distinct from the report schema, even though both currently
 use that version. Unknown fields, check kinds, callback names, or adapter options

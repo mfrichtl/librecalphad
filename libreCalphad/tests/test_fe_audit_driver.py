@@ -5,7 +5,9 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import re
 import runpy
+import shlex
 import subprocess
 import sys
 
@@ -14,12 +16,13 @@ import pytest
 import symengine as se
 
 from libreCalphad.databases.endmember_audit_runner import (
-    run_endmember_audit, run_endmember_audit_files,
+    _ADAPTERS, run_endmember_audit, run_endmember_audit_files,
 )
 
 
 SCRIPT = (Path(__file__).resolve().parents[1]
           / "databases/LC-steels_validation/FE/audit_export.py")
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples/endmember_export_audit"
 
 
 @pytest.fixture
@@ -238,11 +241,60 @@ def test_tdb_seed_is_loaded_from_the_hashed_snapshot(bundle, driver, tmp_path):
 def test_example_plan_is_an_explicit_incomplete_scope_without_live_inputs(
     driver, tmp_path
 ):
-    example = SCRIPT.with_name("audit_export.example.json")
+    example = EXAMPLES / "audit_export.example.json"
     report = driver["audit_fe_export"](example, tmp_path / "report")
     assert report["summary"]["status"] == "incomplete"
     assert report["summary"]["counts"]["passed"] == 0
     assert all(row["status"] == "not_checked" for row in report["findings"])
+
+
+def test_documented_example_cli_reports_incomplete_without_modifying_plan(
+    driver, tmp_path, capsys, monkeypatch
+):
+    example = EXAMPLES / "audit_export.example.json"
+    original = example.read_bytes()
+    output = tmp_path / "example-run"
+    guide = (EXAMPLES / "README.md").read_text()
+    snippet = re.search(r"```sh\n(.*?)\n```", guide, flags=re.DOTALL).group(1)
+    command = shlex.split(snippet.replace("\\\n", ""))
+    repository = Path(__file__).resolve().parents[2]
+    assert command[0] == "python"
+    assert (repository / command[1]).resolve() == SCRIPT
+    args = command[2:]
+    assert (repository / args[args.index("--config") + 1]).resolve() == example
+    args[args.index("--output-dir") + 1] = str(output)
+    monkeypatch.chdir(repository)
+    code = driver["main"](args)
+    assert code == 1
+    assert capsys.readouterr().out.startswith("incomplete:")
+    report = json.loads((output / "audit.json").read_text())
+    assert report["summary"]["counts"]["not_checked"] == len(report["scope"])
+    assert example.read_bytes() == original
+
+
+def test_user_guide_covers_current_check_kinds_and_example():
+    guide = (EXAMPLES / "README.md").read_text()
+    for kind in {*_ADAPTERS, "not_checked"}:
+        assert f"`{kind}`" in guide
+    assert "[audit_export.example.json](audit_export.example.json)" in guide
+
+
+@pytest.mark.parametrize("relative", [
+    "README.md", "AGENTS.md", "docs/endmember-export-audit.md",
+    "docs/unary-reference-state-export.md",
+    "libreCalphad/examples/endmember_export_audit/README.md",
+    "libreCalphad/databases/LC-steels_validation/FE/README.md",
+])
+def test_audit_guidance_local_links_exist(relative):
+    repository = Path(__file__).resolve().parents[2]
+    path = repository / relative
+    text = path.read_text()
+    assert len(re.findall(r"^```", text, flags=re.MULTILINE)) % 2 == 0
+    prose = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
+    for target in re.findall(r"\]\(([^)]+)\)", prose):
+        if target.startswith(("http://", "https://", "#")):
+            continue
+        assert (path.parent / target.split("#", 1)[0]).is_file(), (relative, target)
 
 
 @pytest.mark.parametrize("role", ["fitted_parameters", "registry", "seed"])
