@@ -122,6 +122,32 @@ THETA stores `ln(theta)`, not theta itself; GD is a two-state Gibbs-energy
 difference, not an enthalpy difference. Registry and native channels must both be
 checked: agreement in one channel cannot establish a complete export.
 
+### Comparison conventions: meaningful differences versus representation
+
+Native parameter checks default to `"comparison": "representation_normalized"`;
+runtime checks can explicitly select the same convention, as the example does.
+It accepts equal numeric values stored as integers or floats (`10000` versus
+`10000.0`), reordered `And`/`Or` conditions and commutative sums/products, and
+equivalent relational directions (`T >= 0` versus `0 <= T`). It does not reorder
+**Piecewise branches**: their priority can change the function. Inequality
+strictness, endpoints, fallback values, symbol assumptions, and noncommutative
+operand order remain significant.
+
+This is exact numeric-value normalization, **not a tolerance**. Even a tiny
+coefficient change from XML decimal rounding or a different log implementation
+still produces a finding; it is not automatically classified as harmless.
+There is no algebraic simplification, reference-symbol resolution, or sampled
+thermodynamic comparison. Registry coefficient/literal checks retain their
+existing exact-value rules; expression text remains exact text.
+
+For representation-sensitive diagnostics, select `"comparison":
+"symbolic_structure"` explicitly. Runtime `"exact_text"` remains available too.
+Reports preserve original `text`/`structure` snapshots and record the convention
+and, when both expressions were compared, `raw_structure_equal`. A normalized
+pass can therefore show different original structures without hiding the inputs.
+Existing runtime plans selecting `symbolic_structure` remain strict until edited;
+native plans omitting `comparison` use the new normalized default.
+
 For native GD, the FE wrapper offers the opt-in `"parser": "trusted_sympy"`.
 Use it **only for trusted fitted expression text**, never untrusted files.
 The native adapter substitutes named coefficients, not cached optimizer vectors.
@@ -213,9 +239,10 @@ as a scientific report. A zero exit code does not establish a complete export.
 - **Missing/duplicate native entry:** inspect the exact target, seed, type, and
   order. The audit will not select, sum, remove, or rewrite ambiguous records.
 - **Structural mismatch with similar printed expressions:** inspect `structure`
-  evidence as well as text. Integer/float representation, rounding, symbol
-  assumptions, or branch masks may differ. Exact checks use no implicit tolerance
-  or algebraic simplification, so this is not automatically a physics discrepancy.
+  evidence and `comparison` as well as text. Normalized comparisons accept equal
+  integer/float values and condition ordering; strict structure comparisons do
+  not. Neither mode tolerates coefficient rounding, differing assumptions, or
+  changed masks. A mismatch is not automatically a physics discrepancy.
 - **Runtime mismatch:** investigate source selection, mappings, builders, and
   loaded/consumer bindings. The finding does not prove caching was the cause.
 - **Magnetic hint mismatch:** do not change a phase-wide hint to accommodate one

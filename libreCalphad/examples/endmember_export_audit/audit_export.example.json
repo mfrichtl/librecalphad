@@ -51,7 +51,7 @@
         "registry_key": "FE", "runtime_key": "FE",
         "runtime_name": "plugin.stable", "builder": "LCRefState.models",
         "expectation_basis": "EXAMPLE: existing LCRefState model builder",
-        "comparison": "symbolic_structure"
+        "comparison": "representation_normalized"
       }
     },
     {
@@ -62,7 +62,7 @@
         "registry_key": "FE", "runtime_key": "FE",
         "runtime_name": "consumer.stable", "builder": "LCRefState.models",
         "expectation_basis": "EXAMPLE: existing LCRefState model builder",
-        "comparison": "symbolic_structure"
+        "comparison": "representation_normalized"
       }
     },
     {
@@ -73,7 +73,7 @@
         "registry_key": "FE-BCC_A2", "runtime_key": ["FE", "BCC_A2"],
         "runtime_name": "plugin.phase", "builder": "LCRefState.alias_0_10000",
         "expectation_basis": "EXAMPLE: alias symbol on 0<T<10000.0, zero elsewhere",
-        "comparison": "symbolic_structure"
+        "comparison": "representation_normalized"
       }
     },
     {
@@ -82,6 +82,7 @@
       "kind": "native_parameter",
       "options": {
         "parameter_type": "THETA", "temperature_bounds": [0, 10000],
+        "comparison": "representation_normalized",
         "normalization_basis": "EXAMPLE ONLY: raw native parameter; no scaling"
       }
     },

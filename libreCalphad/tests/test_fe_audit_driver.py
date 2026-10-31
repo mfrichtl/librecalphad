@@ -218,7 +218,38 @@ def test_seed_rounding_is_reported_not_hidden_by_a_new_tolerance(
                   if row["check_id"] == "native.THETA")
     assert result["status"] == "failed"
     assert result["code"] == "NATIVE_PARAMETER_MISMATCH"
-    assert result["evidence"]["comparison"] == "symbolic_structure"
+    assert result["evidence"]["comparison"] == "representation_normalized"
+
+
+def test_file_plan_can_normalize_native_and_runtime_representations(
+    bundle, driver, tmp_path
+):
+    _, config, _, _, _, tables = bundle
+    native = deepcopy(next(item for item in config["checks"]
+                           if item["check_id"] == "native.BMAGN"))
+    native["options"]["temperature_bounds"] = [0, 10000]
+    native["options"]["comparison"] = "representation_normalized"
+    runtime = deepcopy(next(item for item in config["checks"]
+                            if item["check_id"] == "plugin.alias"))
+    runtime["options"]["comparison"] = "representation_normalized"
+    tables["plugin.phase"][("FE", "BCC_A2")] = se.Piecewise(
+        (se.Symbol("GHSERFE"), se.And(v.T > 0, v.T < 10000)), (0, True)
+    )
+    config["checks"] = [native, runtime]
+    report = driver["audit_fe_export"](
+        save_plan(bundle), tmp_path / "normalized", runtime_tables=tables
+    )
+    assert report["summary"]["status"] == "passed"
+    assert all(not item["evidence"]["raw_structure_equal"]
+               for item in report["findings"])
+    assert all(item["evidence"]["comparison"] == "representation_normalized"
+               for item in report["findings"])
+    native["options"]["comparison"] = "symbolic_structure"
+    runtime["options"]["comparison"] = "symbolic_structure"
+    strict = driver["audit_fe_export"](
+        save_plan(bundle), tmp_path / "strict", runtime_tables=tables
+    )
+    assert strict["summary"]["counts"]["failed"] == 2
 
 
 def test_tdb_seed_is_loaded_from_the_hashed_snapshot(bundle, driver, tmp_path):
@@ -373,6 +404,21 @@ def test_example_and_guide_explain_infinite_source_bounds_and_report_encoding():
     assert '{"kind": "nonfinite", "value": "Infinity"}' in guide
     assert "NaN" in guide
     assert "native `temperature_bounds`" in guide
+
+
+def test_example_and_guide_cover_normalized_and_strict_comparisons():
+    example = json.loads((EXAMPLES / "audit_export.example.json").read_text())
+    selected = [spec for spec in example["checks"]
+                if spec["kind"] in ("runtime_reference", "native_parameter")]
+    assert selected
+    assert all(spec["options"]["comparison"] == "representation_normalized"
+               for spec in selected)
+    guide = (EXAMPLES / "README.md").read_text()
+    for mode in ("representation_normalized", "symbolic_structure", "exact_text"):
+        assert mode in guide
+    assert "raw_structure_equal" in guide
+    assert "Piecewise branches" in guide
+    assert "not a tolerance" in guide
 
 
 @pytest.mark.parametrize("relative", [

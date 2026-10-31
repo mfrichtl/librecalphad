@@ -268,6 +268,19 @@ The comparison convention has no default:
 - `exact_text`: requires nonempty expression strings on both sides and compares
   them exactly. Upstream text conversion is the caller's responsibility. This
   checks only text transfer, not mathematical validity or equivalence.
+- `representation_normalized`: supports the same symbolic inputs as
+  `symbolic_structure` but compares representation-normalized tree keys. Integer,
+  rational, and floating atoms compare by exact rational numeric value, not
+  storage type or precision metadata. No decimal rounding or rational
+  approximation is performed: e.g. binary float `0.1` does not equal rational
+  `1/10`. Operand order is ignored for `And`/`Or` and commutative `Add`/`Mul`;
+  reversed relational spelling (`T >= 0` versus `0 <= T`) is normalized while
+  preserving inequality strictness. Piecewise branch priority, fallback values,
+  interval endpoints, symbol assumptions, and noncommutative operand order are
+  retained. No branches are rebuilt, simplified, merged, or dropped. Original
+  text/structure evidence is preserved; `raw_structure_equal` records whether
+  the original converted expressions matched before normalization. No numerical
+  tolerance, algebraic equivalence test, or thermodynamic sampling is applied.
 
 Missing input dictionaries or a missing registry source yield `not_checked`;
 no expectation can be established from an absent source. Missing mappings,
@@ -341,7 +354,7 @@ The functions in `endmember_native_audit.py` consume an already-loaded pycalphad
 
 | Function | Scope |
 |---|---|
-| `compare_native_parameter(check, fitted_models, database, *, parameter_type, temperature_bounds, normalization_basis, parse_expression=None, forbidden_parameter_types=())` | Direct order-zero parameter records for the exact phase and ordered endmember. |
+| `compare_native_parameter(check, fitted_models, database, *, parameter_type, temperature_bounds, normalization_basis, parse_expression=None, forbidden_parameter_types=(), comparison="representation_normalized")` | Direct order-zero parameter records for the exact phase and ordered endmember. |
 | `compare_native_magnetic_p(check, fitted_models, database, *, hint_name, expectation_basis)` | Named fitted `xiong.p` versus an explicitly selected phase-wide hint. |
 | `compare_native_phase_hint(check, database, *, hint_name, expected, expectation_basis)` | Exact literal equality of one explicitly selected phase-wide hint. |
 
@@ -357,11 +370,17 @@ native parameter does not establish that a Debye-containing fit can be exported.
 
 `temperature_bounds=(lower, upper)` is required. The expected native parameter
 is its fitted value on `[lower, upper)` and zero elsewhere, matching the current
-exporter's wrapper when `(0, 10000)` is explicitly supplied. The comparison uses
-exact SymPy-tree equality after known symbolic backend conversion, including
-branch masks and numeric precision. THETA uses `math.log`; floating-log/backend
-representation differences may produce a mismatch. No numerical tolerance,
-algebraic simplification, or reference-symbol substitution is applied.
+exporter's wrapper when `(0, 10000)` is explicitly supplied. The default
+`comparison="representation_normalized"` accepts numerically equal integer/float
+atoms and commutative condition/operand ordering, as defined for runtime checks
+above. For strict converted SymPy-tree equality including numeric storage and
+precision metadata, explicitly select `comparison="symbolic_structure"`.
+Neither mode ignores changed branch order, endpoints, inequality strictness,
+fallbacks, or symbol assumptions. Raw text/structure snapshots remain unchanged;
+when both expressions are compared, evidence includes `raw_structure_equal`.
+THETA uses `math.log`; a differing numeric log/coefficient value still fails,
+even when caused by XML rounding. No numerical tolerance, algebraic
+simplification, or reference-symbol substitution is applied.
 
 `normalization_basis` is required caller documentation, **not a verified unit
 conversion**. The checks compare raw parameter values; they do not multiply or
@@ -389,8 +408,8 @@ Missing inputs or unavailable fitted expectations remain `not_checked`;
 unsupported fitted/native expression shapes remain `unsupported`. Selected
 nonfinite or non-JSON evidence raises errors rather than becoming a pass.
 
-Multiple records are never silently summed, chosen, or overwritten: identical
-duplicates fail with `NATIVE_PARAMETER_DUPLICATE`, differing supported expressions
+Multiple records are never silently summed, chosen, or overwritten: duplicates
+equal under the selected convention fail with `NATIVE_PARAMETER_DUPLICATE`, differing supported expressions
 with `NATIVE_PARAMETER_CONFLICT`, and unexpected direct parameter orders with
 `NATIVE_PARAMETER_ORDER_CONFLICT`. Optional `forbidden_parameter_types` declares
 additional absence assertions for this same target; a found type fails with
@@ -481,7 +500,7 @@ element/phase nesting or selects experimental datasets.
 | `registry_parameter` | `compare_registry_parameter`; explicit key/model/parameter, optional `value_kind`. |
 | `registry_alias` | `compare_registry_alias`; explicit `registry_key`, `expected_alias`. |
 | `runtime_reference` | `compare_runtime_reference`; explicit registry/runtime keys, `runtime_name`, `expectation_basis`, `comparison`, and registered `builder` name or null. |
-| `native_parameter` | `compare_native_parameter`; explicit type/bounds/normalization basis, optional registered `parser` and JSON list `forbidden_parameter_types`. |
+| `native_parameter` | `compare_native_parameter`; explicit type/bounds/normalization basis, optional `comparison` (default `representation_normalized`), registered `parser` and JSON list `forbidden_parameter_types`. |
 | `native_magnetic_p` | `compare_native_magnetic_p`; explicit `hint_name`, `expectation_basis`. |
 | `native_phase_hint` | `compare_native_phase_hint`; explicit `hint_name`, `expected`, `expectation_basis`. |
 | `not_checked` | Explicit planned placeholder with empty options; no comparison is attempted. |

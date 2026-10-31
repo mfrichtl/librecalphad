@@ -338,6 +338,99 @@ def test_symbol_assumptions_are_visible_in_structure_evidence(case):
     assert result.expected["structure"] != result.observed["structure"]
 
 
+def test_normalized_comparison_accepts_numeric_storage_and_condition_order(case):
+    _, registry, runtime, options = case
+    observed_entry = deepcopy(registry[options["registry_key"]])
+    observed_entry["symbolic"]["a"][0] = 2.0
+    observed_entry["symbolic"]["upper"][0] = 1000.0
+    runtime[options["runtime_key"]] = model_expression(observed_entry)
+    assert compare(case).status == "failed"  # Explicit legacy strict convention.
+    result = compare(case, comparison="representation_normalized")
+    assert result.status == "passed"
+    assert result.evidence["raw_structure_equal"] is False
+    assert result.expected != result.observed
+    json.dumps(result.to_dict(), allow_nan=False)
+
+
+@pytest.mark.parametrize("kind", [
+    "value", "bounds", "endpoint", "fallback", "symbol_assumption", "expansion",
+    "branch_order", "noncommutative_order", "decimal_approximation",
+])
+def test_normalized_comparison_retains_meaningful_expression_differences(case, kind):
+    _, _, runtime, options = case
+    temperature = sp.Symbol("T")
+    expected = model_expression({"symbolic": {"a": [2], "upper": [1000]}})
+    if kind in ("value", "bounds", "endpoint", "fallback"):
+        condition = sp.And(temperature > 0, temperature < 1000)
+        value, fallback = 2 * temperature, 0
+        if kind == "value":
+            value = sp.Float("2.0000000000000004") * temperature
+        elif kind == "bounds":
+            condition = sp.And(temperature > 0, temperature < 1001)
+        elif kind == "endpoint":
+            condition = sp.And(temperature >= 0, temperature < 1000)
+        else:
+            fallback = 1
+        observed = sp.Piecewise((value, condition), (fallback, True))
+    elif kind == "symbol_assumption":
+        expected, observed = temperature, sp.Symbol("T", positive=True)
+    elif kind == "expansion":
+        expected = (temperature + 1)**2
+        observed = sp.expand(expected)
+    elif kind == "branch_order":
+        branches = ((1, temperature < 100), (2, temperature < 200))
+        expected = sp.Piecewise(*branches, (0, True), evaluate=False)
+        observed = sp.Piecewise(*reversed(branches), (0, True), evaluate=False)
+    elif kind == "noncommutative_order":
+        left, right = sp.symbols("A B", commutative=False)
+        expected, observed = left * right, right * left
+    else:
+        expected, observed = sp.Rational(1, 10), sp.Float("0.1")
+    runtime[options["runtime_key"]] = observed
+    result = compare(
+        case, build_expected=lambda entry: expected,
+        comparison="representation_normalized",
+    )
+    assert result.status == "failed"
+
+
+@pytest.mark.parametrize("kind", [
+    "and_order", "relation_direction", "add_order", "mul_order", "numeric_precision",
+])
+def test_normalized_comparison_ignores_only_declared_representation_differences(
+    case, kind
+):
+    _, _, runtime, options = case
+    temperature = sp.Symbol("T")
+    other = sp.Symbol("P")
+    if kind == "and_order":
+        expected = sp.Piecewise(
+            (1, sp.And(temperature >= 0, temperature < 10000)), (0, True)
+        )
+        observed = sp.Piecewise(
+            (1.0, sp.And(temperature < 10000.0, temperature >= 0.0)), (0.0, True)
+        )
+    elif kind == "relation_direction":
+        expected = sp.Piecewise((1, sp.Ge(temperature, 0, evaluate=False)), (0, True))
+        observed = sp.Piecewise(
+            (1.0, sp.Le(0.0, temperature, evaluate=False)), (0, True)
+        )
+    elif kind == "add_order":
+        expected = sp.Add(temperature, other, 1, evaluate=False)
+        observed = sp.Add(1.0, other, temperature, evaluate=False)
+    elif kind == "mul_order":
+        expected = sp.Mul(temperature, other, 2, evaluate=False)
+        observed = sp.Mul(2.0, other, temperature, evaluate=False)
+    else:
+        expected, observed = sp.Float("0.5", 20), sp.Float("0.5", 60)
+    runtime[options["runtime_key"]] = observed
+    result = compare(
+        case, build_expected=lambda entry: expected,
+        comparison="representation_normalized",
+    )
+    assert result.status == "passed"
+
+
 @pytest.mark.parametrize("number", [0, 1, 1.25])
 def test_finite_numeric_references_are_supported(case, number):
     _, _, runtime, options = case

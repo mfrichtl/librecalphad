@@ -193,6 +193,47 @@ def test_value_and_branch_mask_mismatches_are_visible(case, kind):
     assert result.code == "NATIVE_PARAMETER_MISMATCH"
 
 
+@pytest.mark.parametrize("kind,value", [
+    ("THETA", math.log(300)), ("BMAGN", 2.0), ("TC", 1000.0), ("NT", 50.0),
+    ("GD", 10000.0 + 5.0 * v.T),
+])
+def test_equal_integer_float_values_and_condition_order_do_not_fail(case, kind, value):
+    _, _, db, _ = case
+    row = matching_row(case, kind)
+    db._parameters.update(
+        {"parameter": window(value, lower=0.0, upper=10000.0)}, doc_ids=[row.doc_id]
+    )
+    before = deepcopy(db._parameters.all())
+    result = compare(case, kind)
+    assert result.status == "passed"
+    assert result.evidence["comparison"] == "representation_normalized"
+    assert result.evidence["raw_structure_equal"] is False
+    assert result.expected != result.observed  # Preserve original representations.
+    assert db._parameters.all() == before
+    assert compare(case, kind, comparison="symbolic_structure").status == "failed"
+
+
+def test_even_one_float_step_is_not_silently_tolerated(case):
+    _, _, db, _ = case
+    row = matching_row(case, "BMAGN")
+    db._parameters.update(
+        {"parameter": window(math.nextafter(2.0, math.inf))}, doc_ids=[row.doc_id]
+    )
+    assert compare(case, "BMAGN").status == "failed"
+
+
+def test_duplicates_differing_only_in_representation_still_fail(case):
+    target, _, db, _ = case
+    db.add_parameter(
+        "BMAGN", target.phase, target.constituent_array, 0,
+        window(2.0, lower=0.0, upper=10000.0),
+    )
+    assert compare(case, "BMAGN").code == "NATIVE_PARAMETER_DUPLICATE"
+    assert compare(case, "BMAGN", comparison="symbolic_structure").code == (
+        "NATIVE_PARAMETER_CONFLICT"
+    )
+
+
 def test_database_symbols_are_not_silently_resolved(case):
     row = matching_row(case, "THETA")
     _, _, db, _ = case
@@ -442,6 +483,7 @@ def test_compound_order_is_preserved_in_combined_report():
     ("temperature_bounds", (1, 1)), ("temperature_bounds", (0, float("inf"))),
     ("temperature_bounds", (False, 100)), ("temperature_bounds", (0,)),
     ("forbidden_parameter_types", ("THETA",)),
+    ("comparison", "guess"), ("comparison", "exact_text"),
 ])
 def test_invalid_configuration_is_rejected(case, option, value):
     with pytest.raises(ValueError):

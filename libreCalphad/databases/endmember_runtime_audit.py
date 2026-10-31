@@ -20,7 +20,51 @@ from libreCalphad.databases.endmember_audit_values import _model_snapshot
 
 
 RuntimeKey: TypeAlias = str | tuple["RuntimeKey", ...]
-RuntimeComparison: TypeAlias = Literal["symbolic_structure", "exact_text"]
+SymbolicComparison: TypeAlias = Literal[
+    "symbolic_structure", "representation_normalized"
+]
+RuntimeComparison: TypeAlias = Literal[
+    "symbolic_structure", "representation_normalized", "exact_text"
+]
+
+
+def _normalized_expression_key(expression):
+    """Ignore numeric storage and commutative ordering, not numeric differences.
+
+    Float atoms are mapped to their exact rational values, with no decimal
+    rounding or nsimplify. Piecewise branch order, strictness, symbol assumptions,
+    and noncommutative operand order are retained. No expressions are rebuilt or
+    simplified, and no branches are combined/dropped.
+    """
+    import sympy as sp
+
+    def key(node):
+        if isinstance(node, (sp.Rational, sp.Float)):
+            rational = sp.Rational(node)
+            return ("number", int(rational.p), int(rational.q))
+        if not node.args:
+            return ("atom", sp.srepr(node))
+        function, args = node.func, node.args
+        if function in (sp.GreaterThan, sp.StrictGreaterThan):
+            function = (sp.LessThan if function == sp.GreaterThan
+                        else sp.StrictLessThan)
+            args = tuple(reversed(args))
+        children = tuple(key(child) for child in args)
+        if function in (sp.And, sp.Or) or (
+            function in (sp.Add, sp.Mul) and node.is_commutative is True
+        ):
+            children = tuple(sorted(children, key=repr))
+        return ("node", function, children)
+
+    return key(expression)
+
+
+def _expressions_equal(expected, observed, comparison):
+    if comparison == "representation_normalized":
+        return (
+            _normalized_expression_key(expected) == _normalized_expression_key(observed)
+        )
+    return expected == observed
 
 
 def _key_snapshot(key: RuntimeKey) -> JSONValue:
@@ -101,7 +145,10 @@ def compare_runtime_reference(
 
     symbolic_structure compares SymPy expression trees after conversion of known
     SymEngine objects/numbers; it does not simplify, resolve aliases, or evaluate
-    sampled thermodynamics. exact_text requires nonempty strings on both sides
+    sampled thermodynamics. representation_normalized additionally ignores equal
+    integer/float storage, commutative ordering, and reversed relational spelling,
+    without numeric tolerances or reordering Piecewise branches.
+    exact_text requires nonempty strings on both sides
     and does no parsing/conversion. The convention has no implicit default.
 
     Missing inputs/source entries are not_checked. Missing mappings/builders or
@@ -123,8 +170,13 @@ def compare_runtime_reference(
     key_evidence = None if runtime_key is None else _key_snapshot(runtime_key)
     _require_text(runtime_name, "runtime_name")
     _require_text(expectation_basis, "expectation_basis")
-    if comparison not in ("symbolic_structure", "exact_text"):
-        raise ValueError("comparison must be 'symbolic_structure' or 'exact_text'.")
+    if comparison not in (
+        "symbolic_structure", "representation_normalized", "exact_text"
+    ):
+        raise ValueError(
+            "comparison must be 'symbolic_structure', 'representation_normalized', "
+            "or 'exact_text'."
+        )
     if build_expected is not None and not callable(build_expected):
         raise TypeError("build_expected must be callable or None (unsupported).")
     evidence = {
@@ -205,7 +257,8 @@ def compare_runtime_reference(
             expected=expected,
         )
     observed_expression, observed = observed_pair
-    matches = expected_expression == observed_expression
+    evidence["raw_structure_equal"] = expected_expression == observed_expression
+    matches = _expressions_equal(expected_expression, observed_expression, comparison)
     return finding(
         "RUNTIME_REFERENCE_MATCH" if matches else "RUNTIME_REFERENCE_MISMATCH",
         "passed" if matches else "failed",

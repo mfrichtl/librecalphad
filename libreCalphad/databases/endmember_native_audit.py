@@ -16,7 +16,9 @@ from libreCalphad.databases.endmember_audit import (
 from libreCalphad.databases.endmember_registry_audit import (
     _coefficient, _literal_equal,
 )
-from libreCalphad.databases.endmember_runtime_audit import _expression_snapshot
+from libreCalphad.databases.endmember_runtime_audit import (
+    SymbolicComparison, _expression_snapshot, _expressions_equal,
+)
 
 if TYPE_CHECKING:
     from pycalphad import Database
@@ -193,14 +195,18 @@ def compare_native_parameter(
     normalization_basis: str,
     parse_expression: Callable[[str], object] | None = None,
     forbidden_parameter_types: tuple[str, ...] = (),
+    comparison: SymbolicComparison = "representation_normalized",
 ) -> AuditFinding:
     """Compare a direct order-zero native entry with its named fitted expectation.
 
     Supports THETA=ln(einstein.theta), xiong beta/Tc/Tn -> BMAGN/TC/NT, and
     two-state GD. GD parsing is caller-owned; coefficients are substituted here
     by name, never from symbols/variable_values caches. The expected parameter
-    window is [lower, upper), zero elsewhere. Comparison is exact SymPy-tree
-    equality including masks/precision, not numerical or algebraic equivalence.
+    window is [lower, upper), zero elsewhere. The default comparison ignores
+    numerically equal integer/float storage and commutative ordering, retaining
+    exact numeric values, branch order, masks, and symbol assumptions. Strict
+    symbolic_structure remains available. Neither mode applies a tolerance,
+    algebraic simplification, or sampled thermodynamic comparison.
 
     normalization_basis documents why fitted values correspond to raw seed
     parameters. No scale/site-ratio correction is guessed or applied. Only exact
@@ -213,6 +219,10 @@ def compare_native_parameter(
         raise TypeError("fitted_models must be a mapping or None (not supplied).")
     if parameter_type not in _NATIVE_SOURCES:
         raise ValueError(f"parameter_type must be one of {tuple(_NATIVE_SOURCES)}.")
+    if comparison not in ("symbolic_structure", "representation_normalized"):
+        raise ValueError(
+            "comparison must be 'symbolic_structure' or 'representation_normalized'."
+        )
     if (
         not isinstance(temperature_bounds, (tuple, list))
         or len(temperature_bounds) != 2
@@ -234,7 +244,7 @@ def compare_native_parameter(
         "parameter_type": parameter_type, "parameter_order": 0,
         "temperature_bounds": [lower, upper],
         "normalization_basis": normalization_basis,
-        "comparison": "symbolic_structure", "scope": "direct_seed_records",
+        "comparison": comparison, "scope": "direct_seed_records",
         "fitted_model": _NATIVE_SOURCES[parameter_type][0],
         "fitted_parameter": _NATIVE_SOURCES[parameter_type][1],
         "forbidden_parameter_types": list(forbidden_parameter_types),
@@ -293,7 +303,8 @@ def compare_native_parameter(
         )
     if len(candidates) > 1:
         conflict = all(pair is not None for pair in pairs) and any(
-            pair[0] != pairs[0][0] for pair in pairs[1:]
+            not _expressions_equal(pair[0], pairs[0][0], comparison)
+            for pair in pairs[1:]
         )
         return _result(
             check, evidence,
@@ -307,12 +318,13 @@ def compare_native_parameter(
             "The native parameter is not a supported symbolic expression.",
             expected=expected,
         )
-    matches = expected_expr == pairs[0][0]
+    evidence["raw_structure_equal"] = expected_expr == pairs[0][0]
+    matches = _expressions_equal(expected_expr, pairs[0][0], comparison)
     return _result(
         check, evidence,
         "NATIVE_PARAMETER_MATCH" if matches else "NATIVE_PARAMETER_MISMATCH",
         "passed" if matches else "failed",
-        "The raw native parameter agrees exactly." if matches else
+        "The raw native parameter agrees under the declared comparison." if matches else
         "The raw native parameter differs under the declared bounds and basis.",
         expected=expected, observed=observed[0],
     )
