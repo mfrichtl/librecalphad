@@ -42,9 +42,11 @@ experimental-data selection and output review.
 The `libreCalphad.fitting` result contract separates named coefficients,
 optimizer diagnostics, and finite-value checks from scientific acceptance.
 It retains unsuccessful/invalid candidates without approving them for export.
-See the [candidate-fit contract](docs/candidate-fitting.md) for types, outcome
-rules, and a synthetic example. This stage does not run a fitter, persist files,
-or change the existing FE workflow.
+`fit_heat_capacity_candidate` wraps the existing Cp fitter on caller-selected data,
+returning those candidates without writing or exporting results. See the
+[candidate-fit guide](docs/candidate-fitting.md) for types, outcome rules, adapter
+provenance, and synthetic examples. Persistence and the existing FE workflow are
+unchanged; the combined FE scripts are not yet fit-only.
 
 ## Unary reference-state export
 

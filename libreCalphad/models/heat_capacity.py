@@ -318,8 +318,15 @@ def _calc_RSE(model_array, Cp_array, x):
 
 
 def _fit_heat_capacity(x, arg_dict):
+    """Evaluate the unchanged relative-residual objective used by the optimizer."""
+    return _calc_RSE(
+        _evaluate_heat_capacity(x, arg_dict), arg_dict["Cp_array"], x
+    )
+
+
+def _evaluate_heat_capacity(x, arg_dict):
     """
-    Function to perform the segmented regression to optimize all modeling parameters.
+    Evaluate the combined Cp array using the optimizer's model and masking rules.
     """
 
     temperature_array = arg_dict["temperature_array"]
@@ -470,35 +477,15 @@ def _fit_heat_capacity(x, arg_dict):
         model_Cp[melt_mask] = persistent_Cp[melt_mask] + _melt_Cp(
             T_arr=temperature_array[melt_mask], **model_params
         )
-    return _calc_RSE(model_Cp, Cp_array, x)
+    return model_Cp
 
 
-def fit_heat_capacity(datasets, models, verbose=False):
-    """Fit Cp models, selecting at most one Einstein, Holzapfel, or Debye lattice.
+def _prepare_heat_capacity_data(datasets, models):
+    """Return legacy objective rows and retained experimental count, unchanged.
 
-    Numerical Debye uses ``{"debye": {"theta": [value, "fit"]}}`` (or ``"fix"``).
-    Optional bounds precede ``"fit"`` and must be positive and contain the initial
-    theta. Debye fitting and plotting do not provide a Gibbs/database export.
+    Synthetic melt rows follow the experimental rows. The duplicated final target
+    and the initial-T_melt cutoff are intentionally preserved for legacy parity.
     """
-    models = deepcopy(models)
-    implemented_models = [
-        "bcm",
-        "debye",
-        "einstein",
-        "holzapfel",
-        "linear",
-        "melt",
-        "offset",
-        "symbolic",
-        "two-state",
-        "xiong",
-    ]
-    for model in list(models.keys()):
-        if all([model not in implemented_models, "symbolic" not in model]):
-            raise NotImplementedError(
-                f"{model} not implemented. Options are {implemented_models}"
-            )
-
     if not isinstance(datasets, pd.DataFrame):
         # Load CPM data for modeling
         df = pd.DataFrame()
@@ -524,12 +511,14 @@ def fit_heat_capacity(datasets, models, verbose=False):
     else:
         df = datasets
     df = df.sort_values("temperature")
+    experimental_count = len(df)
 
     if "melt" in list(models.keys()):
         # Need to pad the Cp array to include some liquid temperatures and target Cp
         melt_dict = models["melt"]
         T_melt = melt_dict["T_melt"][0]
         df = df.query("temperature <= @T_melt")
+        experimental_count = len(df)
         if "liquid_Cp" in list(melt_dict.keys()):
             liq_Cp = melt_dict["liquid_Cp"][0]
         else:
@@ -558,6 +547,36 @@ def fit_heat_capacity(datasets, models, verbose=False):
             i += 1
         df = pd.concat([df, pd.DataFrame(new_entry)])
 
+    return df, experimental_count
+
+
+def fit_heat_capacity(datasets, models, verbose=False):
+    """Fit Cp models, selecting at most one Einstein, Holzapfel, or Debye lattice.
+
+    Numerical Debye uses ``{"debye": {"theta": [value, "fit"]}}`` (or ``"fix"``).
+    Optional bounds precede ``"fit"`` and must be positive and contain the initial
+    theta. Debye fitting and plotting do not provide a Gibbs/database export.
+    """
+    models = deepcopy(models)
+    implemented_models = [
+        "bcm",
+        "debye",
+        "einstein",
+        "holzapfel",
+        "linear",
+        "melt",
+        "offset",
+        "symbolic",
+        "two-state",
+        "xiong",
+    ]
+    for model in list(models.keys()):
+        if all([model not in implemented_models, "symbolic" not in model]):
+            raise NotImplementedError(
+                f"{model} not implemented. Options are {implemented_models}"
+            )
+
+    df, _ = _prepare_heat_capacity_data(datasets, models)
     arg_index = []
     params = []
     arg_dict = {

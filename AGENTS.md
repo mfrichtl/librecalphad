@@ -20,9 +20,10 @@
 
 ## Candidate-fit results
 
-- Use `libreCalphad.fitting` for candidate result contracts; see `docs/candidate-fitting.md`. The current API only represents supplied results and creates in-memory snapshots: it does not fit, persist, export, or approve them. Keep numerical fitting and acceptance/promotion separate.
+- Use `libreCalphad.fitting` for candidate result contracts and `fit_heat_capacity_candidate` for fit-only Cp runs on caller-selected data; see `docs/candidate-fitting.md`. Neither persists, exports, or approves results. Keep numerical fitting and acceptance/promotion separate. Importing the package must not load scientific engines/plugins; the fitting adapter loads scientific dependencies only when invoked, without ESPEI/plugin discovery.
 - Supply named fitted/fixed coefficients explicitly, not optimizer indices or legacy model instruction lists. Numerical validity covers only finite supplied coefficients/objective and nonempty finite predictions, not physical validity or thermodynamic parity. Preserve optimizer failure diagnostics; all-fixed evaluation is `not_optimized`, never optimizer convergence.
 - Preserve nonfinite failed-fit numbers as explicit tags in strict-JSON snapshots. Provenance/configuration bounds must be explicitly encoded separately from numeric coefficients. Do not alter live FE scripts, assessment inputs, or companion registries when extending only the contract.
+- The Cp adapter shares preparation/evaluation helpers with the legacy fitter. Preserve its numerical objective, optimizer settings, initial melting cutoff, and synthetic targets (including the duplicated final point) until separately authorized to change them. Record aligned objective rows and synthetic masks, original/returned configurations, caller-declared normalization, and reported/recomputed objectives. Derive predictions from returned named values, not caches; keep caller metadata separate from generated evidence. Candidate persistence and the FE driver are not yet implemented.
 
 ## Unary reference-state export
 
