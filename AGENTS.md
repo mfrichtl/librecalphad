@@ -37,6 +37,7 @@
 - Declare check scope explicitly. Missing results must remain `not_checked`; empty or unsupported scopes must not become passes. Status, completeness, severity, and assessment approval are distinct concepts.
 - Keep comparison logic and I/O outside the report builder. Findings/provenance must serialize as strict finite JSON snapshots; convert scientific objects explicitly. Test future adapters using isolated unary and multi-component fixtures before applying them to live assessments.
 - Stored-registry checks use `endmember_registry_audit.py` with explicitly selected endmember model dictionaries and registry keys. Model presence, exact named coefficient/literal transfer, and symbol alias equality are separate checks; they do not establish plugin/export support or thermodynamic parity. Do not infer key conventions, use cached optimizer vectors as coefficients, or turn unavailable inputs/unsupported mappings into passes.
+- Loaded-reference checks use `endmember_runtime_audit.compare_runtime_reference` with supplied runtime dictionaries, explicit source/runtime keys, a side-effect-free expectation builder, and a declared comparison convention/basis. Do not discover/import/reload plugins in the adapter. Preserve full alias masks and Debye builder safeguards; structural/text equality is not algebraic/thermodynamic parity or proof of cache staleness. Audit plugin and consumer bindings as separate declared checks.
 
 ## Python Guidelines
 

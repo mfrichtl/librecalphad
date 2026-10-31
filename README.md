@@ -53,8 +53,10 @@ The reusable `audit_endmember_export` API represents unary and compound
 endmembers by phase and sublattice configuration. It assembles structured reports
 from an explicit check plan and supplied findings. Separate read-only adapters
 compare selected fitted models, named coefficients/literals, and explicit symbol
-aliases against a supplied stored registry; they do not load or modify assessment
-files, inspect loaded plugins/databases, or validate thermodynamics. See the
+aliases against a supplied stored registry, then registry-derived expectations
+against supplied loaded reference dictionaries. Runtime mappings, builders, and
+comparison conventions are explicit. These checks do not load/reload plugins,
+modify assessment files, inspect databases, or validate thermodynamics. See the
 [audit report architecture](docs/endmember-export-audit.md) for the API, status
 semantics, strict JSON output, and planned comparison adapters.
 

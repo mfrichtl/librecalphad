@@ -9,10 +9,12 @@ audit_endmember_export(planned_checks, findings=(), *, provenance=None) -> dict
 **The report builder assembles supplied findings; it does not run comparisons.**
 Read-only adapters in `libreCalphad/databases/endmember_registry_audit.py` now
 compare selected fitted-model values with a caller-supplied stored registry.
-Neither module reads assessment files, imports ESPEI/pycalphad, writes results,
-or makes fit-acceptance/promotion decisions. Loaded-plugin, database, and
-thermodynamic comparisons are not implemented. File loading, serialization to
-files, and command-line presentation remain separate work.
+`libreCalphad/databases/endmember_runtime_audit.py` compares registry-derived
+expectations with supplied loaded reference dictionaries. These modules do not
+read assessment files, import/reload plugins or ESPEI/pycalphad, write results,
+or make fit-acceptance/promotion decisions. Database and thermodynamic comparisons
+are not implemented. File loading, serialization to files, and command-line
+presentation remain separate work.
 
 FE unary endmembers are the first intended scientific test case, not an
 architectural restriction. Compound endmembers use the same report contract.
@@ -197,6 +199,124 @@ assert report["summary"]["complete"] is True
 # This has not checked native THETA, a loaded plugin, symbol contents, or Cp.
 ```
 
+## Read-only loaded-reference adapter
+
+`endmember_runtime_audit.compare_runtime_reference` returns one finding:
+
+```text
+compare_runtime_reference(
+    check, registry, runtime_references, *, registry_key, runtime_key,
+    runtime_name, build_expected, expectation_basis, comparison,
+) -> AuditFinding
+```
+
+The caller supplies the **already-loaded** plugin or consumer dictionary. The
+adapter does not discover/import/reload a plugin, access an entry point, or look
+up ESPEI bindings. To check both plugin data and the dictionary bound in a
+consumer such as ESPEI, declare separate checks and supply each table separately.
+`runtime_name` labels the supplied table for evidence; it is not interpreted or
+verified against the running process. Hashes/versions remain caller-supplied
+report provenance.
+
+`registry_key` and `runtime_key` are required explicit mappings. Runtime keys may
+be strings or nested nonempty tuples of strings. For example, a caller can map
+the compound target `B2, (("AL",), ("NI",))` to the runtime key
+`("B2", (("AL",), ("NI",)))`. This preserves ordered sublattices in JSON evidence;
+it does **not** imply that LCRefState currently accepts compound keys. Neither
+stable element keys nor `(element, phase)` keys are inferred.
+
+`build_expected` must be a side-effect-free caller-supplied function. It receives
+a detached, strict finite JSON copy of the selected model dictionary or alias
+string and returns the expected reference expression. Use the existing
+`create_espei_custom_refstate_stable` for LCRefState model dictionaries; this
+adapter does not replace its implementation or Debye safeguards. For alias
+entries, supply a separate builder that reproduces the intended **whole** alias
+wrapper, including bounds and fallback branches. Do not merely resolve the alias
+to its stable expression: that would hide alias/mask transfer errors.
+`expectation_basis` is required caller documentation of the builder, reference
+convention, masks, and normalization; no such choices are guessed. Copying the
+source protects it from accidental builder mutation, but the caller remains
+responsible for preventing other builder side effects.
+
+The comparison convention has no default:
+
+- `symbolic_structure`: accepts SymPy expressions, supported SymEngine objects,
+  and finite Python numbers. Known symbolic objects are converted to SymPy and
+  compared by expression-tree equality; strings/arbitrary objects are **not
+  parsed or implicitly stringified**. Evidence includes expression text and
+  `sympy.srepr` structure, retaining symbol assumptions and numeric precision.
+  There is no simplification, alias substitution, tolerance, or sampled
+  thermodynamic evaluation. Algebraically equivalent expressions with different
+  trees may fail, including integer/float representation differences. Conversion
+  can canonicalize backend representation; this is not raw backend-tree identity.
+- `exact_text`: requires nonempty expression strings on both sides and compares
+  them exactly. Upstream text conversion is the caller's responsibility. This
+  checks only text transfer, not mathematical validity or equivalence.
+
+Missing input dictionaries or a missing registry source yield `not_checked`;
+no expectation can be established from an absent source. Missing mappings,
+builders, unsupported source/expression types, or a builder's
+`NotImplementedError` yield `unsupported`. Once an expectation is established,
+a missing runtime key or unequal supported expressions yields `failed`.
+Nonfinite symbolic values and non-JSON source payloads raise errors, as do other
+builder exceptions; they are not swallowed as mismatch results. Selected source
+metadata must also be strict finite JSON because the entire selected entry is
+copied; unrelated registry entries are not serialized.
+
+Example with synthetic tables, using the existing model builder and an explicit
+alias wrapper matching the current plugin convention (not loading that plugin):
+
+```python
+import symengine as se
+
+from libreCalphad.databases.endmember_audit import (
+    AuditCheck, EndmemberTarget, audit_endmember_export,
+)
+from libreCalphad.databases.endmember_runtime_audit import compare_runtime_reference
+from libreCalphad.models.energy import create_espei_custom_refstate_stable
+
+def expected_alias(alias):
+    temperature = se.Symbol("T")
+    return se.Piecewise(
+        (se.Symbol(alias), se.And(temperature > 0, temperature < 10000.0)),
+        (0, True),
+    )
+
+target = EndmemberTarget("BCC_A2", (("FE",), ("VA",)))
+registry = {
+    "FE": {"offset": {"HM": [100, "fix"], "SM": [2, "fix"]}},
+    "FE-BCC_A2": "GHSERFE",
+}
+checks = [AuditCheck(name, target) for name in ("runtime.stable", "runtime.alias")]
+synthetic_stable = {"FE": create_espei_custom_refstate_stable(registry["FE"])}
+synthetic_phase = {("FE", "BCC_A2"): expected_alias(registry["FE-BCC_A2"])}
+findings = [
+    compare_runtime_reference(
+        checks[0], registry, synthetic_stable,
+        registry_key="FE", runtime_key="FE", runtime_name="synthetic.stable",
+        build_expected=create_espei_custom_refstate_stable,
+        expectation_basis="existing LC model builder; synthetic offsets only",
+        comparison="symbolic_structure",
+    ),
+    compare_runtime_reference(
+        checks[1], registry, synthetic_phase,
+        registry_key="FE-BCC_A2", runtime_key=("FE", "BCC_A2"),
+        runtime_name="synthetic.phase", build_expected=expected_alias,
+        expectation_basis="alias symbol, 0<T<10000.0; zero otherwise",
+        comparison="symbolic_structure",
+    ),
+]
+report = audit_endmember_export(checks, findings)
+assert report["summary"]["counts"]["passed"] == 2
+```
+
+A mismatch can indicate stale loaded data **or** a wrong mapping, builder, or
+representation convention; it does not diagnose caching by itself. A pass does
+not prove that a referenced stable symbol exists/has the right expression, that
+native terms were exported, or that Cp/G/H/S agree. Declare stable-expression and
+phase-alias checks separately; do not treat matching plugin/consumer dictionaries
+as complete export validation.
+
 ## Serialization and provenance
 
 The returned dictionary has five top-level fields:
@@ -227,9 +347,9 @@ the builder produces the same content.
 
 ## Next implementation stages
 
-1. Extend read-only comparisons from the stored-registry adapters to runtime
-   plugin dictionaries and seed database entries. Callers must declare scope;
-   adapters must not apply unary registry rules to compounds by assumption.
+1. Add native seed-database comparisons alongside the stored-registry and supplied
+   runtime-reference adapters. Callers must declare scope; adapters must not
+   apply unary registry rules to compounds by assumption.
 2. Add a thin FE driver that handles explicit paths, provenance collection, and
    output formatting. Keep FE-specific choices outside this library module.
 3. Add separate thermodynamic comparisons, generation, acceptance policies, and
