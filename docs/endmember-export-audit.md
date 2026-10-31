@@ -16,8 +16,9 @@ or make fit-acceptance/promotion decisions.
 `libreCalphad/databases/endmember_native_audit.py` additionally reads supplied
 seed databases to compare direct native parameter records and phase-wide hints.
 Effective pycalphad Model contributions and thermodynamic comparisons are not
-implemented. File loading, serialization to files, and command-line presentation
-remain separate work.
+implemented. Separate orchestration and file I/O now live in
+`libreCalphad/databases/endmember_audit_runner.py`, with a thin FE driver in
+`libreCalphad/databases/LC-steels_validation/FE/audit_export.py`.
 
 FE unary endmembers are the first intended scientific test case, not an
 architectural restriction. Compound endmembers use the same report contract.
@@ -426,6 +427,77 @@ assert report["findings"][0]["evidence"]["site_ratios"] == [2, 1]
 # This checks parameter transfer only, not compound Cp or reference conventions.
 ```
 
+## Explicit plan runner and file reports
+
+`endmember_audit_runner.run_endmember_audit(config, *, fitted_parameters=None,
+registry=None, seed=None, runtime_tables=None, builders=None, parsers=None,
+provenance=None)` dispatches an explicit plan to the existing adapters. It
+performs no file I/O or callback imports. This runner is element-independent;
+compound identities, fit paths, and runtime key ordering are retained.
+
+`run_endmember_audit_files(config_path, output_dir, *, runtime_tables=None,
+builders=None, parsers=None, validate_config=None, driver_name=...)` separately
+loads the declared sources, invokes the runner, and writes `audit.json`. A
+caller-owned pure `validate_config` can enforce assessment-specific target rules.
+The FE wrapper supplies FE validation and registered LCRefState builders; generic
+code does not infer Fe registry conventions or normalization. See the
+[FE driver workflow](../libreCalphad/databases/LC-steels_validation/FE/README.md#read-only-export-audit-driver).
+
+Plan schema `"1.0"` is distinct from the report schema, even though both currently
+use that version. Unknown fields, check kinds, callback names, or adapter options
+are errors, not silent omissions. Duplicate JSON keys and nonfinite JSON data
+are rejected. Required top-level fields:
+
+| Field | Meaning |
+|---|---|
+| `schema_version` | Exactly `"1.0"`. |
+| `inputs` | Explicit `fitted_parameters`, `registry`, and `seed` paths or nulls. Paths are config-relative; null means unavailable. |
+| `targets` | List of objects with unique `id`, `phase`, ordered `constituent_array`, and explicit `fit_path` list. |
+| `checks` | Ordered list of objects with `check_id`, target `id` in `target`, `kind`, and `options`. |
+| `provenance` | Optional explicit JSON object for reviewed revisions or other caller metadata. |
+
+`fit_path` traverses dictionaries, not filesystem paths. Missing selections stay
+unavailable; selecting/traversing a non-dictionary value is an error. An empty
+path selects the whole supplied fit dictionary. The runner never assumes an
+element/phase nesting or selects experimental datasets.
+
+| Check kind | Adapter/options |
+|---|---|
+| `registry_model` | `compare_registry_model`; explicit `registry_key`, `model`. |
+| `registry_parameter` | `compare_registry_parameter`; explicit key/model/parameter, optional `value_kind`. |
+| `registry_alias` | `compare_registry_alias`; explicit `registry_key`, `expected_alias`. |
+| `runtime_reference` | `compare_runtime_reference`; explicit registry/runtime keys, `runtime_name`, `expectation_basis`, `comparison`, and registered `builder` name or null. |
+| `native_parameter` | `compare_native_parameter`; explicit type/bounds/normalization basis, optional registered `parser` and JSON list `forbidden_parameter_types`. |
+| `native_magnetic_p` | `compare_native_magnetic_p`; explicit `hint_name`, `expectation_basis`. |
+| `native_phase_hint` | `compare_native_phase_hint`; explicit `hint_name`, `expected`, `expectation_basis`. |
+| `not_checked` | Explicit planned placeholder with empty options; no comparison is attempted. |
+
+Adapter options and limitations are as documented above. JSON list runtime keys
+are converted to nested tuples without changing ordering. Runtime tables are
+selected from the **supplied** label-to-table mapping using `runtime_name`; a
+missing table is never rebuilt. Registered callback names refer only to functions
+supplied by the calling code, not import strings. Missing/null builders/parsers
+remain unsupported according to the adapter contract. Invalid/misspelled names
+raise configuration errors. No scientific check plan is inferred from input
+contents, and placeholders remain `AUDIT_CHECK_NOT_RUN`.
+
+The file runner accepts TDB/XML seed text and JSON fit/registry objects. Explicit
+missing paths fail; they are not reclassified as unavailable inputs. File hashes
+describe the exact bytes parsed, not a second read of mutable sources. Reports
+contain source-role hashes, configuration hash, package/Python versions, the
+declared plan, runtime-table labels, and caller provenance. They do not discover
+source revisions, certify table/module identity, record timestamps, or collect
+absolute input/output paths automatically. Installed distribution versions may
+not identify editable source changes; record reviewed revisions explicitly when
+needed. The in-memory runner collects none of this automatically.
+
+Output requires a new directory separate from input/configuration directories;
+neither source files nor existing reports are overwritten. Scope and option
+signature validation occur before callbacks; adapter value validation remains
+with each adapter. Report serialization is validated before creating output.
+The only assessment-related write is the new report. This is orchestration for
+transfer checks, not database generation, fit acceptance, or promotion.
+
 ## Serialization and provenance
 
 The returned dictionary has five top-level fields:
@@ -456,8 +528,9 @@ the builder produces the same content.
 
 ## Next implementation stages
 
-1. Add a thin FE driver that handles explicit paths, provenance collection, and
-   output formatting. Keep FE-specific choices outside this library module.
+1. Confirm the explicit live FE seed, phase scope, mappings, bounds, and raw
+   normalization bases before running a live export audit. The driver example is
+   illustrative only and has no live assessment defaults.
 2. Add separate thermodynamic comparisons, generation, acceptance policies, and
    promotion operations only as authorized. The report architecture implements
    none of these operations by itself.

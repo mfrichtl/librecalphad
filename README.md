@@ -61,6 +61,9 @@ checks do not load/reload plugins, modify assessment files, generate databases,
 or validate thermodynamics. See the
 [audit report architecture](docs/endmember-export-audit.md) for the API, status
 semantics, strict JSON output, and planned comparison adapters.
+The [read-only FE driver](libreCalphad/databases/LC-steels_validation/FE/README.md#read-only-export-audit-driver)
+combines explicitly planned checks, config-relative file inputs, and provenance
+into a new report directory without selecting live assessment defaults.
 
 ## Debye Gibbs energy, enthalpy, and entropy
 

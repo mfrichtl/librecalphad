@@ -28,6 +28,10 @@ loaded reference dictionaries. Native adapters compare direct seed parameter
 records and selected phase hints. Keys, bounds, normalization bases, and comparison
 conventions are explicit; plugins are not imported/reloaded automatically.
 Effective Model contributions and thermodynamic comparisons are not yet validated.
+The [read-only FE driver](../libreCalphad/databases/LC-steels_validation/FE/README.md#read-only-export-audit-driver)
+joins these adapters using explicit file inputs and a declared scope. Its CLI does
+not import/reload the plugin or ESPEI; runtime dictionaries must be supplied by a
+calling process. The example plan is not a vetted live export or approval policy.
 
 ## Plugin contract and key mapping
 

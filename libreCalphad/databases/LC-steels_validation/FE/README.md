@@ -37,6 +37,87 @@ TODOs:
   results to assessment inputs or databases. Diagnostics currently record solver
   status; they do not constitute approval.
 
+## Read-only export audit driver
+
+`audit_export.py` joins stored-registry, supplied loaded-reference, and native
+seed checks without running the combined assessment script. It does not fit,
+update registries/SER metadata, alter seed parameters/hints, generate databases,
+calibrate offsets, or validate thermodynamics.
+
+Start by copying and editing `audit_export.example.json` into a separate audit
+workspace. The example has **null input paths** and an illustrative BCC-only
+scope; it is not a vetted live FE plan. Before auditing live inputs, confirm the
+seed, phase scope, exact constituent arrays, mappings, parameter bounds, and raw
+normalization bases. No defaults select the current assessment files.
+
+```sh
+python libreCalphad/databases/LC-steels_validation/FE/audit_export.py \
+  --config /path/to/audit-workspace/plan.json \
+  --output-dir /path/to/audit-results/new-run
+```
+
+Paths in `inputs` resolve relative to the plan, not the script or working
+directory. `null` means unavailable and leaves dependent checks `not_checked`;
+a named missing file is an error. The fitted input is a model artifact, not
+`FE-params.json` by assumption: use explicit `fit_path` keys such as
+`["FE", "BCC_A2"]` for `_fitted_params.json`, or `["BCC_A2"]` for the fit-only
+command's output. No phase/model/parameter checks are invented from file contents.
+
+The output directory must be **new** and separate from input/configuration
+directories. It receives only `audit.json`; prior reports are never replaced.
+Provenance records configuration/input SHA-256 hashes, package/Python versions,
+the declared plan, and supplied runtime-table labels. Paths and timestamps are
+not collected automatically. Put reviewed source revisions or additional runtime
+provenance in the plan's optional `provenance` object; do not include secrets or
+private paths. Reports are generated results and should not be committed without
+explicit approval.
+
+The CLI never loads/discovers/reloads the reference-state plugin or ESPEI.
+Runtime checks therefore remain `not_checked` from the CLI. To check dictionaries
+that are **already loaded** in a process, call the Python entry point explicitly:
+
+```python
+from pathlib import Path
+import runpy
+
+# Resolve this source script from the repository root; it is not a plugin import.
+driver = runpy.run_path(str(Path(
+    "libreCalphad/databases/LC-steels_validation/FE/audit_export.py"
+)))
+report = driver["audit_fe_export"](
+    "/path/to/audit-workspace/plan.json",
+    "/path/to/audit-results/new-runtime-run",
+    runtime_tables={
+        "plugin.stable": already_loaded_plugin_stable,
+        "plugin.phase": already_loaded_plugin_phase,
+        "consumer.stable": already_loaded_consumer_stable,
+    },
+)
+```
+
+The illustrative variables above must be supplied by your calling process. Table
+labels must match each runtime check's `runtime_name`; they are not verified
+module identities. Keep plugin and consumer bindings as separate checks. The
+driver registers `LCRefState.models` (the existing Gibbs builder) and
+`LCRefState.alias_0_10000` (the complete current alias mask), not a new unary Gibbs
+implementation. Debye builder rejections remain `unsupported`.
+
+For an explicitly planned native `GD` check, select `"parser": "trusted_sympy"`
+only for trusted fitted expression text. This opts into SymPy parsing; do not use
+it with untrusted files. Named coefficients are substituted by the native
+adapter, never copied from cached vectors. No parser is chosen implicitly.
+
+Exit codes: `0` means the declared scope passed; `1` means failed, incomplete,
+empty, or wholly not-applicable scope; `2` means an argument/configuration or
+handled I/O error. A zero exit code is **not** assessment approval. Native and
+runtime structural checks retain exact representation rules, so rounding or
+integer/float differences can be findings rather than evidence of a physics
+error. Cp/G/H/S parity and reference conventions remain separate work.
+
+See the [audit-plan schema](../../../../docs/endmember-export-audit.md#explicit-plan-runner-and-file-reports)
+for check kinds and configuration fields. Reusable orchestration and I/O live in
+`libreCalphad/databases/endmember_audit_runner.py`; FE choices stay in this driver.
+
 ## Models and fitting conventions
 
 ### Export through the reference-state plugin

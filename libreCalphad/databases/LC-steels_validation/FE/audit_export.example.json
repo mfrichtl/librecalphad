@@ -1,0 +1,107 @@
+{
+  "schema_version": "1.0",
+  "inputs": {
+    "fitted_parameters": null,
+    "registry": null,
+    "seed": null
+  },
+  "targets": [
+    {
+      "id": "bcc-example",
+      "phase": "BCC_A2",
+      "constituent_array": [["FE"], ["VA"]],
+      "fit_path": ["FE", "BCC_A2"]
+    }
+  ],
+  "checks": [
+    {
+      "check_id": "registry.einstein",
+      "target": "bcc-example",
+      "kind": "registry_model",
+      "options": {"registry_key": "FE", "model": "einstein"}
+    },
+    {
+      "check_id": "registry.einstein.theta",
+      "target": "bcc-example",
+      "kind": "registry_parameter",
+      "options": {
+        "registry_key": "FE", "model": "einstein", "parameter": "theta"
+      }
+    },
+    {
+      "check_id": "registry.stable_alias",
+      "target": "bcc-example",
+      "kind": "registry_alias",
+      "options": {"registry_key": "FE-BCC_A2", "expected_alias": "GHSERFE"}
+    },
+    {
+      "check_id": "runtime.plugin.stable",
+      "target": "bcc-example",
+      "kind": "runtime_reference",
+      "options": {
+        "registry_key": "FE", "runtime_key": "FE",
+        "runtime_name": "plugin.stable", "builder": "LCRefState.models",
+        "expectation_basis": "EXAMPLE: existing LCRefState model builder",
+        "comparison": "symbolic_structure"
+      }
+    },
+    {
+      "check_id": "runtime.consumer.stable",
+      "target": "bcc-example",
+      "kind": "runtime_reference",
+      "options": {
+        "registry_key": "FE", "runtime_key": "FE",
+        "runtime_name": "consumer.stable", "builder": "LCRefState.models",
+        "expectation_basis": "EXAMPLE: existing LCRefState model builder",
+        "comparison": "symbolic_structure"
+      }
+    },
+    {
+      "check_id": "runtime.plugin.alias",
+      "target": "bcc-example",
+      "kind": "runtime_reference",
+      "options": {
+        "registry_key": "FE-BCC_A2", "runtime_key": ["FE", "BCC_A2"],
+        "runtime_name": "plugin.phase", "builder": "LCRefState.alias_0_10000",
+        "expectation_basis": "EXAMPLE: alias symbol on 0<T<10000.0, zero elsewhere",
+        "comparison": "symbolic_structure"
+      }
+    },
+    {
+      "check_id": "native.THETA",
+      "target": "bcc-example",
+      "kind": "native_parameter",
+      "options": {
+        "parameter_type": "THETA", "temperature_bounds": [0, 10000],
+        "normalization_basis": "EXAMPLE ONLY: raw native parameter; no scaling"
+      }
+    },
+    {
+      "check_id": "native.magnetic.p",
+      "target": "bcc-example",
+      "kind": "native_magnetic_p",
+      "options": {
+        "hint_name": "ihj_magnetic_structure_factor",
+        "expectation_basis": "EXAMPLE: named fitted p versus selected phase-wide hint"
+      }
+    },
+    {
+      "check_id": "native.magnetic.activation",
+      "target": "bcc-example",
+      "kind": "native_phase_hint",
+      "options": {
+        "hint_name": "ihj_magnetic_afm_factor", "expected": 0,
+        "expectation_basis": "EXAMPLE: Xiong activation hint; not formula validation"
+      }
+    },
+    {
+      "check_id": "thermodynamics.Cp",
+      "target": "bcc-example",
+      "kind": "not_checked",
+      "options": {}
+    }
+  ],
+  "provenance": {
+    "purpose": "Illustrative unavailable-input plan, not an approved live FE scope"
+  }
+}
