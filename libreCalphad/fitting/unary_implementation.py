@@ -14,7 +14,8 @@ from libreCalphad.atomic_io import write_json_atomic, write_xml_atomic
 from libreCalphad.databases.endmember_audit import EndmemberTarget, _require_text
 from libreCalphad.databases.endmember_implementation import (
     EndmemberImplementationPlan, apply_endmember_implementation,
-    inspect_endmember_symbol_impact, verify_implementation_roundtrip,
+    inspect_endmember_symbol_impact, preview_endmember_implementation,
+    verify_implementation_roundtrip,
 )
 
 
@@ -225,15 +226,30 @@ def run_unary_trial_implementation(
     registry_file: str | Path, output_directory: str | Path, review_reason: str,
     trusted_inputs: bool = False, acknowledge_nonconverged: bool = False,
     acknowledge_shared_symbols: bool = False, xml_relative_tolerance: float = 1e-8,
+    preview_only: bool = False, context_datasets_directory: str | Path | None = None,
+    context_configuration: dict | None = None,
 ) -> dict:
     """Regenerate one staged unary reference and save a full-database review copy.
 
     Output must be new with an existing parent. The trial, live registry, full
     seed, plugin, SER, and fitted coefficients are never updated. A complete
     manifest means evidence was saved, not scientific acceptance or promotion.
+    preview_only labels hypothetical outputs without shared-effect acknowledgment.
+    Optional context inputs add descriptive experimental/consumer comparisons only.
     """
     if trusted_inputs is not True:
         raise ValueError("Explicit trusted plugin/symbolic acknowledgment required.")
+    if type(preview_only) is not bool:
+        raise ValueError("preview_only must be boolean.")
+    if preview_only and acknowledge_shared_symbols:
+        raise ValueError("Preview does not acknowledge shared-symbol effects.")
+    if (context_datasets_directory is None) != (context_configuration is None):
+        raise ValueError("Supply context dataset directory and configuration together.")
+    if context_configuration is not None:
+        from libreCalphad.fitting.implementation_context import _configuration
+        context_configuration = _configuration(context_configuration)
+        if not Path(context_datasets_directory).is_dir():
+            raise ValueError("Context dataset directory must exist.")
     from libreCalphad.databases.endmember_runtime_audit import (
         _effective_relative_tolerance,
     )
@@ -247,6 +263,10 @@ def run_unary_trial_implementation(
         raise ValueError("Implementation output must be new with an existing parent.")
     if output.resolve().is_relative_to(Path(trial_directory).resolve()):
         raise ValueError("Implementation outputs cannot be inside the source trial.")
+    if context_datasets_directory is not None and output.resolve().is_relative_to(
+        Path(context_datasets_directory).resolve()
+    ):
+        raise ValueError("Implementation outputs cannot be inside context datasets.")
     inputs = {"full-seed.xml": Path(seed_database),
               "LCRefstates.json": Path(registry_file)}
     source_bytes = {name: path.read_bytes() for name, path in inputs.items()}
@@ -293,19 +313,26 @@ def run_unary_trial_implementation(
     generated_registry = json.loads(
         (output / "generation/plugin/LCRefstates.json").read_bytes()
     )
-    write_json_atomic(output / "symbol-impact.json", inspect_endmember_symbol_impact(
-        full, generated, plan=plan,
-    ), indent=2, allow_nan=False)
-    implemented, updated_registry, evidence = apply_endmember_implementation(
-        full, generated, plan=plan, registry=registry,
-        generated_registry=generated_registry,
-        acknowledge_shared_symbols=acknowledge_shared_symbols,
-    )
+    impact = inspect_endmember_symbol_impact(full, generated, plan=plan)
+    write_json_atomic(output / "symbol-impact.json", impact, indent=2, allow_nan=False)
+    arguments = {"plan": plan, "registry": registry,
+                 "generated_registry": generated_registry}
+    if preview_only:
+        implemented, updated_registry, evidence = preview_endmember_implementation(
+            full, generated, **arguments,
+        )
+    else:
+        implemented, updated_registry, evidence = apply_endmember_implementation(
+            full, generated, **arguments,
+            acknowledge_shared_symbols=acknowledge_shared_symbols,
+        )
     seed_grid = _evaluate(full, plan, spec)
     before_xml = _evaluate(implemented, plan, spec)
-    write_xml_atomic(output / "database.xml", implemented)
-    write_json_atomic(output / "LCRefstates.json", updated_registry, indent=2)
-    reloaded = Database(output / "database.xml")
+    database_name = "preview.xml" if preview_only else "database.xml"
+    registry_name = "registry-preview.json" if preview_only else "LCRefstates.json"
+    write_xml_atomic(output / database_name, implemented)
+    write_json_atomic(output / registry_name, updated_registry, indent=2)
+    reloaded = Database(output / database_name)
     structure = verify_implementation_roundtrip(implemented, reloaded,
                                                relative_tolerance=tolerance)
     after_xml = _evaluate(reloaded, plan, spec)
@@ -322,10 +349,43 @@ def run_unary_trial_implementation(
                      for row, reference in zip(full_cp, cp_reference)]
     write_json_atomic(output / "Cp-comparison.json", cp_comparison,
                       indent=2, allow_nan=False)
+    context, context_data = None, None
+    if context_configuration is not None:
+        from libreCalphad.fitting.implementation_context import (
+            evaluate_endmember_review_context, load_endmember_review_data,
+        )
+        context_data = load_endmember_review_data(
+            context_datasets_directory, target=plan.target, symbol_impact=impact,
+            configuration=context_configuration,
+        )
+        context = evaluate_endmember_review_context(
+            full, reloaded, data=context_data,
+            grid=spec["grid"], pressure=spec["pressure"],
+        )
+        evidence["not_checked"] = [
+            "scientific acceptance", "general alloy/interphase behavior",
+            "consumer effects beyond explicitly mapped endpoints/grid",
+            "unmapped/unsupported dataset comparisons",
+            "independent reference/normalization convention verification",
+        ]
+        write_json_atomic(output / "context-review.json", context,
+                          indent=2, allow_nan=False)
+        for entry in context_data["inventory"]:
+            if entry.get("in_context"):
+                path = saved / "context-datasets" / entry["source"]
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(context_data["source_snapshots"][entry["source"]])
     evidence.update({
         "schema_version": "1.0", "stage": stage,
         "candidate_outcome": trial["candidate_outcome"],
         "acknowledge_nonconverged": acknowledge_nonconverged is True,
+        "output_database": database_name, "output_registry": registry_name,
+        "context_review": {
+            "status": context["coverage"]["status"] if context else "not_checked",
+            "scope_phases": context["scope_phases"] if context else [],
+            "observation_count": len(context["observations"]) if context else 0,
+            "unmapped_phases": context["unmapped_phases"] if context else [],
+        },
         "generation": generated_evaluation["generation"],
         "full_database_XML_preservation": structure,
         "comparison_basis": "pycalphad per mole atoms; no conversion",
@@ -350,6 +410,7 @@ def run_unary_trial_implementation(
                 Path(__file__).parents[1] / "models/energy.py",
                 Path(__file__).parents[1] / "databases/db_utils.py",
                 Path(__file__).parents[1] / "databases/_implementation_report.py",
+                Path(__file__).with_name("implementation_context.py"),
             )
         },
     })
@@ -359,7 +420,7 @@ def run_unary_trial_implementation(
     write_json_atomic(output / "evaluation.json", rows, indent=2, allow_nan=False)
     write_json_atomic(output / "implementation.json", evidence,
                       indent=2, allow_nan=False)
-    save_implementation_report(output, evidence, rows)
+    save_implementation_report(output, evidence, rows, context)
     # Reverify all source evidence before completing, including files not used in
     # generation. Partial outputs survive concurrent source edits or failures.
     _, _, _, _, final_raw, final_manifest = _trial_inputs(
@@ -369,10 +430,18 @@ def run_unary_trial_implementation(
         path.read_bytes() != source_bytes[name] for name, path in inputs.items()
     ):
         raise RuntimeError("An input changed during implementation; incomplete bundle.")
+    if context_data is not None:
+        final_context = load_endmember_review_data(
+            context_datasets_directory, target=plan.target, symbol_impact=impact,
+            configuration=context_configuration,
+        )
+        if final_context["source_snapshots"] != context_data["source_snapshots"]:
+            raise RuntimeError("Context datasets changed during review; incomplete.")
     from importlib.metadata import version
     versions = {**_software_versions(), "espei": version("espei")}
     manifest = {
         "completion_status": "complete", "assessment_status": "unapproved",
+        "mode": evidence["mode"],
         "software_versions": versions,
         "files": {path.relative_to(output).as_posix(): {
             "sha256": _hash(path.read_bytes())}

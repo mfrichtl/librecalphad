@@ -62,6 +62,10 @@ the selected BCC stage in a full-database **review copy**. BCC Fe is an isolated
 test case for an endmember-generic transfer API, not a live promotion command.
 The historical non-converged candidate and known Cp/reference discrepancies still
 require review; nothing in the staged trial grants installation approval.
+The implementation guide also describes experimental-context previews: include
+explicitly mapped FCC/BCC differences and GAS tables/endpoint effects if GAS uses
+`GHSERFE`. Dataset signs, per-phase solvers, references, and normalization must be
+declared; these comparisons do not refit or approve the BCC candidate.
 
 ## Existing multi-phase fit-only helper
 

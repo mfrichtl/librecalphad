@@ -230,6 +230,33 @@ def apply_endmember_implementation(
     expressions. Compound producers use the same scope without unary key guesses.
     Raw-record preservation does NOT mean unaffected thermodynamic behavior.
     """
+    return _transfer_endmember(
+        seed, generated, plan=plan, registry=registry,
+        generated_registry=generated_registry,
+        acknowledge_shared_symbols=acknowledge_shared_symbols, preview_only=False,
+    )
+
+
+def preview_endmember_implementation(
+    seed, generated, *, plan: EndmemberImplementationPlan,
+    registry: dict, generated_registry: dict,
+) -> tuple:
+    """Build a detached hypothetical copy for review WITHOUT shared-effect approval.
+
+    This does not acknowledge shared-symbol effects or authorize installation.
+    File orchestration must label these outputs as previews, not implementations.
+    """
+    return _transfer_endmember(
+        seed, generated, plan=plan, registry=registry,
+        generated_registry=generated_registry,
+        acknowledge_shared_symbols=False, preview_only=True,
+    )
+
+
+def _transfer_endmember(
+    seed, generated, *, plan, registry, generated_registry,
+    acknowledge_shared_symbols, preview_only,
+):
     if not isinstance(plan, EndmemberImplementationPlan):
         raise TypeError("plan must be an EndmemberImplementationPlan.")
     if not isinstance(registry, dict) or not isinstance(generated_registry, dict):
@@ -259,7 +286,8 @@ def apply_endmember_implementation(
             raise ValueError(f"Generated registry key {key!r} is missing.")
     _check_dependencies(seed, generated, plan, selected)
     impact = inspect_endmember_symbol_impact(seed, generated, plan=plan)
-    if impact["parameter_consumers"] and acknowledge_shared_symbols is not True:
+    if (impact["parameter_consumers"] and acknowledge_shared_symbols is not True
+        and not preview_only):
         raise ValueError(
             "Shared symbols affect unselected records; acknowledgment required."
         )
@@ -282,6 +310,8 @@ def apply_endmember_implementation(
         raise RuntimeError("Implementation changed content outside the declared scope.")
     evidence = {
         "plan": plan.to_dict(), "assessment_status": "unapproved",
+        "mode": "hypothetical_preview" if preview_only else "implementation_review",
+        "shared_symbol_acknowledgment_required": bool(impact["parameter_consumers"]),
         "unselected_records_preserved": True, "metadata_preserved": True,
         "unselected_registry_keys_preserved": True,
         "selected_record_count": len(selected),

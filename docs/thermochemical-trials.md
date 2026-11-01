@@ -179,3 +179,8 @@ can regenerate a selected unary stage and transfer its explicit records/registry
 entries into a copy of a full multicomponent database. It preserves live inputs,
 inventories shared-symbol consumers, and creates a separate HTML review bundle;
 trial completion does not invoke it or authorize promotion.
+That report can also include explicitly mapped interphase/experimental context
+and shared-reference consumers (for example, GAS linked through `GHSERFE`). Its
+hypothetical preview mode allows reviewing these effects before acknowledging a
+shared-reference implementation. These additional datasets do not refit Cp or
+the unary affine offsets, and existing completed trial bundles remain unchanged.

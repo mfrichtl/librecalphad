@@ -16,6 +16,9 @@ The reusable transfer layer is
 - `inspect_endmember_symbol_impact(seed, generated, *, plan)` inventories potential
   effects through direct and transitive symbol references, without changing either
   database. It does not calculate those consumers' thermodynamic changes.
+- `preview_endmember_implementation` builds a detached **hypothetical** copy for
+  inspection, without acknowledging shared-symbol effects. It uses the same scoped
+  transfer checks but does not authorize implementation, installation, or promotion.
 - `apply_endmember_implementation(seed, generated, *, plan, registry,
   generated_registry, acknowledge_shared_symbols=False)` returns a detached database
   copy, registry copy, and evidence. It never mutates the supplied objects or writes
@@ -148,9 +151,138 @@ reapplying the same generated records does not add duplicate parameters. This
 version orchestrates one unary stage at a time. Multi-fit conflict resolution and
 multi-phase/formation calibration are not inferred or implemented.
 
+## Experimental context and effects on other endmembers
+
+The optional context review in `libreCalphad.fitting.implementation_context`
+expands selection to **every supplied dataset whose phase list includes the selected
+phase or a phase identified in the shared-symbol consumer inventory**. For BCC Fe,
+that includes FCC/BCC difference tables and GAS tables if GAS refers to `GHSERFE`.
+Comparator-only phases are also evaluated as required by explicitly mapped tables.
+This is read-only context: no Cp/offset fitting or coefficient changes use these data.
+
+Use `context_datasets_directory` and `context_configuration` together when calling
+`run_unary_trial_implementation`. There is no implicit dataset-tree discovery. The
+configuration declares a common measurement normalization, named endmember endpoints
+(ordered constituents, site ratios, and calculation components), and comparisons.
+Single-phase tables also need an explicit comparison/reference convention. All
+calculations use pycalphad per mole atoms, without inferred unit/basis conversions.
+
+For example, the following **declares**, rather than deduces, one possible DH
+convention. Confirm it against the source before using it scientifically:
+
+```python
+context = {
+    "normalization_basis": "Measurements declared per mole atoms; no conversion",
+    "endmembers": {
+        "bcc_fe": {
+            "target": {"phase": "BCC_A2", "constituent_array": [["FE"], ["VA"]]},
+            "site_ratios": [1, 3], "components": ["FE", "VA"],
+        },
+        "fcc_fe": {
+            "target": {"phase": "FCC_A1", "constituent_array": [["FE"], ["VA"]]},
+            "site_ratios": [1, 1], "components": ["FE", "VA"],
+        },
+        "gas_fe": {
+            "target": {"phase": "GAS", "constituent_array": [["FE"]]},
+            "site_ratios": [1], "components": ["FE"],
+        },
+    },
+    "comparisons": [
+        {
+            "id": "bcc_to_fcc_enthalpy",
+            "dataset_phases": ["BCC_A2", "FCC_A1"],
+            "dataset_components": ["FE", "VA"],
+            "dataset_output": "DH-BCC_A2-FCC_A1",
+            "solver_endmember": "bcc_fe", "property": "HM",
+            "terms": [{"endmember": "fcc_fe", "coefficient": 1},
+                      {"endmember": "bcc_fe", "coefficient": -1}],
+            "reference_convention": "Declared H_FCC(T,P)-H_BCC(T,P); verify source",
+        },
+        {
+            "id": "gas_enthalpy", "dataset_phases": ["GAS"],
+            "dataset_components": ["FE"], "dataset_output": "HM",
+            "solver_endmember": "gas_fe", "property": "HM",
+            "terms": [{"endmember": "gas_fe", "coefficient": 1}],
+            "reference_convention": "Declared fixed enthalpy zero; verify source",
+        },
+    ],
+}
+
+preview = run_unary_trial_implementation(
+    trial, stage="corrected",
+    seed_database="/path/to/full-assessment.xml",
+    registry_file="/path/to/librecalphad-refstates/LCRefstates.json",
+    output_directory="/path/to/implementation-results/fe-bcc-context-001",
+    review_reason="Inspect interphase datasets and shared GAS reference effects",
+    trusted_inputs=True, acknowledge_nonconverged=True,
+    preview_only=True,  # No shared-effect acknowledgment or implementation approval.
+    context_datasets_directory="/path/to/ESPEI-datasets/datasets/1-unary/Fe",
+    context_configuration=context,
+)
+```
+
+`preview_only=True` requires `acknowledge_shared_symbols=False` (the default). It
+writes explicitly named `preview.xml` / `registry-preview.json` rather than the
+normal root implementation outputs, and records `mode="hypothetical_preview"`.
+The isolated generation artifacts remain in `generation/`. Inspect this preview
+**before** deciding whether to acknowledge shared effects or implement anything.
+Default non-preview operation retains its acknowledgment gate; context does not
+silently bypass that gate or grant scientific acceptance.
+
+Comparison selectors match exact `dataset_phases`, `dataset_components`, and
+`dataset_output` sequences/labels. They do not parse an arrow/sign from names or
+comments. Each comparison supplies one property (`CPM`, `GM`, `HM`, or `SM`) and
+an explicit linear combination of endpoint terms. Terms use dataset temperature
+and pressure unless a fixed positive `temperature` is supplied. For example:
+
+- Reverse differences need a separately declared selector and reversed coefficients.
+- `DG` tables can map explicitly to a `GM` difference, and `DS` tables to `SM`.
+- Same-phase DH increments can declare two HM terms for the same endpoint: `+1`
+  at dataset T and `-1` at `temperature=298.15`. Do not confuse this with interphase DH.
+- `solver_endmember` declares which endpoint the dataset's **single supplied solver**
+  describes. Legacy two-phase Fe files often supply only BCC's `[1,3]` solver;
+  FCC's `[1,1]` mapping must still be supplied independently. Never reuse BCC's
+  site ratios/configuration for the second phase.
+
+Every comparison requires a `reference_convention`; configuration and term fields
+are checked strictly to catch misspelled references. Ambiguous/missing mappings,
+unmapped formation outputs, unsupported table kinds, and unconfigured affected
+endmembers stay explicit `not_checked` evidence, not passes. Disabled tables are
+inventoried but not evaluated. T=0 rows remain unavailable without a cutoff; missing
+phases, incompatible endpoints, unsupported ordered coupling/models, missing mass
+metadata, and nonfinite predictions also produce explicit unavailable evidence.
+Malformed **mapped** observation payloads fail instead of silently disappearing.
+
+The HTML includes the in-scope dataset inventory, per-source before/after RMSE and
+coverage, experimental/property/residual/change plots, and Cp/G/H/S effect plots
+for mapped selected/affected/comparator endpoints. Affected endpoint effects are
+sampled on the staged grid even without experimental data. Missing maps and
+partial coverage remain visible. All images are embedded and also retained/hash-
+recorded as PNGs. No errors are pooled across sources/properties, no uncertainty
+or acceptance threshold is inferred, and these comparisons are not automatically
+independent validation of the fit.
+The staged grid probes the selected fit's branches; it does not automatically
+establish complete boundary/temperature coverage for every comparator phase.
+
+`context-review.json` stores aligned observations, predictions, changes, statuses,
+full comparison definitions, and consumer coverage. Relevant raw dataset snapshots
+go under `inputs/context-datasets/`; relative source hashes for the entire supplied
+inventory are retained. All source bytes are rechecked before bundle completion,
+including newly added/removed tables. Completed bundles are never rewritten.
+
+The loader `load_endmember_review_data` and evaluator
+`evaluate_endmember_review_context` can also be called directly on supplied
+databases, independently of file generation. They do not load plugins or fit data.
+Named endpoints support compounds and multiple endmembers in the same phase; full
+phase Models are evaluated at explicit one-hot site fractions. Shared-consumer
+coverage matches the **exact ordered constituent array**, not just the phase name.
+Sampling an endpoint does not validate a mixing record or all alloy/interphase
+behavior; unsupported consumer configurations remain not checked.
+
 ## Output and interpretation
 
 - `database.xml` and `LCRefstates.json`: the coordinated full review outputs.
+  Hypothetical preview mode instead names these `preview.xml` / `registry-preview.json`.
 - `inputs/`: full input snapshots, selected-stage evidence, source definitions,
   candidate/trial/offset/Cp evidence, source manifest, and generated isolation seed.
 - `generation/`: copied plugin/registry/unchanged SER, generated models/database,
@@ -159,7 +291,7 @@ multi-phase/formation calibration are not inferred or implemented.
   `implementation.json`: exact scope, consumer inventory, predictions, preserved
   source limitations, per-property discrepancies, all-record XML checks, and hashes.
 - `report.html`: escaped dynamic text, inline styles, no JavaScript/remote assets,
-  all four PNGs embedded. Standalone plot files are retained as well.
+  all target and optional context PNGs embedded. Standalone plots are retained as well.
 - `manifest.json`: last-written completion record, hashes for all artifacts,
   software versions. A complete bundle also requires no `.incomplete` marker.
 

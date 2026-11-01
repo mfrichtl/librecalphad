@@ -13,6 +13,7 @@ from libreCalphad.databases.endmember_audit import EndmemberTarget
 from libreCalphad.databases.endmember_implementation import (
     EndmemberImplementationPlan, apply_endmember_implementation,
     inspect_endmember_symbol_impact, verify_implementation_roundtrip, _copy_database,
+    preview_endmember_implementation,
 )
 
 
@@ -169,6 +170,7 @@ sys.meta_path.insert(0, NoScience())
 import libreCalphad.databases.endmember_implementation
 import libreCalphad.databases._implementation_report
 import libreCalphad.fitting.unary_implementation
+import libreCalphad.fitting.implementation_context
 '''
     process = subprocess.run([sys.executable, "-B", "-c", code],
                              capture_output=True, text=True)
@@ -211,3 +213,16 @@ def test_native_generated_values_are_transferred_without_unary_scaling(transfer)
     record = [r for r in result._parameters.all() if r["parameter_type"] == "BMAGN"]
     assert len(record) == 1 and float(record[0]["parameter"]) == 15
     assert all(r["parameter_type"] != "BMAGN" for r in seed._parameters.all())
+
+
+def test_hypothetical_preview_is_not_shared_symbol_acknowledgment(transfer):
+    seed, generated, registry, staged, plan = transfer
+    seed.add_parameter("G", plan.target.phase, [["AL"], ["VA"]], 0, se.Symbol("REF"))
+    _, _, evidence = preview_endmember_implementation(
+        seed, generated, registry=registry, generated_registry=staged, plan=plan,
+    )
+    assert evidence["mode"] == "hypothetical_preview"
+    assert evidence["acknowledge_shared_symbols"] is False
+    assert evidence["shared_symbol_acknowledgment_required"] is True
+    with pytest.raises(ValueError, match="Shared symbols"):
+        apply(transfer)

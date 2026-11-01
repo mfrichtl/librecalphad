@@ -1,9 +1,11 @@
 """Staged FE:VA models implemented into an isolated multicomponent assessment."""
 
+import base64
 import hashlib
 import json
 from pathlib import Path
 import shutil
+import re
 
 import pytest
 from pycalphad import Database, variables as v
@@ -397,3 +399,103 @@ def test_isolated_seed_refuses_missing_element_SER(implementation):
     del dbf.refstates["FE"]
     with pytest.raises(ValueError, match="SER metadata for FE"):
         _isolated_seed(dbf, plan, spec)
+
+
+@pytest.mark.parametrize("edit_source", [False, True])
+def test_context_preview_does_not_acknowledge_shared_effects_or_refit(
+    implementation, monkeypatch, edit_source
+):
+    trial, options = implementation
+    options["acknowledge_shared_symbols"] = False
+    options["preview_only"] = True
+    datasets = trial.parent / "context-data"
+    datasets.mkdir()
+    record = {"components": ["FE", "VA"], "phases": ["BCC_A2", "FCC_A1"],
+              "solver": {"mode": "manual", "sublattice_site_ratios": [1, 3],
+                         "sublattice_configurations": [["FE", "VA"]]},
+              "conditions": {"T": [300., 600.], "P": 101325},
+              "output": "DH-BCC_A2-FCC_A1", "values": [[[10.], [20.]]],
+              "reference": "pair <script>context</script>"}
+    (datasets / "pair.json").write_text(json.dumps(record))
+    config = {"normalization_basis": "declared per mole atoms, no conversion",
+              "endmembers": {}, "comparisons": [
+                  {"id": "pair", "dataset_output": record["output"],
+                   "dataset_phases": record["phases"],
+                   "dataset_components": ["FE", "VA"], "solver_endmember": "bcc",
+                   "property": "HM", "terms": [
+                       {"endmember": "fcc", "coefficient": 1},
+                       {"endmember": "bcc", "coefficient": -1},
+                   ],
+                   "reference_convention": "declared H_FCC - H_BCC at common T/P"},
+              ]}
+    for name, phase, ratios in (("bcc", "BCC_A2", [1, 3]), ("fcc", "FCC_A1", [1, 1])):
+        config["endmembers"][name] = {
+            "target": {"phase": phase, "constituent_array": [["FE"], ["VA"]]},
+            "site_ratios": ratios, "components": ["FE", "NI", "VA"],
+        }
+    options.update(context_datasets_directory=datasets, context_configuration=config)
+    original = (trial / "offset-fit.json").read_bytes()
+
+    def no_fit(*args, **kwargs):
+        raise AssertionError("Context review must not refit offsets")
+
+    monkeypatch.setattr("libreCalphad.fitting.offsets.fit_thermochemical_offsets",
+                        no_fit)
+    if edit_source:
+        from libreCalphad.databases import _implementation_report
+        render = _implementation_report.save_implementation_report
+
+        def edit(*args):
+            render(*args)
+            path = datasets / "pair.json"
+            path.write_text(path.read_text() + " ")
+
+        monkeypatch.setattr(_implementation_report, "save_implementation_report", edit)
+        with pytest.raises(RuntimeError, match="Context datasets changed"):
+            run_unary_trial_implementation(trial, **options)
+        output = options["output_directory"]
+        assert (output / ".incomplete").exists()
+        assert not (output / "manifest.json").exists()
+        assert (trial / "offset-fit.json").read_bytes() == original
+        return
+    evidence = run_unary_trial_implementation(trial, **options)
+    output = options["output_directory"]
+    assert evidence["mode"] == "hypothetical_preview"
+    assert evidence["acknowledge_shared_symbols"] is False
+    assert evidence["shared_symbol_acknowledgment_required"] is True
+    assert not (output / "database.xml").exists()
+    assert not (output / "LCRefstates.json").exists()
+    assert (output / "preview.xml").exists()
+    assert (output / "registry-preview.json").exists()
+    manifest = json.loads((output / "manifest.json").read_text())
+    assert manifest["mode"] == "hypothetical_preview"
+    for name, item in manifest["files"].items():
+        assert hashlib.sha256((output / name).read_bytes()).hexdigest() == (
+            item["sha256"]
+        )
+    assert (output / "inputs/context-datasets/pair.json").read_bytes() == (
+        datasets / "pair.json").read_bytes()
+    context = json.loads((output / "context-review.json").read_text())
+    assert len(context["observations"]) == 2
+    assert context["consumer_coverage"][0]["mapped_endmembers"] == ["fcc"]
+    html = (output / "report.html").read_text()
+    assert "&lt;script&gt;context&lt;/script&gt;" in html
+    assert html.count('src="data:image/png;base64,') == 7
+    encoded = re.findall(r'src="data:image/png;base64,([^"]+)"', html)
+    for value, path in zip(encoded, sorted((output / "plots").glob("*.png"))):
+        assert base64.b64decode(value, validate=True) == path.read_bytes()
+    assert (trial / "offset-fit.json").read_bytes() == original
+
+
+@pytest.mark.parametrize("options_update", [
+    {"context_configuration": {}}, {"context_datasets_directory": "unused"},
+    {"preview_only": True, "acknowledge_shared_symbols": True}, {"preview_only": "yes"},
+])
+def test_invalid_context_preview_requests_fail_before_output(
+    implementation, options_update
+):
+    trial, options = implementation
+    options.update(options_update)
+    with pytest.raises(ValueError):
+        run_unary_trial_implementation(trial, **options)
+    assert not options["output_directory"].exists()
