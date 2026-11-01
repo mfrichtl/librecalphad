@@ -173,3 +173,9 @@ formula, gas-constant, boundary, and normalization discrepancies are not repaire
 or accepted by this step. SER convention agreement, independently established H/S
 references, interphase behavior, and assessment acceptance remain `not_checked`.
 No live file promotion command is provided yet.
+
+After trial review, the separate [endmember implementation layer](endmember-implementation.md)
+can regenerate a selected unary stage and transfer its explicit records/registry
+entries into a copy of a full multicomponent database. It preserves live inputs,
+inventories shared-symbol consumers, and creates a separate HTML review bundle;
+trial completion does not invoke it or authorize promotion.

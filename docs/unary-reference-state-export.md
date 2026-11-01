@@ -27,6 +27,12 @@ plugin and resources for fresh-process discovery without changing the installed
 registry. It is deliberately narrow and does not provide live promotion or establish
 scientific acceptance, SER conventions, or thermodynamic parity automatically.
 
+The subsequent [endmember implementation layer](endmember-implementation.md) now
+supports scoped transfer into a full-database review copy, with a stable-unary trial
+producer and an endmember-generic transfer contract. It regenerates through the
+staged plugin, preserves unrelated raw records, inventories shared-symbol effects,
+and checks the full XML round-trip. It still does not install/promote live outputs.
+
 The [endmember audit report API](endmember-export-audit.md) is the reusable
 reporting foundation for this workflow. It supports compound as well as unary
 endmember identities. Separate read-only adapters compare selected fitted models

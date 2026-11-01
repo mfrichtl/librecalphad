@@ -56,6 +56,13 @@ phases are inventoried but not calibrated in this first unary implementation.
 For the complete invocation, output contract, and limitations, see the shared
 [thermochemical trial guide](../../../../docs/thermochemical-trials.md).
 
+The next, separately invoked [implementation step](../../../../docs/endmember-implementation.md)
+uses `plan_unary_trial_implementation` / `run_unary_trial_implementation` to place
+the selected BCC stage in a full-database **review copy**. BCC Fe is an isolated
+test case for an endmember-generic transfer API, not a live promotion command.
+The historical non-converged candidate and known Cp/reference discrepancies still
+require review; nothing in the staged trial grants installation approval.
+
 ## Existing multi-phase fit-only helper
 
 The older `fit_cpm.py` interface is unchanged. With the package and ESPEI installed:
