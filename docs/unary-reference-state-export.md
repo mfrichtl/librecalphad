@@ -20,6 +20,13 @@ This document describes the implemented data flow and recommended review process
 It does **not** imply that the currently known Cp export mismatches have been fixed
 or that existing assessment outputs have been accepted.
 
+The separately invoked [thermochemical trial workflow](thermochemical-trials.md)
+now implements disposable stable-unary plugin/native generation, joint affine H/S
+calibration, and experimental/export/XML diagnostics. It copies the caller-selected
+plugin and resources for fresh-process discovery without changing the installed
+registry. It is deliberately narrow and does not provide live promotion or establish
+scientific acceptance, SER conventions, or thermodynamic parity automatically.
+
 The [endmember audit report API](endmember-export-audit.md) is the reusable
 reporting foundation for this workflow. It supports compound as well as unary
 endmember identities. Separate read-only adapters compare selected fitted models
@@ -149,8 +156,8 @@ difference explicitly before combining expressions or calibrating offsets.
    unrelated endmembers. Unary validation is not validation of alloy mixing.
 
 The installed plugin currently reads JSON from its own source/module directory;
-it has no staging-directory command-line option. A disposable installation or
-future explicit staging support must be used if a trial needs a separate registry.
+it has no staging-directory command-line option. The thermochemical trial uses a
+disposable source/resource copy with entry-point metadata for a separate registry.
 Do not assume changing the working directory redirects these resources.
 
 ### Two independent stale-data hazards
@@ -200,7 +207,8 @@ existing fits, dependencies, or phase definitions:
   before execution. That archive and the other combined FE phase scripts still
   mix registry/database writes, validation, and offset adjustment. Their
   `reload(espei)` calls and source overwrites are not the recommended workflow.
-  Scientific acceptance and a complete reviewed exporter remain future work;
+  The separate trial command now supports narrow disposable exports. Scientific
+  acceptance and live promotion remain future work;
   neither a candidate bundle nor the legacy acknowledgment flag approves export.
 
 ## Installation and read-only discovery check

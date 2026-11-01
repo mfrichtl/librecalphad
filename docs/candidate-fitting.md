@@ -399,3 +399,12 @@ candidate consumer, or an approved export path. The new driver never imports/cal
 it. Other combined FE phase scripts and the older multi-phase `fit_cpm.py` helper
 are unchanged. See the [FE assessment README](../libreCalphad/databases/LC-steels_validation/FE/README.md)
 for assessment-specific usage and existing audit-plan details.
+
+## Separate thermochemical review trial
+
+After Cp review, the explicitly invoked [unary thermochemical trial](thermochemical-trials.md)
+can generate disposable LCRefState/native databases, jointly calibrate affine H/S
+offsets using declared GM/HM/SM references, and evaluate DH/DS increments without
+changing the Cp candidate. It does not run as part of fitting/saving and does not
+promote results to live files. Non-convergence requires explicit acknowledgment,
+not an automatic override of the saved optimizer status.

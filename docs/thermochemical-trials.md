@@ -1,0 +1,167 @@
+# Unary thermochemical export trials
+
+This is a **disposable review workflow**, not live promotion. A reviewed Cp
+candidate can be exported through the companion LCRefState plugin into a trial
+database, compared with energy/entropy measurements, and given a separately fitted
+affine correction. The Cp candidate and all source inputs remain unchanged.
+
+## BCC Fe command
+
+From the repository root, using trusted local inputs:
+
+```sh
+python3 libreCalphad/databases/LC-steels_validation/FE/FE-review-bcc.py \
+  --candidate-directory /path/to/candidate-results/fe-bcc-001 \
+  --models-file libreCalphad/databases/LC-steels_validation/FE/FE-params.json \
+  --datasets-directory /path/to/ESPEI-datasets/datasets/1-unary/Fe/non-equilibrium-thermochemical \
+  --registry-file /path/to/librecalphad-refstates/LCRefstates.json \
+  --ser-file /path/to/librecalphad-refstates/LCSERparams.json \
+  --plugin-source /path/to/librecalphad-refstates/refstate.py \
+  --seed-database libreCalphad/databases/LC-steels-thermo.xml \
+  --output-dir /path/to/candidate-results/fe-bcc-thermo-001 \
+  --energy-scale 1000 --entropy-scale 1 \
+  --increment-reference-temperature 298.15 \
+  --reference-convention 'GM/HM use a fixed enthalpy zero; SM is absolute; declared, not independently verified' \
+  --normalization-basis 'Supplied per-mole-of-atoms basis; no conversion applied' \
+  --review-reason 'Review the selected Cp candidate using energy and entropy data' \
+  --acknowledge-nonconverged --trusted-inputs
+```
+
+All file/dataset paths are explicit; relative paths use the working directory.
+The output directory must be new with an existing parent, and must not be within
+the candidate bundle or dataset tree. Partial failures are retained with an
+`.incomplete` marker. A complete bundle requires `manifest.json` and no marker.
+The completion manifest hashes every artifact; completion is not scientific approval.
+
+`--trusted-inputs` acknowledges execution of the selected plugin source and symbolic
+model parsing. These are **not a sandbox or a safe interface for untrusted inputs**.
+Neither import nor `--help` starts scientific engines or reads inputs. Exit 0 means
+a completed trial with rank-two offsets, 1 means a completed underdetermined trial
+with no corrected database, and 2 means an input/operational error. Non-converged
+Cp candidates require explicit acknowledgment and a review reason; their status
+is preserved, not relabeled as convergence or acceptance. Invalid candidates are
+refused. Model definitions must match the original candidate inputs, and candidate
+completion markers/file hashes are verified before generation.
+
+## Generation and isolation
+
+1. Reconstruct export models from **named candidate coefficients** and matching
+   caller-selected definitions. Remove optimizer indices, cached `variable_values`,
+   and fit instructions. Keep the complete candidate snapshot separately.
+2. Copy the supplied LCRefState plugin source, registry, and SER file into the
+   trial. The registry maps the stable model to the bare element and the stable
+   phase to its `GHSER` alias; unrelated entries remain intact. SER bytes are copied
+   unchanged. A disposable entry-point metadata directory makes this copied plugin
+   discoverable without installing anything or changing the companion checkout.
+3. Start a fresh worker, scope reference-state entry-point discovery to the
+   explicitly staged plugin (not unrelated installed plugins), and verify its path
+   and all three ESPEI
+   dictionary bindings, and export native parameters with
+   `upsert_db_param_from_models`. Require compatible existing phase hints; never
+   change a phase-wide magnetic hint to accommodate a fit. Refuse undeclared native
+   contributions and duplicate/nonzero-order native records rather than silently
+   deleting or summing them.
+4. In the disposable seed only, remove the selected target's unary `G` records and
+   stable `GHSER` symbol so ESPEI does not preserve stale references. ESPEI assigns
+   the unary `G` through LCRefState; there is no alternate direct Gibbs writer.
+   Record the replacement scope. Phase definitions, hints, SER, and unrelated
+   parameter records are preserved. Existing symbols shared by other phases can
+   change their effective energies; those phases are **not validated by this trial**.
+5. Use an empty ESPEI dataset collection: this step assigns references, not a
+   second fit of Cp, mixing, or thermochemical polynomials. Evaluate the generated
+   database before XML serialization and after reloading the saved XML.
+6. Calibrate offsets against baseline **generated-database** predictions, stage a
+   corrected registry, and repeat fresh-process generation/evaluation. Verify the
+   observed H/S/G shifts, Cp invariance, and XML round-trip differences descriptively.
+
+The initial implementation supports stable unary targets with one non-vacancy atom
+per formula and strictly unary phases/seeds. The FE wrapper declares FE:VA, site
+ratios `[1,3]`, fixed BCC `p=0.37`, atmospheric pressure, a 1–2301 K grid at 5 K
+spacing, 298.15 K, and exact/one-sided probes at initial and returned magnetic/melt
+boundaries and finite symbolic boundaries. The reusable runner requires an explicit
+target, grid, and pressure; it does not infer Fe conventions. This is not a compound,
+alloy, multi-phase offset, or arbitrary native-model exporter. Supported models are
+Einstein, Xiong, melt, affine offsets, and symbolic Cp terms. Other models (including
+Debye and two-state) are explicitly rejected, never silently dropped.
+Symbolic export requires explicit ordered numeric temperature bounds; signed
+infinite endpoints are preserved as numeric input bounds, never decoded from
+strict-JSON evidence tags or replaced with arbitrary cutoffs.
+
+## Observation and correction definitions
+
+The narrow reader selects active exact phase/component matches for CPM, GM, HM,
+SM, DH, and DS. Require one manual endmember configuration, exactly matching site
+ratios, one positive pressure, finite nonnegative T, a reference, and values of
+shape `(1, number_of_T, 1)`. Scalar T is supported. Selected malformed records fail.
+Disabled records are skipped before payload validation; outside-target and
+unsupported outputs are inventoried, not represented as passes. Original dataset
+filenames/hashes and aligned observations are saved. No unit/site-ratio/reference
+conversion is inferred from filenames, comments, or property labels.
+
+At this boundary **DH/DS mean same-phase increments from an explicitly supplied
+reference temperature**. Outputs such as `DH-BCC_A2-FCC_A1` are interphase
+differences and are not used by this first unary calibration. Formation properties
+also need separate declared reference mappings and are not reinterpreted here.
+T=0 observations remain present with unavailable predictions; the evaluator does
+not evaluate singular native expressions at zero or replace zero with a cutoff.
+pycalphad values use its per-mole-of-atoms basis. Compatibility with the supplied
+measurement basis is explicitly declared, not established automatically.
+
+Only two extra constants are fitted:
+
+```text
+delta_G(T) = delta_H - T*delta_S
+H_corrected(T) = H_baseline(T) + delta_H
+S_corrected(T) = S_baseline(T) + delta_S
+Cp_corrected(T) = Cp_baseline(T)
+```
+
+Use all supported energy/entropy observations simultaneously. HM, SM, and GM
+sensitivities to `(delta_H, delta_S)` are respectively `(1,0)`, `(0,1)`, and `(1,-T)`.
+DH/DS sensitivities are exactly `(0,0)` because the offsets cancel. Their errors
+remain in the reported joint objective and diagnostics, but are excluded from the
+linear solve: they cannot create identifiability or be improved by constants.
+GM constrains enthalpy offsets only under a genuinely fixed enthalpy-zero
+convention; if it is actually `G-H(298)`, it requires a different mapping. Renaming
+an output is not evidence of that convention.
+
+The objective is `sum(weight * (residual / scale)**2)`. The CLI uses equal point
+weights, one declared energy scale for GM/HM/DH and one entropy scale for SM/DS.
+The example's 1000 J/mol and 1 J/(mol K) scales are exploratory choices, **not
+experimental uncertainties or an acceptance policy**. The Python API
+`libreCalphad.fitting.offsets.fit_thermochemical_offsets` accepts explicit positive
+row weights and per-property scales. It takes supplied aligned predictions and
+does not evaluate models or write files. Rank is checked after column equilibration;
+underdetermined problems produce no applicable minimum-norm correction. No
+covariance, confidence intervals, or experimental independence are inferred.
+Tabulated GM/HM/SM from the same reference may be correlated; overlapping sources
+and temperature sampling affect the chosen least-squares compromise.
+
+## Review bundle
+
+- `candidate.json`, input-file snapshots/hashes, and dataset selection inventory.
+- `observations.json` and `offset-fit.json`: aligned observations, sensitivities,
+  residuals, weights/scales, rank, per-output and per-source summaries.
+- `baseline/` and, if determined, `corrected/`: models, plugin copies with registry
+  and unchanged SER, native-updated seed, generated `database.xml`, generation log,
+  pre/post XML predictions, and generator/reference-binding evidence.
+- `Cp-comparison.json`: fitted-versus-exported Cp on the explicit grid. This is
+  separate from the experimental residuals; good agreement with experiments does
+  not prove a faithful export.
+- `plots/`: CPM/GM/HM/SM/DH/DS comparisons, residuals, parity, and a separate Cp
+  export-discrepancy plot. Missing observation categories have explicit placeholders.
+- `trial.json`, `report.md`, and `manifest.json`: review summary, transfer/round-trip
+  differences, retained seed and plugin SER metadata, limitations, software versions,
+  and hashes of inputs, relevant implementation sources, and generated artifacts.
+
+Absolute error metrics are not pooled across different outputs/units. Joint
+least-squares contributions are dimensionless after the declared residual scaling;
+affine-transfer and XML round-trip errors are reported separately by output.
+
+Review the **remaining shape errors** in DH/DS and Cp independently of affine
+improvements in GM/SM. No higher-order temperature correction is fitted: it would
+change Cp and require a separately authorized fitting decision. Existing magnetic
+formula, gas-constant, boundary, and normalization discrepancies are not repaired
+or accepted by this step. SER convention agreement, independently established H/S
+references, interphase behavior, and assessment acceptance remain `not_checked`.
+No live file promotion command is provided yet.

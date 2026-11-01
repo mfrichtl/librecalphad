@@ -36,6 +36,24 @@ declaration with `--normalization-basis` when appropriate. For input contracts,
 bundle contents, diagnostics/plot limitations, completion rules, and the staged
 workflow, see the shared [candidate-fit guide](../../../../docs/candidate-fitting.md).
 
+## BCC thermochemical export/review trial
+
+`FE-review-bcc.py` consumes a completed Cp candidate and explicit registry, SER,
+plugin-source, seed, model, and dataset paths. It generates disposable baseline
+and offset-corrected databases through LCRefState, fits H/S constants jointly from
+all supported BCC GM/HM/SM observations, and evaluates DH/DS temperature increments
+as offset-insensitive diagnostics. Experimental CPM/energy/entropy comparisons,
+residuals/parity, Cp export fidelity, and XML round-trip evidence stay separate.
+
+The command requires declared residual scales/reference conventions and a review
+reason; a non-converged candidate needs explicit acknowledgment. It does not change
+Cp coefficients, SER metadata, phase hints, live registries, or live databases.
+The current BCC tables contain DH rather than HM; GM and SM constrain the offsets
+under a declared fixed enthalpy-zero convention. Interphase differences and other
+phases are inventoried but not calibrated in this first unary implementation.
+For the complete invocation, output contract, and limitations, see the shared
+[thermochemical trial guide](../../../../docs/thermochemical-trials.md).
+
 ## Existing multi-phase fit-only helper
 
 The older `fit_cpm.py` interface is unchanged. With the package and ESPEI installed:
