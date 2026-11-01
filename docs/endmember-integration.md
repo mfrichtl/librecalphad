@@ -81,6 +81,27 @@ escaping, tampered, or concurrently changed artifacts are refused. It rechecks a
 bytes before returning. Duplicate JSON keys are refused. Reading has no writes,
 plugin discovery, plugin imports, or fitting side effects.
 
+The default `source_xml_relative_tolerance=0` also requires exact normalized
+preservation of unselected source content. Some XML writers round an unselected
+coefficient during the staged round-trip. For such sources, callers may explicitly
+set `source_xml_relative_tolerance=1e-8` (or a smaller nonzero value) **only within
+the source's recorded passed `full_database_XML_preservation` tolerance**. The
+loader reconstructs the intended scoped proposal using the original baseline's
+unselected records/symbols and freshly verifies the entire serialized source
+against it. Phase metadata, branch conditions, masks, exponents, and registry entries
+remain exact. An unsupported/out-of-tolerance change is still refused.
+
+`source.XML_serialization_normalization` records the effective tolerance, both
+structural fingerprints, changed unselected symbols/parameter groups, and the
+fresh preservation check. Original bundle bytes/hashes are unchanged. File application
+repeats that same reconstruction/check from the verified source artifacts; use the
+file wrapper for this opt-in workflow. Direct object application still requires the
+exact intended proposed-source fingerprint. This is
+an explicit **source-serialization allowance**, not tolerance for destination edits:
+three-way conflict detection and relevant-context freshness still compare against
+the intended baseline/proposal with zero numeric tolerance. Output XML serialization
+is checked separately using `xml_relative_tolerance`, as described below.
+
 All source artifact hashes and the manifest hash are captured, including experimental
 and plot artifacts not interpreted by this first planner. The saved implementation
 diagnostics and unresolved checks are carried forward. A loaded preview remains a

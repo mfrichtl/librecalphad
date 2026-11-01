@@ -5,6 +5,7 @@ plugin discovery, generation, acceptance, or live installation. Hash verificatio
 is not authentication. Completed sources are never rewritten.
 """
 
+from copy import deepcopy
 import hashlib
 from pathlib import Path
 import re
@@ -70,10 +71,73 @@ def _verified_bundle(directory):
     return manifest, manifest_bytes, raw
 
 
+def _source_proposal(
+    baseline, serialized, plan, registry, serialized_registry, tolerance,
+):
+    """Retain baseline unselected content after an explicit serialization check."""
+    from libreCalphad.databases.endmember_implementation import (
+        _copy_database, preview_endmember_implementation,
+        verify_implementation_roundtrip,
+    )
+    from libreCalphad.databases.endmember_integration import (
+        _canonical, _digest, _equal, _matches, _meaning, _registry_value, _state,
+    )
+
+    source = _copy_database(serialized)
+    # Unselected dependencies must retain the baseline definition, including any
+    # coefficient spelling rounded by the source XML writer. Whole-database
+    # verification below must pass BEFORE this normalized source is returned.
+    for name, value in baseline.symbols.items():
+        if name not in plan.symbols and name in source.symbols:
+            source.symbols[name] = deepcopy(value)
+    intended, intended_registry, _ = preview_endmember_implementation(
+        baseline, source, plan=plan, registry=registry,
+        generated_registry=serialized_registry,
+    )
+    preservation = verify_implementation_roundtrip(
+        intended, serialized, relative_tolerance=tolerance,
+    )
+    if not _equal(_registry_value(intended_registry),
+                  _registry_value(serialized_registry)):
+        raise ValueError("Source serialization cannot normalize registry edits.")
+    expected = _state(intended, intended_registry)
+    stored = _state(serialized, serialized_registry)
+
+    def groups(state):
+        result = {}
+        for row in state["parameters"]:
+            if _matches(row, plan) and row["parameter_type"] in plan.parameter_types:
+                continue
+            result.setdefault(_canonical(row["metadata"]), []).append(row)
+        return result
+
+    expected_groups, stored_groups = groups(expected), groups(stored)
+    evidence = {
+        "relative_tolerance": tolerance, "absolute_tolerance": 0,
+        "preservation": preservation,
+        "scope": "Unselected database serialization only; baseline values retained",
+        "normalized_symbols": {
+            name: {"intended": expected["symbols"][name],
+                   "serialized": stored["symbols"][name]}
+            for name in expected["symbols"] if name not in plan.symbols and
+            not _equal(expected["symbols"][name], stored["symbols"][name])
+        },
+        "normalized_parameter_groups": [
+            {"intended": rows, "serialized": stored_groups[key]}
+            for key, rows in sorted(expected_groups.items())
+            if not _equal(rows, stored_groups[key])
+        ],
+        "intended_proposed_sha256": _digest(_meaning(expected)),
+        "serialized_proposed_sha256": _digest(_meaning(stored)),
+    }
+    return intended, evidence
+
+
 def load_endmember_change_set(
     bundle_directory: str | Path, *, trusted_inputs: bool = False,
     review_phases: list | tuple = (),
     review_registry_keys: list | tuple = (),
+    source_xml_relative_tolerance: float = 0,
 ) -> EndmemberChangeSet:
     """Hash-verify a full implementation bundle and capture a scoped proposal.
 
@@ -126,6 +190,27 @@ def load_endmember_change_set(
     # build_endmember_change_set validates and encodes only those allowed bounds.
     baseline_registry = _strict_json(raw["inputs/LCRefstates.json"], model_bounds=True)
     proposed_registry = _strict_json(raw[registry], model_bounds=True)
+    from libreCalphad.databases.endmember_runtime_audit import (
+        _effective_relative_tolerance,
+    )
+
+    source_tolerance = _effective_relative_tolerance(
+        "representation_normalized", source_xml_relative_tolerance,
+    )
+    normalization = None
+    if source_tolerance:
+        recorded = evidence.get("full_database_XML_preservation", {})
+        if (not isinstance(recorded, dict) or recorded.get("status") != "passed" or
+            recorded.get("comparison") != "representation_normalized" or
+            recorded.get("absolute_tolerance") != 0 or
+            source_tolerance > _effective_relative_tolerance(
+                "representation_normalized", recorded.get("relative_tolerance"),
+            )):
+            raise ValueError("Source XML tolerance exceeds its recorded check.")
+        proposed, normalization = _source_proposal(
+            baseline, proposed, plan, baseline_registry, proposed_registry,
+            source_tolerance,
+        )
     findings = [{"kind": "source_implementation", "evidence": evidence}]
     for name in ("inputs/candidate.json", "inputs/trial.json"):
         if name in raw:
@@ -153,6 +238,8 @@ def load_endmember_change_set(
         "artifact_hashes": {name: _sha256(data) for name, data in sorted(raw.items())},
         "software_versions": manifest.get("software_versions", {}),
     })
+    if normalization is not None:
+        result["source"]["XML_serialization_normalization"] = normalization
     # Fail if files were edited/added/removed while constructing the snapshot.
     _, final_manifest, final_raw = _verified_bundle(bundle_directory)
     if final_manifest != manifest_bytes or final_raw != raw:
@@ -206,6 +293,9 @@ def apply_endmember_integration_files(
         source_bundle, trusted_inputs=True,
         review_phases=data["review_scope"]["phases"],
         review_registry_keys=data["review_scope"]["registry_keys"],
+        source_xml_relative_tolerance=data["source"].get(
+            "XML_serialization_normalization", {},
+        ).get("relative_tolerance", 0),
     )
     if fresh.to_dict() != data:
         raise ValueError("Source bundle no longer matches the authorized change set.")
@@ -240,6 +330,21 @@ def apply_endmember_integration_files(
     registry_name = "registry-preview.json" if preview else "LCRefstates.json"
     proposed = Database.from_string(source_raw[database_name].decode(), fmt="xml")
     proposed_registry = _strict_json(source_raw[registry_name], model_bounds=True)
+    normalization = data["source"].get("XML_serialization_normalization")
+    if normalization is not None:
+        baseline = Database.from_string(source_raw["inputs/full-seed.xml"].decode(),
+                                        fmt="xml")
+        baseline_registry = _strict_json(source_raw["inputs/LCRefstates.json"],
+                                         model_bounds=True)
+        scope = EndmemberImplementationPlan(**{
+            **data["plan"], "target": EndmemberTarget(**data["plan"]["target"]),
+        })
+        proposed, check = _source_proposal(
+            baseline, proposed, scope, baseline_registry, proposed_registry,
+            normalization["relative_tolerance"],
+        )
+        if check != normalization:
+            raise ValueError("Source XML normalization changed before application.")
     result, registry, evidence = apply_endmember_integration(
         change_set, current, proposed, current_registry=current_registry,
         proposed_registry=proposed_registry,

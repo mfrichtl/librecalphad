@@ -597,7 +597,8 @@ def test_new_integration_guide_covers_api_freshness_and_nonpromotion():
     text = (root / "docs/endmember-integration.md").read_text()
     for term in ("build_endmember_change_set", "load_endmember_change_set",
                  "plan_endmember_integration", "already_applied", "review_phases",
-                 "review_registry_keys", "trusted_inputs", "zero", "not_performed"):
+                 "review_registry_keys", "trusted_inputs", "zero", "not_performed",
+                 "source_xml_relative_tolerance", "XML_serialization_normalization"):
         assert term in text
 
 
@@ -967,3 +968,103 @@ def test_preview_file_application_preserves_mode_and_numeric_bounds(
         assert math.isinf(registry["chosen"]["temp_bounds"][1])
         json.dumps(changes.to_dict(), allow_nan=False)
         json.dumps(evidence, allow_nan=False)
+
+
+def serialization_bundle(case, tmp_path, delta=1e-10):
+    for dbf in case[:2]:
+        set_parameter(dbf, "OTHER", [["FE"]], se.Symbol("UNUSED"))
+    root = write_bundle(case, tmp_path / "source")
+    serialized = Database(root / "preview.xml")
+    serialized.symbols["UNUSED"] = se.RealDouble(200 + delta)
+    serialized.to_file(root / "preview.xml", if_exists="overwrite")
+    evidence = json.loads((root / "implementation.json").read_bytes())
+    evidence["full_database_XML_preservation"] = {
+        "status": "passed", "comparison": "representation_normalized",
+        "relative_tolerance": 1e-8, "absolute_tolerance": 0,
+    }
+    (root / "implementation.json").write_text(json.dumps(evidence))
+    rehash(root)
+    return root
+
+
+def test_explicit_source_serialization_normalization_preserves_destination_exactly(
+    case, tmp_path
+):
+    root = serialization_bundle(case, tmp_path)
+    before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    with pytest.raises(ValueError, match="outside the declared scope"):
+        load_endmember_change_set(root, trusted_inputs=True)
+    changes = load_endmember_change_set(
+        root, trusted_inputs=True, review_phases=["OTHER"],
+        source_xml_relative_tolerance=1e-8,
+    )
+    normalization = changes.to_dict()["source"]["XML_serialization_normalization"]
+    assert set(normalization["normalized_symbols"]) == {"UNUSED"}
+    assert normalization["relative_tolerance"] == 1e-8
+    assert changes.to_dict()["comparison"]["relative_tolerance"] == 0
+    current = Database(root / "inputs/full-seed.xml")
+    assert plan_current(case, changes, current=current)["review_freshness"][
+        "status"
+    ] == "unchanged"
+    current.symbols["UNUSED"] = se.RealDouble(200 + 5e-11)
+    assert plan_current(case, changes, current=current)["review_freshness"][
+        "status"
+    ] == "stale"
+    current.symbols["REF"] = se.RealDouble(100 + 5e-11)
+    assert plan_current(case, changes, current=current)["status"] == "conflict"
+    output = tmp_path / "applied"
+    database = root / "inputs/full-seed.xml"
+    registry_file = root / "inputs/LCRefstates.json"
+    receipt = apply_endmember_integration_files(
+        changes, source_bundle=root, current_database=database,
+        current_registry_file=registry_file, output_directory=output,
+        authorized_change_set_sha256=changes.to_dict()["sha256"],
+        expected_database_sha256=hashlib.sha256(database.read_bytes()).hexdigest(),
+        expected_registry_sha256=hashlib.sha256(registry_file.read_bytes()).hexdigest(),
+        application_reason="Keep original unselected values despite source rounding",
+        trusted_inputs=True, acknowledge_nonconverged=True,
+    )
+    applied = Database(output / "preview.xml")
+    assert float(applied.symbols["UNUSED"]) == 200
+    assert receipt["source"]["XML_serialization_normalization"] == normalization
+    assert before == {p: p.read_bytes() for p in before}
+
+
+@pytest.mark.parametrize("kind", ["large_edit", "condition", "missing_proof",
+                                  "exceeds_proof", "registry"])
+def test_source_serialization_normalization_cannot_hide_structural_or_registry_edits(
+    case, tmp_path, kind
+):
+    root = serialization_bundle(case, tmp_path,
+                                delta=10 if kind == "large_edit" else 1e-10)
+    tolerance = 1e-8
+    if kind == "condition":
+        original = Database(root / "inputs/full-seed.xml")
+        original.symbols["UNUSED"] = se.Piecewise(
+            (200, se.And(v.T >= 0, v.T < 1000)), (0, True),
+        )
+        original.to_file(root / "inputs/full-seed.xml", if_exists="overwrite")
+        serialized = Database(root / "preview.xml")
+        serialized.symbols["UNUSED"] = se.Piecewise(
+            (200, se.And(v.T >= 0, v.T < 1000.000001)), (0, True),
+        )
+        serialized.to_file(root / "preview.xml", if_exists="overwrite")
+        evidence = json.loads((root / "implementation.json").read_bytes())
+        evidence["input_hashes"]["full-seed.xml"] = hashlib.sha256(
+            (root / "inputs/full-seed.xml").read_bytes(),
+        ).hexdigest()
+        (root / "implementation.json").write_text(json.dumps(evidence))
+    elif kind == "missing_proof":
+        evidence = json.loads((root / "implementation.json").read_bytes())
+        del evidence["full_database_XML_preservation"]
+        (root / "implementation.json").write_text(json.dumps(evidence))
+    elif kind == "exceeds_proof":
+        tolerance = 1e-7
+    elif kind == "registry":
+        registry = json.loads((root / "registry-preview.json").read_bytes())
+        registry["unrelated"] = {"changed": True}
+        (root / "registry-preview.json").write_text(json.dumps(registry))
+    rehash(root)
+    with pytest.raises(ValueError):
+        load_endmember_change_set(root, trusted_inputs=True,
+                                  source_xml_relative_tolerance=tolerance)
