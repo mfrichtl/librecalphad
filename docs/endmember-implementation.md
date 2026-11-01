@@ -309,3 +309,8 @@ evidence from the selected trial, **not a new experimental fit or validation**.
 Consumer/alloy/interphase thermodynamics are not validated merely by preserving
 records or matching the selected unary endpoint. There is still **no live promotion
 command**; registry/database installation needs separate explicit approval.
+
+For carrying a staged proposal forward against an evolving full database, see
+[read-only integration planning](endmember-integration.md). The initial change-set
+contract detects scoped conflicts and stale structural review contexts; it does
+not apply or approve changes.
