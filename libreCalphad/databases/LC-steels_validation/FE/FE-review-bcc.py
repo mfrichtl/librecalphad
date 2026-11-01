@@ -32,7 +32,7 @@ def main(argv=None) -> int:
     except (ValueError, TypeError, KeyError, OSError, RuntimeError) as exc:
         parser.error(str(exc))
     print(f"Unapproved BCC trial: offsets {report['offset_status']}")
-    print(f"Report: {args.output_dir / 'report.md'}")
+    print(f"Report: {args.output_dir / 'report.html'}")
     print("No live registry, SER metadata, or databases updated.")
     return 0 if report["offset_status"] == "determined" else 1
 

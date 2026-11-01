@@ -150,9 +150,17 @@ and temperature sampling affect the chosen least-squares compromise.
   not prove a faithful export.
 - `plots/`: CPM/GM/HM/SM/DH/DS comparisons, residuals, parity, and a separate Cp
   export-discrepancy plot. Missing observation categories have explicit placeholders.
-- `trial.json`, `report.md`, and `manifest.json`: review summary, transfer/round-trip
+- `trial.json`, `report.html`, and `manifest.json`: review summary, transfer/round-trip
   differences, retained seed and plugin SER metadata, limitations, software versions,
   and hashes of inputs, relevant implementation sources, and generated artifacts.
+
+`report.html` is self-contained: all seven PNG plots are embedded as base64 data
+URLs, and styles are inline. Open it directly in a browser or copy the HTML file
+alone for offline review; it needs no server, JavaScript, remote assets, or sibling
+plot files. Standalone PNGs remain in `plots/` and are hashed alongside the HTML
+in the completion manifest. Dynamic report text is HTML-escaped. Trial reports no
+longer generate `report.md`; the input Cp candidate bundle's Markdown report and
+existing completed trial bundles remain unchanged.
 
 Absolute error metrics are not pooled across different outputs/units. Joint
 least-squares contributions are dimensionless after the declared residual scaling;

@@ -236,6 +236,9 @@ def run_unary_thermochemical_trial(config: dict, output_directory: str | Path) -
     acknowledgment, and review reason are required. Acknowledging a non-converged
     candidate authorizes this trial only. No fitted Cp coefficient is optimized.
     """
+    from libreCalphad.fitting._thermochemical_report import (
+        PLOT_NAMES, render_trial_report,
+    )
     from libreCalphad.fitting.offsets import fit_thermochemical_offsets
     from libreCalphad.fitting.persistence import _software_versions
     from libreCalphad.fitting.thermochemical import load_unary_thermochemical_data
@@ -407,6 +410,7 @@ def run_unary_thermochemical_trial(config: dict, output_directory: str | Path) -
                 Path(__file__), Path(__file__).with_name("offsets.py"),
                 Path(__file__).with_name("thermochemical.py"),
                 Path(__file__).with_name("_unary_trial_worker.py"),
+                Path(__file__).with_name("_thermochemical_report.py"),
                 Path(hc.__file__), Path(hc.__file__).with_name("energy.py"),
                 Path(__file__).resolve().parents[1] / "databases/db_utils.py",
             )
@@ -430,38 +434,11 @@ def run_unary_thermochemical_trial(config: dict, output_directory: str | Path) -
         "limitations": fit["limitations"],
     }
     _plots(directory, before, after, fitted_cp)
-    text = ["# Unapproved unary thermochemical trial", "",
-            f"Candidate: **{snapshot['outcome']}**; offsets: **{fit['status']}**.",
-            "No live files were changed. Trial completion is not acceptance.", "",
-            f"Review reason: {config['review_reason']}",
-            f"Reference convention (declared): {config['reference_convention']}",
-            f"Normalization (declared): {config['normalization_basis']}", "",
-            "## Joint offsets", "", f"delta_H: {fit['delta_H']} J/mol",
-            f"delta_S: {fit['delta_S']} J/(mol K)", f"Design rank: {fit['rank']}/2",
-            "Correction: delta_G = delta_H - T*delta_S; delta_Cp = 0.",
-            "DH/DS are same-phase temperature increments; their offsets cancel.",
-            "All supplied energy/entropy points are in-sample, not validation data.",
-            f"Residual scales: {scales}; equal point weights, not uncertainties.", "",
-            "| Output | Points | Sensitive | RMSE before | RMSE after |",
-            "|---|---:|---:|---:|---:|"]
-    for output, summary in fit["by_output"].items():
-        text.append(f"| {output} | {summary['point_count']} | "
-                    f"{summary['sensitive_point_count']} | "
-                    f"{(summary['before'] or {}).get('rmse')} | "
-                    f"{(summary['after'] or {}).get('rmse')} |")
-    text += ["", "## Export diagnostics", "",
-             "Max |database Cp - fitted Cp|: "
-             f"{report['max_absolute_Cp_export_difference']}",
-             f"Correction transfer diagnostics: {verification}",
-             "See trial.json and baseline/corrected evaluation.json for XML",
-             "round-trip, SER, phase hints, and generation evidence.",
-             "No parity pass is inferred.",
-             "", "## Not checked", "", *[f"- {s}" for s in report["not_checked"]],
-             "", "## Plots", ""]
-    text += [f"![{output}](plots/{output}.png)" for output in
-             ("CPM", "GM", "HM", "SM", "DH", "DS")]
-    text += ["![Cp export discrepancy](plots/Cp_export_error.png)"]
-    (directory / "report.md").write_text("\n".join(text) + "\n")
+    plot_bytes = {name: (directory / "plots" / f"{name}.png").read_bytes()
+                  for name in PLOT_NAMES}
+    (directory / "report.html").write_text(
+        render_trial_report(report, fit, plot_bytes), encoding="utf-8",
+    )
     write_json_atomic(directory / "trial.json", report, indent=2, allow_nan=False)
     for name, path in inputs.items():
         if path.read_bytes() != raw_inputs[name]:

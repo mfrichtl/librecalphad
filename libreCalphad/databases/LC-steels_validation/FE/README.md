@@ -44,6 +44,8 @@ and offset-corrected databases through LCRefState, fits H/S constants jointly fr
 all supported BCC GM/HM/SM observations, and evaluates DH/DS temperature increments
 as offset-insensitive diagnostics. Experimental CPM/energy/entropy comparisons,
 residuals/parity, Cp export fidelity, and XML round-trip evidence stay separate.
+The review summary is `report.html`, with embedded plots for standalone offline
+viewing; the bundle also retains the individual PNG files.
 
 The command requires declared residual scales/reference conventions and a review
 reason; a non-converged candidate needs explicit acknowledgment. It does not change

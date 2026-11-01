@@ -1,9 +1,11 @@
 """Disposable plugin generation with isolated unary fixtures, never live inputs."""
 
+import base64
 import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -140,6 +142,20 @@ def test_real_fresh_process_trial_calibrates_and_preserves_all_inputs(
     assert (output / "manifest.json").is_file()
     assert not (output / ".incomplete").exists()
     assert len(list((output / "plots").glob("*.png"))) == 7
+    html = (output / "report.html").read_text(encoding="utf-8")
+    assert not (output / "report.md").exists()
+    encoded_plots = re.findall(r'src="data:image/png;base64,([^"]+)"', html)
+    assert len(encoded_plots) == 7
+    for encoded, name in zip(encoded_plots, (
+        "CPM", "GM", "HM", "SM", "DH", "DS", "Cp_export_error",
+    )):
+        assert base64.b64decode(encoded, validate=True) == (
+            output / "plots" / f"{name}.png").read_bytes()
+    manifest = json.loads((output / "manifest.json").read_text())
+    assert manifest["files"]["report.html"]["sha256"] == hashlib.sha256(
+        (output / "report.html").read_bytes()).hexdigest()
+    assert "report.md" not in manifest["files"]
+    assert (Path(config["candidate_directory"]) / "report.md").is_file()
     for stage in ("baseline", "corrected"):
         registry = json.loads((output / stage / "plugin/LCRefstates.json").read_text())
         assert registry["FE-BCC_A2"] == "GHSERFE"
@@ -236,6 +252,26 @@ def test_worker_failure_preserves_partial_evidence(trial):
     assert not (output / "manifest.json").exists()
 
 
+def test_html_report_failure_keeps_trial_incomplete_without_changing_inputs(
+    trial, monkeypatch
+):
+    from libreCalphad.fitting import _thermochemical_report
+
+    config, output, _, sources = trial
+    original = {p: p.read_bytes() for p in sources.rglob("*") if p.is_file()}
+
+    def fail(*args):
+        raise OSError("Simulated HTML rendering failure")
+
+    monkeypatch.setattr(_thermochemical_report, "render_trial_report", fail)
+    with pytest.raises(OSError, match="HTML rendering failure"):
+        run_unary_thermochemical_trial(config, output)
+    assert (output / ".incomplete").is_file()
+    assert len(list((output / "plots").glob("*.png"))) == 7
+    assert not (output / "manifest.json").exists()
+    assert all(p.read_bytes() == raw for p, raw in original.items())
+
+
 def test_trial_cli_import_and_help_are_inert(tmp_path):
     script = (Path(__file__).parents[1] /
               "databases/LC-steels_validation/FE/FE-review-bcc.py")
@@ -296,6 +332,7 @@ def test_only_increment_data_cannot_generate_corrected_database(trial):
     assert result["offsets"]["rank"] == 0
     assert not (output / "corrected").exists()
     assert (output / "manifest.json").exists()
+    assert "underdetermined" in (output / "report.html").read_text()
 
 
 def test_source_symbolic_caches_are_never_exported_as_coefficients():
@@ -361,6 +398,7 @@ import libreCalphad.fitting.offsets
 import libreCalphad.fitting.thermochemical
 import libreCalphad.fitting.unary_trial
 import libreCalphad.fitting._unary_trial_worker
+import libreCalphad.fitting._thermochemical_report
 '''
     process = subprocess.run([sys.executable, "-B", "-c", code],
                              capture_output=True, text=True)
@@ -373,6 +411,7 @@ def test_shared_trial_workflow_is_documented():
     assert "--energy-scale" in guide and "--entropy-scale" in guide
     assert "rank" in guide and "zero" in guide and "interphase" in guide
     assert "No live file promotion command" in guide
+    assert "report.html" in guide and "base64" in guide
     readme = (root /
               "libreCalphad/databases/LC-steels_validation/FE/README.md").read_text()
     assert "docs/thermochemical-trials.md" in readme
