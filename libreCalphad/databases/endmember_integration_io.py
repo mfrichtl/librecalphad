@@ -1,8 +1,8 @@
-"""Read complete implementation-review bundles into integration change sets.
+"""Read reviewed sources and write separately authorized scoped integration copies.
 
 Only explicit paths are read, using the normal trusted XML database loader. No
-plugin discovery, writes, generation, acceptance, or installation. Hash verification
-is not authentication.
+plugin discovery, generation, acceptance, or live installation. Hash verification
+is not authentication. Completed sources are never rewritten.
 """
 
 import hashlib
@@ -158,3 +158,149 @@ def load_endmember_change_set(
     if final_manifest != manifest_bytes or final_raw != raw:
         raise RuntimeError("Source bundle changed while constructing the change set.")
     return _change_set(result)
+
+
+def _current_file_bytes(database, registry_file, expected_database, expected_registry):
+    paths = {"database": Path(database), "registry": Path(registry_file)}
+    if any(p.is_symlink() or not p.is_file() for p in paths.values()):
+        raise ValueError("Current database/registry must be explicit nonsymlink files.")
+    raw = {name: p.read_bytes() for name, p in paths.items()}
+    if (_sha256(raw["database"]) != expected_database or
+        _sha256(raw["registry"]) != expected_registry):
+        raise ValueError("Current input file hashes changed; recheck the destination.")
+    return raw
+
+
+def apply_endmember_integration_files(
+    change_set: EndmemberChangeSet, *, source_bundle: str | Path,
+    current_database: str | Path, current_registry_file: str | Path,
+    output_directory: str | Path, authorized_change_set_sha256: str,
+    expected_database_sha256: str, expected_registry_sha256: str,
+    application_reason: str, trusted_inputs: bool = False,
+    acknowledge_shared_symbols: bool = False, acknowledge_nonconverged: bool = False,
+    xml_relative_tolerance: float = 1e-8,
+) -> dict:
+    """Apply into NEW coordinated output files, reusing the existing review.
+
+    Rebuild and verify the exact source change set; bind authorization to its hash
+    and both current input file hashes. Recheck bytes before completion. Never
+    overwrite inputs/existing destinations, rerun science, or create a second
+    scientific report. Failures after directory creation retain partial evidence
+    with .incomplete and no completion manifest. Source previews remain previews.
+    """
+    if trusted_inputs is not True:
+        raise ValueError("Explicit trusted XML/registry input acknowledgment required.")
+    if not isinstance(change_set, EndmemberChangeSet):
+        raise TypeError("change_set must be an EndmemberChangeSet.")
+    data = change_set.to_dict()
+    if authorized_change_set_sha256 != data["sha256"]:
+        raise ValueError("Application authorization must match the change-set hash.")
+    if data["source"]["integrity"] != "hash_verified_bundle":
+        raise ValueError("File application requires a hash-verified source bundle.")
+    output = Path(output_directory)
+    if output.exists() or output.is_symlink() or not output.parent.is_dir():
+        raise ValueError("Application output must be new with an existing parent.")
+    if output.resolve().is_relative_to(Path(source_bundle).resolve()):
+        raise ValueError("Application outputs cannot be inside the source bundle.")
+    fresh = load_endmember_change_set(
+        source_bundle, trusted_inputs=True,
+        review_phases=data["review_scope"]["phases"],
+        review_registry_keys=data["review_scope"]["registry_keys"],
+    )
+    if fresh.to_dict() != data:
+        raise ValueError("Source bundle no longer matches the authorized change set.")
+    _, manifest_bytes, source_raw = _verified_bundle(source_bundle)
+    if (_sha256(manifest_bytes) != data["source"]["manifest_sha256"] or
+        {n: _sha256(b) for n, b in source_raw.items()} !=
+        data["source"]["artifact_hashes"]):
+        raise ValueError("Source bundle changed before application.")
+    raw = _current_file_bytes(
+        current_database, current_registry_file,
+        expected_database_sha256, expected_registry_sha256,
+    )
+    from pycalphad import Database
+    from libreCalphad.atomic_io import write_json_atomic, write_xml_atomic
+    from libreCalphad.databases.endmember_implementation import (
+        verify_implementation_roundtrip,
+    )
+    from libreCalphad.databases.endmember_integration import (
+        _digest, _equal, _meaning, _registry_value, _state,
+        apply_endmember_integration,
+    )
+    from libreCalphad.databases.endmember_runtime_audit import (
+        _effective_relative_tolerance,
+    )
+
+    tolerance = _effective_relative_tolerance("representation_normalized",
+                                             xml_relative_tolerance)
+    current = Database.from_string(raw["database"].decode(), fmt="xml")
+    current_registry = _strict_json(raw["registry"], model_bounds=True)
+    preview = data["source"]["mode"] == "hypothetical_preview"
+    database_name = "preview.xml" if preview else "database.xml"
+    registry_name = "registry-preview.json" if preview else "LCRefstates.json"
+    proposed = Database.from_string(source_raw[database_name].decode(), fmt="xml")
+    proposed_registry = _strict_json(source_raw[registry_name], model_bounds=True)
+    result, registry, evidence = apply_endmember_integration(
+        change_set, current, proposed, current_registry=current_registry,
+        proposed_registry=proposed_registry,
+        authorized_change_set_sha256=authorized_change_set_sha256,
+        expected_current_sha256=_digest(_meaning(_state(current, current_registry))),
+        application_reason=application_reason,
+        acknowledge_shared_symbols=acknowledge_shared_symbols,
+        acknowledge_nonconverged=acknowledge_nonconverged,
+    )
+    output.mkdir()
+    marker = output / ".incomplete"
+    marker.write_text("Incomplete scoped application; no live installation.\n")
+    inputs = output / "inputs"
+    inputs.mkdir()
+    (inputs / "current.xml").write_bytes(raw["database"])
+    (inputs / "LCRefstates.json").write_bytes(raw["registry"])
+    (output / "source-manifest.json").write_bytes(manifest_bytes)
+    write_json_atomic(output / "change-set.json", data, indent=2, allow_nan=False)
+    evidence.update({
+        "output_database": database_name, "output_registry": registry_name,
+        "input_file_hashes": {name: _sha256(value) for name, value in raw.items()},
+        "XML_preservation": {"status": "not_checked"},
+        "registry_preservation": "not_checked",
+    })
+    write_json_atomic(output / "application.json", evidence, indent=2, allow_nan=False)
+    write_xml_atomic(output / database_name, result)
+    # Model registry artifacts retain permitted numeric infinite temp_bounds;
+    # only report evidence encodes those endpoints as strict-JSON tags.
+    write_json_atomic(output / registry_name, registry, indent=2, allow_nan=True)
+    reloaded = Database(output / database_name)
+    roundtrip = verify_implementation_roundtrip(
+        result, reloaded, relative_tolerance=tolerance,
+    )
+    loaded_registry = _strict_json((output / registry_name).read_bytes(),
+                                   model_bounds=True)
+    if not _equal(_registry_value(registry), _registry_value(loaded_registry)):
+        raise ValueError("Registry content changed during serialization.")
+    evidence.update({
+        "XML_preservation": roundtrip,
+        "serialized_result_sha256": _digest(_meaning(
+            _state(reloaded, loaded_registry),
+        )),
+        "registry_preservation": "passed",
+    })
+    write_json_atomic(output / "application.json", evidence, indent=2, allow_nan=False)
+    if _current_file_bytes(
+        current_database, current_registry_file,
+        expected_database_sha256, expected_registry_sha256,
+    ) != raw:
+        raise RuntimeError("Current input bytes changed during application.")
+    _, final_manifest, final_raw = _verified_bundle(source_bundle)
+    if final_manifest != manifest_bytes or final_raw != source_raw:
+        raise RuntimeError("Source bundle changed during application.")
+    manifest = {
+        "schema_version": "1.0", "completion_status": "complete",
+        "assessment_status": "unapproved", "mode": evidence["mode"],
+        "installation_status": "not_performed",
+        "authorized_change_set_sha256": data["sha256"],
+        "files": {p.relative_to(output).as_posix(): {"sha256": _sha256(p.read_bytes())}
+                  for p in sorted(output.rglob("*")) if p.is_file() and p != marker},
+    }
+    write_json_atomic(output / "manifest.json", manifest, indent=2, allow_nan=False)
+    marker.unlink()
+    return evidence

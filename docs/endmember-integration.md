@@ -1,9 +1,9 @@
-# Read-only planning of staged endmember integration
+# Planning and applying staged endmember integration
 
-This is the first integration chunk: a scoped **change-set contract** and a
-**read-only three-way planner**. It does not apply a plan, write a database/registry,
-fit coefficients, approve a candidate, or install anything. Planning is separate
-from the existing [full-database review workflow](endmember-implementation.md).
+The scoped **change-set contract** and **read-only three-way planner** now have a
+separate, explicitly authorized application operation. Application reuses the
+existing [full-database review](endmember-implementation.md); it does not introduce
+a second scientific review stage, refit coefficients, or install anything live.
 
 ## APIs and input ownership
 
@@ -106,8 +106,9 @@ The overall `status` is `conflict` if any resource or guard conflicts; otherwise
 or `no_changes` for an unchanged proposal. Partial application is represented per
 entry, not silently overwritten or interpreted as a completed installation.
 Every result retains `assessment_status="unapproved"` and
-`application_status="not_implemented"`. There is **no application function or live
-installation command** in this chunk, and no status implies scientific eligibility.
+`application_status="not_performed"` (formerly `not_implemented`). Planning never
+applies its result. The separate application functions below do not imply scientific
+eligibility, acceptance, or live installation.
 
 Unrelated edits remain untouched in caller-owned current objects. Guards check the
 selected phase definition/hints/constituents, **all supplied SER metadata**
@@ -155,6 +156,120 @@ context does not turn missing findings into passes.
 It is **not independent experimental validation**, a check that external datasets
 remain unchanged, a software-version compatibility guarantee, or proof of physical
 correctness. Reload the source bundle to recheck its integrity; the detached planner
-does not reread paths. Additional scientific review, multi-change composition,
-application/report generation, approvals, and coordinated installation are future
-chunks. No changes to live inputs or historical completed bundles are needed here.
+does not reread paths. Multi-change composition and coordinated live installation
+remain separate future work. Historical completed bundles are never rewritten.
+
+## Scoped application: reuse the review, do not repeat it
+
+`apply_endmember_integration` in `endmember_integration` returns detached database
+and registry copies plus an application receipt:
+
+```python
+from libreCalphad.databases.endmember_integration import apply_endmember_integration
+
+# Use the original trusted proposed database/registry, not the text expressions
+# in changes.to_dict(). Hashes bind the explicit application decision to this
+# exact change set and the destination fingerprint from planning.
+applied_database, applied_registry, receipt = apply_endmember_integration(
+    changes, current, proposed,
+    current_registry=registry, proposed_registry=proposed_registry,
+    authorized_change_set_sha256=changes.to_dict()["sha256"],
+    expected_current_sha256=integration["current_sha256"],
+    application_reason="Apply this reviewed scope to the selected destination copy",
+    acknowledge_nonconverged=True,  # Required if source diagnostics report it.
+    acknowledge_shared_symbols=False,  # A source preview cannot acknowledge effects.
+)
+```
+
+The operation verifies the full proposed-source fingerprint, replans against current
+inputs, and refuses conflicting resources/guards, a changed destination fingerprint,
+or stale relevant context. It then uses the existing scoped-transfer functions and
+verifies that the result is exactly the authorized overlay, preserving unrelated
+current edits. It never parses expression evidence, reruns LCRefState/ESPEI, fits
+coefficients, evaluates thermodynamic properties, or regenerates plots.
+
+Source context endpoint phases must all be covered by the change set's freshness
+scope. If they are missing, reload with explicit `review_phases`; this prevents
+reusing interphase findings while silently omitting their comparator dependencies.
+Registry freshness coverage still uses explicit `review_registry_keys`, not inferred
+unary mappings. Stale relevant findings require reconsideration outside this
+operation; unrelated edits do not require another scientific staging run.
+
+Authorization to transfer records is not scientific acceptance. The receipt remains
+`assessment_status="unapproved"`, with `application_status="applied_to_detached_copy"`
+and `installation_status="not_performed"`. Known non-convergence requires a fresh
+`acknowledge_nonconverged=True`; its diagnostics and other unresolved findings are
+preserved. Non-preview shared effects require a fresh
+`acknowledge_shared_symbols=True`, even for already-applied resources. A hypothetical
+source remains `mode="hypothetical_preview"` and refuses shared-effect acknowledgment;
+there is no implicit preview-to-implementation conversion. Otherwise the output
+mode is `scoped_application`, with the original source mode retained in provenance.
+Empty source findings remain `not_checked_no_findings`, not a successful review.
+
+## Optional file application
+
+`endmember_integration_io.apply_endmember_integration_files` is a thin file wrapper:
+
+```python
+from hashlib import sha256
+from pathlib import Path
+from libreCalphad.databases.endmember_integration_io import (
+    apply_endmember_integration_files,
+)
+
+destination = Path("/path/to/current-full-assessment.xml")
+registry_path = Path("/path/to/current/LCRefstates.json")
+receipt = apply_endmember_integration_files(
+    changes,
+    source_bundle="/path/to/candidate-results/fe-bcc-context-002",
+    current_database=destination,
+    current_registry_file=registry_path,
+    output_directory="/path/to/integration-results/fe-bcc-001",  # New directory.
+    authorized_change_set_sha256=changes.to_dict()["sha256"],
+    expected_database_sha256=sha256(destination.read_bytes()).hexdigest(),
+    expected_registry_sha256=sha256(registry_path.read_bytes()).hexdigest(),
+    application_reason="Transfer the reviewed scope without repeating the review",
+    trusted_inputs=True,
+    acknowledge_nonconverged=True,
+)
+```
+
+This example grants no authorization to operate on live inputs. Use the exact hashes
+from the destination selection being authorized; they are optimistic concurrency
+checks, not reviewer identity/signatures or physical acceptance criteria.
+
+File application requires a hash-verified source change set, reloads the source
+bundle with the same declared review scope, and checks full change-set equality.
+Both current files must match caller-supplied raw-byte hashes. Only the original
+trusted source XML/registry is loaded; report strings are never executable models.
+
+Outputs require a **new directory with an existing parent**, outside the completed
+source bundle. All preconditions are checked before creating it. The wrapper writes:
+
+- `database.xml` / `LCRefstates.json`, or `preview.xml` / `registry-preview.json` for
+  a hypothetical source: coordinated copies, never live replacements.
+- `inputs/current.xml` / `inputs/LCRefstates.json`: exact destination input bytes.
+- `change-set.json` / `source-manifest.json`: the exact scope and source hash binding.
+- `application.json`: authorization reason, source findings, planning, review reuse,
+  transfer checks, and full XML/registry serialization-preservation results.
+- `manifest.json`: last-written completion marker with all artifact hashes.
+
+There is **no new scientific report, plot generation, or acceptance gate**. The
+existing report remains in the source bundle and is identified by its verified
+artifact hash. These application outputs are not a new producer/staging bundle;
+feeding them back into the source-bundle loader is not supported by this API.
+
+XML preservation checks all parameters, symbols, and metadata. It defaults to
+`xml_relative_tolerance=1e-8`, absolute tolerance zero; callers can explicitly use
+zero. This is serialization tolerance, never conflict tolerance or thermodynamic
+equivalence. Registry input types/values must survive serialization exactly. Registry
+artifacts preserve allowed numeric infinite temperature bounds; receipts/manifests
+remain strict finite JSON with explicit bound tags.
+
+The wrapper rechecks source artifacts and both current input bytes before completion.
+Failures after output creation preserve `.incomplete`, the receipt with unavailable
+checks, and partial evidence; they do not overwrite existing destinations or delete
+failed outputs. Completion requires `manifest.json` and no `.incomplete` marker.
+Do not commit generated application outputs or install either destination without
+separate explicit authorization. Atomic live updates across two repositories are
+not provided here.

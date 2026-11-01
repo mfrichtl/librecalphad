@@ -1,7 +1,7 @@
-"""Immutable scoped change sets and read-only three-way integration planning.
+"""Immutable scoped change sets, planning, and authorized detached application.
 
-No application, expression parsing, plugin discovery, fitting, or approval. Loaded
-objects are snapshotted, never retained. Symbolic engines load only on invocation.
+No live installation, expression parsing, plugin discovery, fitting, or approval.
+Loaded objects are snapshotted, never retained. Engines load only on invocation.
 """
 
 from copy import deepcopy
@@ -486,7 +486,7 @@ def plan_endmember_integration(
     )
     result = {
         "schema_version": "1.0", "assessment_status": "unapproved",
-        "application_status": "not_implemented", "status": status,
+        "application_status": "not_performed", "status": status,
         "change_set_sha256": data["sha256"], "source": data["source"],
         "comparison": data["comparison"], "entries": entries, "guards": guards,
         "current_sha256": _digest(_meaning(state)),
@@ -502,3 +502,141 @@ def plan_endmember_integration(
                         "live installation or acknowledgment of shared effects"],
     }
     return _json_snapshot(result, "integration plan")
+
+
+def _application_requirements(data):
+    nonconverged = False
+    declared_phases = set()
+    for finding in data["review_findings"]:
+        if not isinstance(finding, dict):
+            continue
+        evidence = finding.get("evidence", {})
+        if not isinstance(evidence, dict):
+            continue
+        optimizer = evidence.get("optimizer", {})
+        nonconverged |= (evidence.get("candidate_outcome") == "not_converged" or
+                         evidence.get("outcome") == "not_converged" or
+                         (isinstance(optimizer, dict) and
+                          optimizer.get("performed") is True and
+                          optimizer.get("success") is False))
+        if finding.get("kind") == "source_context":
+            configuration = evidence.get("configuration", {})
+            if not isinstance(configuration, dict):
+                raise ValueError("Source context configuration must be an object.")
+            endpoints = configuration.get("endmembers", {})
+            if not isinstance(endpoints, dict) or any(
+                not isinstance(e, dict) or not isinstance(e.get("target"), dict) or
+                not isinstance(e["target"].get("phase"), str) or
+                not e["target"]["phase"].strip() for e in endpoints.values()
+            ):
+                raise ValueError("Source context requires explicit endpoint phases.")
+            declared_phases.update(e["target"]["phase"] for e in endpoints.values())
+    missing = declared_phases - set(data["review_scope"]["phases"])
+    if missing:
+        raise ValueError(
+            "Reload the change set with review_phases covering source context: "
+            + ", ".join(sorted(missing))
+        )
+    return nonconverged
+
+
+def apply_endmember_integration(
+    change_set: EndmemberChangeSet, current, proposed, *, current_registry: dict,
+    proposed_registry: dict, authorized_change_set_sha256: str,
+    expected_current_sha256: str, application_reason: str,
+    acknowledge_shared_symbols: bool = False, acknowledge_nonconverged: bool = False,
+) -> tuple:
+    """Return detached database/registry copies using unchanged supplied review.
+
+    Authorization is bound to the change-set hash and current planning fingerprint.
+    Proposed must be the original loaded source, not rebuilt expression strings.
+    Conflicts/stale contexts are refused; no fitting or scientific evaluation runs.
+    Source previews stay hypothetical without shared-effect acknowledgment. Other
+    sources require fresh acknowledgment of shared effects. Known nonconvergence
+    requires fresh acknowledgment in either mode.
+    No source mode or acknowledgment grants scientific acceptance/live installation.
+    """
+    if not isinstance(change_set, EndmemberChangeSet):
+        raise TypeError("change_set must be an EndmemberChangeSet.")
+    _require_text(application_reason, "application_reason")
+    for name, value in (("acknowledge_shared_symbols", acknowledge_shared_symbols),
+                         ("acknowledge_nonconverged", acknowledge_nonconverged)):
+        if type(value) is not bool:
+            raise ValueError(f"{name} must be boolean.")
+    data = change_set.to_dict()
+    if authorized_change_set_sha256 != data["sha256"]:
+        raise ValueError("Application authorization must match the change-set hash.")
+    source = _state(proposed, proposed_registry)
+    if _digest(_meaning(source)) != data["fingerprints"]["proposed_sha256"]:
+        raise ValueError("Proposed database/registry differs from the reviewed source.")
+    current_state = _state(current, current_registry)
+    planning = plan_endmember_integration(
+        change_set, current, current_registry=current_registry,
+    )
+    if (expected_current_sha256 != planning["current_sha256"] or
+        _digest(_meaning(current_state)) != planning["current_sha256"]):
+        raise ValueError("Current destination changed; re-run integration planning.")
+    if planning["status"] == "conflict":
+        raise ValueError("Integration conflicts must be resolved before application.")
+    if planning["review_freshness"]["status"] != "unchanged":
+        raise ValueError(
+            "Relevant review context is stale: "
+            + ", ".join(planning["review_freshness"]["reasons"])
+        )
+    nonconverged = _application_requirements(data)
+    if nonconverged and acknowledge_nonconverged is not True:
+        raise ValueError("Known non-convergence requires fresh acknowledgment.")
+    preview = data["source"]["mode"] == "hypothetical_preview"
+    shared = bool(planning["symbol_impact"]["parameter_consumers"])
+    if preview and acknowledge_shared_symbols:
+        raise ValueError("A source preview cannot acknowledge/promote shared effects.")
+    if not preview and shared and acknowledge_shared_symbols is not True:
+        raise ValueError("Shared-symbol consumers require fresh acknowledgment.")
+    from libreCalphad.databases.endmember_implementation import (
+        apply_endmember_implementation, preview_endmember_implementation,
+    )
+
+    scope = EndmemberImplementationPlan(**{
+        **data["plan"], "target": _target(data["plan"]["target"]),
+    })
+    arguments = {"plan": scope, "registry": current_registry,
+                 "generated_registry": proposed_registry}
+    if preview:
+        result, registry, transfer = preview_endmember_implementation(
+            current, proposed, **arguments,
+        )
+    else:
+        result, registry, transfer = apply_endmember_implementation(
+            current, proposed, **arguments,
+            acknowledge_shared_symbols=acknowledge_shared_symbols,
+        )
+    expected = _overlay(current_state, data["operations"], "proposed", scope)
+    result_state = _state(result, registry)
+    if not _equal(expected, result_state):
+        raise RuntimeError("Result differs from the authorized scoped change.")
+    if (not _equal(current_state, _state(current, current_registry)) or
+        not _equal(source, _state(proposed, proposed_registry))):
+        raise RuntimeError("An application input changed during scoped transfer.")
+    evidence = {
+        "schema_version": "1.0", "assessment_status": "unapproved",
+        "mode": "hypothetical_preview" if preview else "scoped_application",
+        "application_status": "applied_to_detached_copy",
+        "installation_status": "not_performed", "source": data["source"],
+        "authorized_change_set_sha256": data["sha256"],
+        "expected_current_sha256": expected_current_sha256,
+        "result_sha256": _digest(_meaning(result_state)),
+        "application_reason": application_reason, "planning": planning,
+        "transfer": transfer, "scoped_postcondition": "passed",
+        "acknowledge_shared_symbols": acknowledge_shared_symbols,
+        "shared_symbol_acknowledgment_required": shared,
+        "acknowledge_nonconverged": acknowledge_nonconverged,
+        "nonconvergence_acknowledgment_required": nonconverged,
+        "review_reuse": {
+            "status": "reused_supplied_evidence" if data["review_findings"] else
+            "not_checked_no_findings",
+            "scope": planning["review_freshness"]["scope"],
+            "scientific_recalculation_performed": False,
+            "scientific_acceptance": "not_checked",
+        },
+    }
+    return result, registry, _json_snapshot(evidence, "scoped application")

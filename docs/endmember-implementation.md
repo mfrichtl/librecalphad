@@ -312,5 +312,7 @@ command**; registry/database installation needs separate explicit approval.
 
 For carrying a staged proposal forward against an evolving full database, see
 [read-only integration planning](endmember-integration.md). The initial change-set
-contract detects scoped conflicts and stale structural review contexts; it does
-not apply or approve changes.
+contract detects scoped conflicts and stale structural review contexts. Separate
+authorized scoped application reuses unchanged review evidence and preserves
+unrelated destination edits, without refitting, repeating scientific review, or
+installing live outputs.

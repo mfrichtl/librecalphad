@@ -4,6 +4,7 @@ from copy import deepcopy
 from dataclasses import FrozenInstanceError
 import hashlib
 import json
+import math
 from pathlib import Path
 import subprocess
 import sys
@@ -17,9 +18,12 @@ from libreCalphad.databases.endmember_implementation import (
     EndmemberImplementationPlan, _copy_database,
 )
 from libreCalphad.databases.endmember_integration import (
-    EndmemberChangeSet, build_endmember_change_set, plan_endmember_integration,
+    EndmemberChangeSet, apply_endmember_integration, build_endmember_change_set,
+    plan_endmember_integration,
 )
-from libreCalphad.databases.endmember_integration_io import load_endmember_change_set
+from libreCalphad.databases.endmember_integration_io import (
+    apply_endmember_integration_files, load_endmember_change_set,
+)
 
 
 def set_parameter(dbf, phase, array, value, kind="G", order=0):
@@ -88,7 +92,7 @@ def test_ready_detached_serializable_and_never_accepts_or_mutates(case):
     assert result["status"] == "ready"
     assert {e["status"] for e in result["entries"]} == {"ready"}
     assert result["assessment_status"] == "unapproved"
-    assert result["application_status"] == "not_implemented"
+    assert result["application_status"] == "not_performed"
     assert result["review_freshness"]["status"] == "unchanged"
     assert result["review_findings"][0]["message"] == "Known Cp discrepancy"
     assert result["source"]["mode"] == "hypothetical_preview"
@@ -593,5 +597,373 @@ def test_new_integration_guide_covers_api_freshness_and_nonpromotion():
     text = (root / "docs/endmember-integration.md").read_text()
     for term in ("build_endmember_change_set", "load_endmember_change_set",
                  "plan_endmember_integration", "already_applied", "review_phases",
-                 "review_registry_keys", "trusted_inputs", "zero", "not_implemented"):
+                 "review_registry_keys", "trusted_inputs", "zero", "not_performed"):
         assert term in text
+
+
+@pytest.fixture
+def application(case):
+    changes = build_endmember_change_set(
+        case[0], case[1], plan=case[4], baseline_registry=case[2],
+        proposed_registry=case[3], source_id="reviewed-fixture",
+        source_mode="implementation_review", review_findings=[{
+            "kind": "source_implementation", "evidence": {
+                "candidate_outcome": "not_converged", "known_Cp_error": 0.5,
+            },
+        }], limitations=["unresolved reference convention"],
+    )
+    return case, changes
+
+
+def apply_case(application, current=None, registry=None, **overrides):
+    case, changes = application
+    current = case[0] if current is None else current
+    registry = case[2] if registry is None else registry
+    planning = plan_endmember_integration(changes, current, current_registry=registry)
+    options = {
+        "current_registry": registry, "proposed_registry": case[3],
+        "authorized_change_set_sha256": changes.to_dict()["sha256"],
+        "expected_current_sha256": planning["current_sha256"],
+        "application_reason": "Explicit isolated scoped transfer, not acceptance",
+        "acknowledge_nonconverged": True,
+    }
+    options.update(overrides)
+    return apply_endmember_integration(changes, current, case[1], **options)
+
+
+def test_application_reuses_review_and_preserves_unrelated_work(
+    application, monkeypatch
+):
+    import pycalphad
+
+    def no_science(*args, **kwargs):
+        raise AssertionError("Scoped application must not repeat scientific review")
+
+    monkeypatch.setattr(pycalphad, "calculate", no_science)
+    monkeypatch.setattr(pycalphad, "Model", no_science)
+    case, changes = application
+    current, registry = _copy_database(case[0]), deepcopy(case[2])
+    current.symbols["UNUSED"] = 999
+    set_parameter(current, "OTHER", [["FE"]], 901)
+    registry["unrelated"] = {"keep": 5}
+    original = _copy_database(current)
+    result, updated, evidence = apply_case(application, current, registry)
+    assert result is not current and result.phases is not current.phases
+    assert result.symbols["REF"] == 300 and result.symbols["UNUSED"] == 999
+    assert result._parameters.all() != current._parameters.all()
+    other = next(r for r in result._parameters.all() if r["phase_name"] == "OTHER")
+    assert other["parameter"] == 901
+    assert updated == {"chosen": case[3]["chosen"], "unrelated": {"keep": 5}}
+    assert current._parameters.all() == original._parameters.all()
+    assert current.symbols == original.symbols
+    assert registry["chosen"] == case[2]["chosen"]
+    assert evidence["application_status"] == "applied_to_detached_copy"
+    assert evidence["assessment_status"] == "unapproved"
+    assert evidence["installation_status"] == "not_performed"
+    assert evidence["review_reuse"]["status"] == "reused_supplied_evidence"
+    assert evidence["review_reuse"]["scientific_recalculation_performed"] is False
+    assert evidence["planning"]["review_findings"] == (
+        changes.to_dict()["review_findings"]
+    )
+    json.dumps(evidence, allow_nan=False)
+
+
+@pytest.mark.parametrize("kind", ["authorization", "current_hash", "source", "conflict",
+                                  "stale", "nonconverged", "reason", "boolean"])
+def test_application_refuses_invalid_authorization_or_changed_context(
+    application, kind
+):
+    case, changes = application
+    current = _copy_database(case[0])
+    options = {}
+    if kind == "authorization":
+        options["authorized_change_set_sha256"] = "0" * 64
+    elif kind == "current_hash":
+        options["expected_current_sha256"] = "0" * 64
+    elif kind == "source":
+        case[1].symbols["REF"] = 301
+    elif kind == "conflict":
+        current.symbols["REF"] = 101
+    elif kind == "stale":
+        # A new consumer creates stale review context without record overlap.
+        set_parameter(current, "OTHER", [["FE"]], se.Symbol("REF"))
+    elif kind == "nonconverged":
+        options["acknowledge_nonconverged"] = False
+    elif kind == "reason":
+        options["application_reason"] = ""
+    else:
+        options["acknowledge_shared_symbols"] = 1
+    original = _copy_database(current)
+    with pytest.raises(ValueError):
+        apply_case(application, current, **options)
+    assert current.symbols == original.symbols
+    assert current._parameters.all() == original._parameters.all()
+
+
+def test_already_and_partially_applied_are_idempotent(application):
+    case, _ = application
+    partial = _copy_database(case[0])
+    partial.symbols["REF"] = 300
+    result, registry, first = apply_case(application, partial)
+    again, updated, second = apply_case(application, result, registry)
+    assert first["planning"]["status"] == "ready"
+    assert second["planning"]["status"] == "already_applied"
+    assert result._parameters.all() == again._parameters.all()
+    assert result.symbols == again.symbols and registry == updated
+
+
+def test_source_preview_stays_preview_and_cannot_acknowledge_shared_effects(case):
+    changes = build(case)
+    result, _, evidence = apply_case((case, changes))
+    assert result.symbols["REF"] == 300
+    assert evidence["mode"] == "hypothetical_preview"
+    assert evidence["source"]["mode"] == "hypothetical_preview"
+    assert evidence["review_reuse"]["status"] == "not_checked_no_findings"
+    with pytest.raises(ValueError, match="preview"):
+        apply_case((case, changes), acknowledge_shared_symbols=True)
+
+
+def test_nonpreview_shared_effects_require_fresh_acknowledgment(case):
+    for dbf in case[:2]:
+        set_parameter(dbf, "OTHER", [["FE"]], se.Symbol("REF"))
+    changes = build_endmember_change_set(
+        case[0], case[1], plan=case[4], baseline_registry=case[2],
+        proposed_registry=case[3], source_id="shared-fixture",
+        source_mode="implementation_review",
+    )
+    with pytest.raises(ValueError, match="Shared-symbol"):
+        apply_case((case, changes))
+    _, _, evidence = apply_case((case, changes), acknowledge_shared_symbols=True)
+    assert evidence["shared_symbol_acknowledgment_required"] is True
+    assert evidence["acknowledge_shared_symbols"] is True
+    assert evidence["assessment_status"] == "unapproved"
+
+
+def test_declared_source_comparators_must_be_in_freshness_scope(case):
+    findings = [{"kind": "source_context", "evidence": {"configuration": {
+        "endmembers": {"other": {"target": {"phase": "OTHER"}}},
+    }}}]
+    changes = build(case, review_findings=findings)
+    with pytest.raises(ValueError, match="review_phases.*OTHER"):
+        apply_case((case, changes))
+    covered = build(case, review_findings=findings, review_phases=["OTHER"])
+    assert apply_case((case, covered))[2]["scoped_postcondition"] == "passed"
+
+
+def test_changed_inputs_or_bad_transfer_cannot_escape_postconditions(
+    application, monkeypatch
+):
+    from libreCalphad.databases import endmember_implementation as module
+
+    original = module.apply_endmember_implementation
+
+    def bad_transfer(*args, **kwargs):
+        result, registry, evidence = original(*args, **kwargs)
+        result.symbols["UNUSED"] = 777
+        return result, registry, evidence
+
+    monkeypatch.setattr(module, "apply_endmember_implementation", bad_transfer)
+    with pytest.raises(RuntimeError, match="authorized scoped"):
+        apply_case(application)
+
+
+@pytest.mark.parametrize("which", ["current", "proposed"])
+def test_concurrent_object_edits_are_detected_without_discarding_them(
+    application, monkeypatch, which
+):
+    from libreCalphad.databases import endmember_implementation as module
+
+    original = module.apply_endmember_implementation
+
+    def edit(*args, **kwargs):
+        result = original(*args, **kwargs)
+        args[0 if which == "current" else 1].symbols["UNUSED"] = 777
+        return result
+
+    monkeypatch.setattr(module, "apply_endmember_implementation", edit)
+    with pytest.raises(RuntimeError, match="input changed"):
+        apply_case(application)
+    case = application[0]
+    assert case[0 if which == "current" else 1].symbols["UNUSED"] == 777
+
+
+@pytest.fixture
+def file_application(case, tmp_path):
+    source = write_bundle(case, tmp_path / "source", "implementation_review")
+    changes = load_endmember_change_set(source, trusted_inputs=True)
+    current = Database(source / "inputs/full-seed.xml")
+    current.symbols["UNUSED"] = 999
+    set_parameter(current, "OTHER", [["FE"]], 901)
+    current.to_file(tmp_path / "current.xml")
+    registry = deepcopy(case[2])
+    registry["unrelated"] = {"keep": 5}
+    (tmp_path / "registry.json").write_text(json.dumps(registry))
+    options = {
+        "source_bundle": source, "current_database": tmp_path / "current.xml",
+        "current_registry_file": tmp_path / "registry.json",
+        "output_directory": tmp_path / "applied",
+        "authorized_change_set_sha256": changes.to_dict()["sha256"],
+        "expected_database_sha256": hashlib.sha256(
+            (tmp_path / "current.xml").read_bytes(),
+        ).hexdigest(),
+        "expected_registry_sha256": hashlib.sha256(
+            (tmp_path / "registry.json").read_bytes(),
+        ).hexdigest(),
+        "application_reason": "Apply reviewed fixture without rerunning science",
+        "trusted_inputs": True, "acknowledge_nonconverged": True,
+    }
+    return changes, options
+
+
+def test_file_application_writes_only_coordinated_copies_and_receipt(file_application):
+    changes, options = file_application
+    source = options["source_bundle"]
+    protected = {p: p.read_bytes() for p in source.rglob("*") if p.is_file()}
+    protected.update({p: p.read_bytes() for p in (
+        options["current_database"], options["current_registry_file"],
+    )})
+    evidence = apply_endmember_integration_files(changes, **options)
+    output = options["output_directory"]
+    result = Database(output / "database.xml")
+    registry = json.loads((output / "LCRefstates.json").read_text())
+    assert float(result.symbols["REF"]) == 300
+    assert float(result.symbols["UNUSED"]) == 999
+    assert registry["chosen"] == {"A": [2., "fix"]}
+    assert registry["unrelated"] == {"keep": 5}
+    assert evidence["XML_preservation"]["status"] == "passed"
+    assert evidence["XML_preservation"]["relative_tolerance"] == 1e-8
+    assert evidence["registry_preservation"] == "passed"
+    assert not (output / "report.html").exists()
+    assert not (output / "generation").exists()
+    assert not (output / ".incomplete").exists()
+    manifest = json.loads((output / "manifest.json").read_text())
+    assert manifest["completion_status"] == "complete"
+    assert manifest["assessment_status"] == "unapproved"
+    assert manifest["installation_status"] == "not_performed"
+    for name, item in manifest["files"].items():
+        actual = hashlib.sha256((output / name).read_bytes()).hexdigest()
+        assert actual == item["sha256"]
+    assert protected == {p: p.read_bytes() for p in protected}
+
+
+@pytest.mark.parametrize("kind", ["trust", "authorization", "database_hash",
+                                  "registry_hash", "existing", "inside_source",
+                                  "source_tamper", "source_rehashed", "nonconvergence",
+                                  "stale", "conflict"])
+def test_file_preconditions_fail_without_claiming_an_output(file_application, kind):
+    changes, original_options = file_application
+    options = dict(original_options)
+    if kind == "trust":
+        options["trusted_inputs"] = False
+    elif kind == "authorization":
+        options["authorized_change_set_sha256"] = "0" * 64
+    elif kind in ("database_hash", "registry_hash"):
+        options["expected_" + kind.replace("_hash", "_sha256")] = "0" * 64
+    elif kind == "existing":
+        options["output_directory"].mkdir()
+        (options["output_directory"] / "keep").write_text("existing")
+    elif kind == "inside_source":
+        options["output_directory"] = options["source_bundle"] / "new-output"
+    elif kind in ("source_tamper", "source_rehashed"):
+        (options["source_bundle"] / "report.html").write_text("different evidence")
+        if kind == "source_rehashed":
+            rehash(options["source_bundle"], "implementation_review")
+    elif kind == "stale":
+        changes = load_endmember_change_set(
+            options["source_bundle"], trusted_inputs=True, review_phases=["OTHER"],
+        )
+        options["authorized_change_set_sha256"] = changes.to_dict()["sha256"]
+    elif kind == "conflict":
+        dbf = Database(options["current_database"])
+        dbf.symbols["REF"] = 101
+        dbf.to_file(options["current_database"], if_exists="overwrite")
+        options["expected_database_sha256"] = hashlib.sha256(
+            options["current_database"].read_bytes(),
+        ).hexdigest()
+    else:
+        options["acknowledge_nonconverged"] = False
+    with pytest.raises(ValueError):
+        apply_endmember_integration_files(changes, **options)
+    if kind == "existing":
+        assert (options["output_directory"] / "keep").read_text() == "existing"
+        assert list(options["output_directory"].iterdir()) == [
+            options["output_directory"] / "keep",
+        ]
+    else:
+        assert not options["output_directory"].exists()
+
+
+@pytest.mark.parametrize("kind", ["write", "XML", "registry", "current_edit",
+                                  "source_edit"])
+def test_file_failures_keep_incomplete_evidence(file_application, monkeypatch, kind):
+    from libreCalphad import atomic_io
+
+    changes, options = file_application
+    write_xml, write_json = atomic_io.write_xml_atomic, atomic_io.write_json_atomic
+
+    def xml(path, result):
+        if kind == "write":
+            raise OSError("simulated disk failure")
+        write_xml(path, result)
+        if kind == "XML":
+            modified = Database(path)
+            modified.symbols["UNUSED"] = 777
+            write_xml(path, modified)
+        elif kind == "current_edit":
+            path = options["current_database"]
+            path.write_bytes(path.read_bytes() + b" ")
+        elif kind == "source_edit":
+            (options["source_bundle"] / "report.html").write_text("concurrent edit")
+            rehash(options["source_bundle"], "implementation_review")
+
+    def registry(path, value, **kwargs):
+        if kind == "registry" and path.name == "LCRefstates.json":
+            value = deepcopy(value)
+            value["unrelated"] = {"corrupted": True}
+        write_json(path, value, **kwargs)
+
+    monkeypatch.setattr(atomic_io, "write_xml_atomic", xml)
+    monkeypatch.setattr(atomic_io, "write_json_atomic", registry)
+    with pytest.raises((OSError, ValueError, RuntimeError)):
+        apply_endmember_integration_files(changes, **options)
+    output = options["output_directory"]
+    assert (output / ".incomplete").exists()
+    assert not (output / "manifest.json").exists()
+    assert (output / "application.json").exists()
+    assert (output / "change-set.json").exists()
+
+
+@pytest.mark.parametrize("infinite_bounds", [False, True])
+def test_preview_file_application_preserves_mode_and_numeric_bounds(
+    case, tmp_path, infinite_bounds
+):
+    if infinite_bounds:
+        for registry in case[2:4]:
+            registry["chosen"]["temp_bounds"] = [0, float("inf")]
+    source = write_bundle(case, tmp_path / "source")
+    changes = load_endmember_change_set(source, trusted_inputs=True)
+    database = source / "inputs/full-seed.xml"
+    registry_file = source / "inputs/LCRefstates.json"
+    output = tmp_path / "preview-application"
+    evidence = apply_endmember_integration_files(
+        changes, source_bundle=source, current_database=database,
+        current_registry_file=registry_file, output_directory=output,
+        authorized_change_set_sha256=changes.to_dict()["sha256"],
+        expected_database_sha256=hashlib.sha256(database.read_bytes()).hexdigest(),
+        expected_registry_sha256=hashlib.sha256(registry_file.read_bytes()).hexdigest(),
+        application_reason="Explicit hypothetical transfer, no promotion",
+        trusted_inputs=True, acknowledge_nonconverged=True, xml_relative_tolerance=0,
+    )
+    assert evidence["mode"] == "hypothetical_preview"
+    assert evidence["source"]["mode"] == "hypothetical_preview"
+    assert evidence["acknowledge_shared_symbols"] is False
+    assert evidence["XML_preservation"]["relative_tolerance"] == 0
+    assert (output / "preview.xml").exists()
+    assert (output / "registry-preview.json").exists()
+    assert not (output / "database.xml").exists()
+    assert not (output / "LCRefstates.json").exists()
+    if infinite_bounds:
+        registry = json.loads((output / "registry-preview.json").read_bytes())
+        assert math.isinf(registry["chosen"]["temp_bounds"][1])
+        json.dumps(changes.to_dict(), allow_nan=False)
+        json.dumps(evidence, allow_nan=False)
