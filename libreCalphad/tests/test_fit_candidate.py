@@ -88,6 +88,18 @@ def test_unknown_optimizer_counts_are_preserved(candidate):
     assert result.to_dict()["optimizer"]["status"] is None
     assert result.to_dict()["optimizer"]["iterations"] is None
     assert result.to_dict()["optimizer"]["evaluations"] is None
+    assert "model_evaluations" not in result.to_dict()["optimizer"]
+
+
+def test_model_evaluations_are_optional_and_distinct_from_reported_counts(optimizer):
+    old_snapshot = optimizer.to_dict()
+    assert "model_evaluations" not in old_snapshot
+    assert OptimizerDiagnostics(**old_snapshot).model_evaluations is None
+    assert OptimizerDiagnostics(**old_snapshot).to_dict() == old_snapshot
+    measured = replace(optimizer, model_evaluations=23)
+    assert measured.evaluations == 20
+    assert measured.to_dict()["model_evaluations"] == 23
+    assert OptimizerDiagnostics(**measured.to_dict()) == measured
 
 
 @pytest.mark.parametrize("success", [True, False, None])
@@ -230,6 +242,8 @@ def test_objective_requires_explicit_definition(objective, field, value):
     ("status", True), ("status", 1.0), ("method", None), ("method", ""),
     ("message", ""), ("iterations", -1), ("iterations", True),
     ("evaluations", 1.0), ("evaluations", -1),
+    ("model_evaluations", True), ("model_evaluations", -1),
+    ("model_evaluations", 1.0), ("model_evaluations", float("inf")),
 ])
 def test_malformed_optimizer_diagnostics_are_rejected(optimizer, field, value):
     with pytest.raises((TypeError, ValueError)):

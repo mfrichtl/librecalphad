@@ -50,6 +50,28 @@ def candidate():
     )
 
 
+@pytest.mark.parametrize("model_evaluations", [None, 43])
+def test_completed_bundles_load_with_or_without_measured_counts(
+    candidate, tmp_path, model_evaluations,
+):
+    from libreCalphad.fitting.unary_trial import _candidate
+
+    candidate = replace(candidate, optimizer=replace(
+        candidate.optimizer, model_evaluations=model_evaluations,
+    ))
+    bundle = save_candidate(candidate, tmp_path / "review")
+    before = {path.relative_to(bundle): path.read_bytes()
+              for path in bundle.rglob("*") if path.is_file()}
+    snapshot = _candidate(bundle)
+    assert snapshot == candidate.to_dict()
+    if model_evaluations is None:
+        assert "model_evaluations" not in snapshot["optimizer"]
+    else:
+        assert snapshot["optimizer"]["model_evaluations"] == model_evaluations
+    assert {path.relative_to(bundle): path.read_bytes()
+            for path in bundle.rglob("*") if path.is_file()} == before
+
+
 def test_goodness_of_fit_is_descriptive_and_separates_synthetic_data(candidate):
     report = build_fit_diagnostics(candidate)
     experimental = report["scopes"]["experimental"]

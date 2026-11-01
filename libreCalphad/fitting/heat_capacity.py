@@ -109,6 +109,7 @@ def fit_heat_capacity_candidate(
     *,
     normalization_basis: str,
     provenance: Mapping[str, object] | None = None,
+    optimizer_backend: str = "nelder-mead",
 ) -> CandidateFit:
     """Fit selected CPM data without writing, exporting, or accepting the result.
 
@@ -121,13 +122,15 @@ def fit_heat_capacity_candidate(
     be overwritten by it. Normalization is declared, not inferred or converted.
     Scientific imports are deferred until invocation. Backend exceptions propagate;
     returned unsuccessful/nonfinite numerical results remain unapproved candidates.
+    Only optimizer_backend="nelder-mead" is currently supported; selection is
+    explicit, never inferred from a phase name or data characteristics.
     """
-    import numpy as np
     import pandas as pd
 
     from libreCalphad.models import heat_capacity as hc
 
     _require_text(normalization_basis, "normalization_basis")
+    hc._validate_heat_capacity_backend(optimizer_backend)
     if provenance is not None and not isinstance(provenance, Mapping):
         raise TypeError("provenance must be a mapping with string keys or None.")
     caller_metadata = _snapshot({} if provenance is None else provenance, "provenance")
@@ -141,30 +144,11 @@ def fit_heat_capacity_candidate(
     # Use the initial configuration: preprocessing uses the INITIAL melting cutoff,
     # even when T_melt is subsequently optimized.
     rows, experimental_count = hc._prepare_heat_capacity_data(fit_data, fit_models)
-    result, fitted = hc.fit_heat_capacity(fit_data, fit_models, verbose=False)
+    result, fitted = hc._fit_heat_capacity_result(
+        fit_data, fit_models, optimizer_backend=optimizer_backend,
+    )
     coefficients = _named_coefficients(fitted)
-    optimized = not np.isscalar(result)
-    if optimized:
-        diagnostics = OptimizerDiagnostics(
-            performed=True, success=bool(result.success),
-            status=None if result.get("status") is None else int(result.status),
-            message=str(result.message), method="Nelder-Mead",
-            iterations=None if result.get("nit") is None else int(result.nit),
-            evaluations=None if result.get("nfev") is None else int(result.nfev),
-        )
-        objective_value = float(result.fun)
-        optimizer_settings = {
-            "method": "nelder-mead",
-            "options": {"adaptive": False, "maxiter": len(result.x) * 200},
-        }
-    else:
-        diagnostics = OptimizerDiagnostics(
-            performed=False, success=None, status=None,
-            message="All parameters fixed; no optimization performed.",
-            method=None, iterations=0, evaluations=1,
-        )
-        objective_value = float(result)
-        optimizer_settings = None
+    diagnostics = OptimizerDiagnostics(**result.diagnostics)
 
     temperatures = rows["temperature"].to_numpy()
     observations = rows["Cp"].to_numpy()
@@ -213,6 +197,7 @@ def fit_heat_capacity_candidate(
         "retained_experimental_points": experimental_count,
         "synthetic_points": len(rows) - experimental_count,
         "recomputed_objective": recomputed_objective,
+        "model_evaluations": 1 if evaluation_status == "evaluated" else 0,
     }
     return CandidateFit(
         coefficients=coefficients,
@@ -227,14 +212,15 @@ def fit_heat_capacity_candidate(
                 "append legacy synthetic targets, including the duplicated final row."
             ),
         ),
-        objective_value=objective_value, optimizer=diagnostics,
+        objective_value=result.objective_value, optimizer=diagnostics,
         predictions=predictions,
         provenance={
             "caller": caller_metadata, "normalization_basis": normalization_basis,
             "backend": "libreCalphad.models.heat_capacity.fit_heat_capacity",
+            "optimizer_backend": optimizer_backend,
             "model_configuration": model_configuration,
             "fitted_model_configuration": _model_snapshot(fitted),
             "input_data": input_data, "evaluation": evaluation,
-            "optimizer_settings": optimizer_settings,
+            "optimizer_settings": result.settings,
         },
     )

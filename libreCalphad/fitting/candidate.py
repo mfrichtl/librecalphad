@@ -98,6 +98,8 @@ class OptimizerDiagnostics:
 
     For an all-fixed evaluation use performed=False and success/status/method=None.
     Counts may be unknown (None); evaluations may include the all-fixed evaluation.
+    model_evaluations counts measured combined-model calls during fitting, separate
+    from backend-reported evaluations; it excludes subsequent prediction review.
     No optimizer status-code convention or objective threshold is inferred.
     """
 
@@ -108,6 +110,7 @@ class OptimizerDiagnostics:
     method: str | None
     iterations: int | None = None
     evaluations: int | None = None
+    model_evaluations: int | None = None
 
     def __post_init__(self) -> None:
         if type(self.performed) is not bool:
@@ -125,7 +128,7 @@ class OptimizerDiagnostics:
             )
         if self.status is not None and type(self.status) is not int:
             raise TypeError("status must be a Python int or None.")
-        for name in ("iterations", "evaluations"):
+        for name in ("iterations", "evaluations", "model_evaluations"):
             value = getattr(self, name)
             if value is not None and (type(value) is not int or value < 0):
                 raise ValueError(f"{name} must be a nonnegative Python int or None.")
@@ -135,12 +138,16 @@ class OptimizerDiagnostics:
             )
 
     def to_dict(self) -> dict[str, str | int | bool | None]:
-        return {
+        snapshot = {
             name: getattr(self, name) for name in (
                 "performed", "success", "status", "message", "method",
                 "iterations", "evaluations",
             )
         }
+        # Preserve exact round-trips of completed bundles predating this count.
+        if self.model_evaluations is not None:
+            snapshot["model_evaluations"] = self.model_evaluations
+        return snapshot
 
 
 @dataclass(frozen=True)

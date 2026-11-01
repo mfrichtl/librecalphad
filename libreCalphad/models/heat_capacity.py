@@ -23,6 +23,7 @@ Notes: Assuming alpha == tau in [1]
 
 from collections import OrderedDict
 from copy import deepcopy
+from dataclasses import dataclass
 from libreCalphad.databases.db_utils import load_database
 from libreCalphad.models.utilities import identify_variables
 import matplotlib.pyplot as plt
@@ -550,13 +551,8 @@ def _prepare_heat_capacity_data(datasets, models):
     return df, experimental_count
 
 
-def fit_heat_capacity(datasets, models, verbose=False):
-    """Fit Cp models, selecting at most one Einstein, Holzapfel, or Debye lattice.
-
-    Numerical Debye uses ``{"debye": {"theta": [value, "fit"]}}`` (or ``"fix"``).
-    Optional bounds precede ``"fit"`` and must be positive and contain the initial
-    theta. Debye fitting and plotting do not provide a Gibbs/database export.
-    """
+def _prepare_heat_capacity_fit(datasets, models):
+    """Prepare the unchanged legacy parameter vector, bounds, and model inputs."""
     models = deepcopy(models)
     implemented_models = [
         "bcm",
@@ -828,20 +824,82 @@ def fit_heat_capacity(datasets, models, verbose=False):
                 )
 
     arg_dict["models"] = models
-    # optimize the model parameters
-    bounds = tuple(bounds)
+    return params, tuple(bounds), arg_dict
+
+
+def _validate_heat_capacity_backend(optimizer_backend):
+    if not isinstance(optimizer_backend, str) or optimizer_backend != "nelder-mead":
+        raise ValueError(
+            "optimizer_backend must be 'nelder-mead'; no other backend is supported."
+        )
+
+
+@dataclass
+class _HeatCapacityOptimizerResult:
+    """Backend-neutral evidence plus the raw result for legacy callers only."""
+
+    raw_result: object
+    objective_value: float
+    diagnostics: dict
+    settings: dict | None
+
+
+def _run_heat_capacity_optimizer(params, bounds, arg_dict, *, optimizer_backend):
+    """Execute the selected backend without preparing data or updating models."""
+    _validate_heat_capacity_backend(optimizer_backend)
+    model_evaluations = 0
+
+    def objective(x, args):
+        nonlocal model_evaluations
+        # Every objective call evaluates the combined Cp model exactly once.
+        model_evaluations += 1
+        return _fit_heat_capacity(x, args)
 
     if len(params) > 0:
+        settings = {
+            "method": "nelder-mead",
+            "options": {"adaptive": False, "maxiter": len(params) * 200},
+        }
         min_fits = minimize(
-            _fit_heat_capacity,
+            objective,
             x0=params,
             args=arg_dict,
             bounds=bounds,
-            method="nelder-mead",
-            options={"adaptive": False, "maxiter": len(params) * 200},
+            **settings,
         )
+        diagnostics = {
+            "performed": True, "success": bool(min_fits.success),
+            "status": None if min_fits.get("status") is None else int(min_fits.status),
+            "message": str(min_fits.message), "method": "Nelder-Mead",
+            "iterations": None if min_fits.get("nit") is None else int(min_fits.nit),
+            "evaluations": None if min_fits.get("nfev") is None else int(min_fits.nfev),
+        }
+        objective_value = float(min_fits.fun)
     else:
-        min_fits = _fit_heat_capacity(params, arg_dict)
+        min_fits = objective(params, arg_dict)
+        settings = None
+        diagnostics = {
+            "performed": False, "success": None, "status": None,
+            "message": "All parameters fixed; no optimization performed.",
+            "method": None, "iterations": 0, "evaluations": 1,
+        }
+        objective_value = float(min_fits)
+    diagnostics["model_evaluations"] = model_evaluations
+    return _HeatCapacityOptimizerResult(
+        raw_result=min_fits, objective_value=objective_value,
+        diagnostics=diagnostics, settings=settings,
+    )
+
+
+def _fit_heat_capacity_result(datasets, models, *, optimizer_backend):
+    """Shared fit path; callers need not interpret a backend's raw result."""
+    _validate_heat_capacity_backend(optimizer_backend)
+    params, bounds, arg_dict = _prepare_heat_capacity_fit(datasets, models)
+    result = _run_heat_capacity_optimizer(
+        params, bounds, arg_dict, optimizer_backend=optimizer_backend,
+    )
+    min_fits = result.raw_result
+    models = arg_dict["models"]
     # update the model dict to access the parameters
     for model, mdict in models.items():
         for param, param_list in mdict.items():
@@ -864,9 +922,26 @@ def fit_heat_capacity(datasets, models, verbose=False):
                 if key not in ["expression", "param_bounds", "temp_bounds"]
             ]
             models[model]["variable_values"] = symbolic_values
+    return result, models
+
+
+def fit_heat_capacity(
+    datasets, models, verbose=False, *, optimizer_backend: str = "nelder-mead",
+):
+    """Fit Cp models and return the legacy ``(raw_result, models)`` pair.
+
+    Only ``optimizer_backend="nelder-mead"`` is supported; omission preserves the
+    original algorithm and settings. Select at most one lattice model (Einstein,
+    Holzapfel, or Debye). Numerical Debye uses a positive ``theta`` with ``"fit"``
+    or ``"fix"`` instructions and optional positive bounds containing its initial
+    value. Debye fitting and plotting do not provide a Gibbs/database export.
+    """
+    result, fitted = _fit_heat_capacity_result(
+        datasets, models, optimizer_backend=optimizer_backend,
+    )
     if verbose:
-        print_heat_capacity_fits(min_fits, models)
-    return min_fits, models
+        print_heat_capacity_fits(result.raw_result, fitted)
+    return result.raw_result, fitted
 
 
 def print_heat_capacity_fits(min_fits, model_dict):

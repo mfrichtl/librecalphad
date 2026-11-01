@@ -91,6 +91,7 @@ def test_optimizer_defaults_and_nonconvergence_are_preserved(data, monkeypatch):
     assert result.optimizer.status == 2
     assert result.optimizer.iterations == 200
     assert result.optimizer.evaluations == 900
+    assert result.optimizer.model_evaluations == 1
     settings = result.provenance["optimizer_settings"]
     assert settings["method"] == "nelder-mead"
     assert settings["options"] == {"adaptive": False, "maxiter": 200}
@@ -337,6 +338,7 @@ def test_unknown_counts_and_reported_objective_are_not_rewritten(data, monkeypat
     assert result.optimizer.status is None
     assert result.optimizer.iterations is None
     assert result.optimizer.evaluations is None
+    assert result.optimizer.model_evaluations == 0
     assert result.provenance["evaluation"]["recomputed_objective"] == 0
 
 
@@ -345,18 +347,25 @@ def test_returned_named_values_not_optimizer_vector_define_predictions(
 ):
     def fit(*args, **kwargs):
         return (
-            OptimizeResult(
-                x=np.array([999.0]), fun=0.125, success=False, message="Stop."
+            hc._HeatCapacityOptimizerResult(
+                raw_result=object(), objective_value=0.125,
+                diagnostics={
+                    "performed": True, "success": False, "status": None,
+                    "message": "Stop.", "method": "test backend",
+                },
+                settings={"method": "test backend"},
             ),
             {"einstein": {"theta": [300.0, "fit", 0]}},
         )
 
-    monkeypatch.setattr(hc, "fit_heat_capacity", fit)
+    monkeypatch.setattr(hc, "_fit_heat_capacity_result", fit)
     result = candidate(data, {"einstein": {"theta": [250, "fit"]}})
     assert result.coefficients["einstein"]["theta"] == 300.0
     t = np.array(result.provenance["evaluation"]["temperature"])
     np.testing.assert_array_equal(result.predictions, hc._einstein_Cp(t, theta=300))
     assert result.objective_value == 0.125
+    assert result.optimizer.method == "test backend"
+    assert result.provenance["optimizer_settings"]["method"] == "test backend"
     assert result.provenance["evaluation"]["recomputed_objective"] == 0
 
 
@@ -381,7 +390,7 @@ def test_caller_metadata_cannot_override_generated_evidence(data):
 @pytest.mark.parametrize("basis", [None, "", " ", 42])
 def test_normalization_must_be_explicit(data, monkeypatch, basis):
     monkeypatch.setattr(
-        hc, "fit_heat_capacity", lambda *a, **k: pytest.fail("Called fit")
+        hc, "_fit_heat_capacity_result", lambda *a, **k: pytest.fail("Called fit")
     )
     with pytest.raises(ValueError, match="normalization_basis"):
         fit_heat_capacity_candidate(data, {}, normalization_basis=basis)
@@ -390,7 +399,7 @@ def test_normalization_must_be_explicit(data, monkeypatch, basis):
 @pytest.mark.parametrize("metadata", [[], {1: "bad key"}, {"value": object()}])
 def test_invalid_provenance_is_rejected_before_fitting(data, monkeypatch, metadata):
     monkeypatch.setattr(
-        hc, "fit_heat_capacity", lambda *a, **k: pytest.fail("Called fit")
+        hc, "_fit_heat_capacity_result", lambda *a, **k: pytest.fail("Called fit")
     )
     with pytest.raises(TypeError):
         candidate(data, {"einstein": {"theta": [300, "fix"]}}, provenance=metadata)
@@ -419,7 +428,7 @@ def test_backend_exceptions_propagate_without_mutating_inputs(data, monkeypatch)
         model_dict["einstein"]["theta"][0] = -1
         raise RuntimeError("Backend failure.")
 
-    monkeypatch.setattr(hc, "fit_heat_capacity", fail)
+    monkeypatch.setattr(hc, "_fit_heat_capacity_result", fail)
     with pytest.raises(RuntimeError, match="Backend failure"):
         candidate(data, models)
     assert models["einstein"]["theta"][0] == 250
@@ -480,3 +489,88 @@ def test_documented_fit_only_example():
     exec(compile(example, "fit-only-example", "exec"), namespace)
     assert namespace["candidate"].outcome == "not_optimized"
     assert namespace["candidate"].provenance["evaluation"]["synthetic_points"] == 0
+
+
+@pytest.mark.parametrize("fixed", [False, True])
+def test_explicit_backend_matches_default_and_legacy_return(data, fixed):
+    models = {"einstein": {"theta": [300, "fix"] if fixed else [250, "fit"]}}
+    default = candidate(data, models)
+    explicit = candidate(data, models, optimizer_backend="nelder-mead")
+    assert explicit.to_dict() == default.to_dict()
+    raw, fitted = hc.fit_heat_capacity(data, models, optimizer_backend="nelder-mead")
+    assert fitted["einstein"]["theta"][0] == explicit.coefficients["einstein"]["theta"]
+    if fixed:
+        assert np.isscalar(raw)
+        assert raw == explicit.objective_value
+    else:
+        assert isinstance(raw, OptimizeResult)
+        assert raw.fun == explicit.objective_value
+    assert explicit.provenance["optimizer_backend"] == "nelder-mead"
+
+
+@pytest.mark.parametrize("backend", [
+    None, "", "Nelder-Mead", "least-squares", "auto", 1, [], {},
+])
+@pytest.mark.parametrize("entry_point", ["candidate", "legacy"])
+def test_unsupported_backend_fails_before_preparing_or_evaluating(
+    data, monkeypatch, backend, entry_point,
+):
+    def forbidden(*args, **kwargs):
+        pytest.fail("Unsupported backend must be rejected before numerical work.")
+
+    monkeypatch.setattr(hc, "_prepare_heat_capacity_data", forbidden)
+    monkeypatch.setattr(hc, "_evaluate_heat_capacity", forbidden)
+    fit = candidate if entry_point == "candidate" else hc.fit_heat_capacity
+    with pytest.raises(ValueError, match="optimizer_backend must be 'nelder-mead'"):
+        fit(data, {"einstein": {"theta": [300, "fix"]}}, optimizer_backend=backend)
+
+
+@pytest.mark.parametrize("fixed", [False, True])
+def test_measured_model_calls_exclude_named_prediction_review(data, monkeypatch, fixed):
+    evaluate = hc._evaluate_heat_capacity
+    calls = []
+
+    def counted(x, args):
+        calls.append(list(x))
+        return evaluate(x, args)
+
+    monkeypatch.setattr(hc, "_evaluate_heat_capacity", counted)
+    result = candidate(data, {
+        "einstein": {"theta": [300, "fix"] if fixed else [250, "fit"]},
+    })
+    assert result.optimizer.model_evaluations == result.optimizer.evaluations
+    assert result.optimizer.model_evaluations == len(calls) - 1
+    assert result.provenance["evaluation"]["model_evaluations"] == 1
+    assert calls[-1] == []  # Review uses named fixed coefficients, not optimizer x.
+    snapshot = result.to_dict()
+    assert snapshot["optimizer"]["model_evaluations"] == len(calls) - 1
+    json.dumps(snapshot, allow_nan=False)
+
+
+def test_runner_matches_direct_legacy_minimization_trace(data, monkeypatch):
+    models = {"einstein": {"theta": [250, "fit"]}}
+    params, bounds, args = hc._prepare_heat_capacity_fit(data, models)
+    direct_trace = []
+
+    def objective(x, args):
+        direct_trace.append(x.copy())
+        return hc._fit_heat_capacity(x, args)
+
+    direct = hc.minimize(
+        objective, x0=params, args=args, bounds=bounds, method="nelder-mead",
+        options={"adaptive": False, "maxiter": len(params) * 200},
+    )
+    original = hc._fit_heat_capacity
+    runner_trace = []
+
+    def counted(x, args):
+        runner_trace.append(x.copy())
+        return original(x, args)
+
+    monkeypatch.setattr(hc, "_fit_heat_capacity", counted)
+    result, _ = hc.fit_heat_capacity(data, models)
+    np.testing.assert_array_equal(runner_trace, direct_trace)
+    np.testing.assert_array_equal(result.x, direct.x)
+    assert (result.fun, result.nit, result.nfev, result.status, result.success) == (
+        direct.fun, direct.nit, direct.nfev, direct.status, direct.success,
+    )

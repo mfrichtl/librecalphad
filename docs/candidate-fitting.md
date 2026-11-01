@@ -17,7 +17,10 @@ the fitting adapter loads its scientific dependencies but not ESPEI/reference pl
   weighting, zero handling, and synthetic targets in the definition; no universal
   objective scale or acceptance threshold is inferred.
 - `OptimizerDiagnostics(performed, success, status, message, method,
-  iterations=None, evaluations=None)` preserves optimizer-reported facts. Counts
+  iterations=None, evaluations=None, model_evaluations=None)` preserves optimizer
+  facts. `evaluations` is backend-reported; `model_evaluations` is the measured
+  number of combined-model calls during fitting, excluding subsequent prediction
+  review (not the number of rows or individual contribution evaluations). Counts
   may be unknown. `success` determines convergence; status codes are not interpreted.
   For all-fixed evaluations, set `performed=False`, `success/status/method=None`,
   and iterations to zero or unknown. Evaluations may include the fixed evaluation.
@@ -125,13 +128,15 @@ candidate = fit_heat_capacity_candidate(
     datasets,
     {"einstein": {"theta": [300, "fix"]}},
     normalization_basis="J/mol/K on the supplied measurement basis",
+    optimizer_backend="nelder-mead",  # Optional; currently the only supported backend.
     provenance={"dataset_ids": ["synthetic-cpm"]},
 )
 assert candidate.outcome == "not_optimized"
 ```
 
 `fit_heat_capacity_candidate(datasets, models, *, normalization_basis,
-provenance=None)` returns a `CandidateFit`, without persistence, plotting, export,
+provenance=None, optimizer_backend="nelder-mead")` returns a `CandidateFit`,
+without persistence, plotting, export,
 or acceptance. Select active CPM datasets **before** calling it; it does not load
 ESPEI datasets, apply disabled flags, or discover elements/phases. Supply the same
 list/tuple of ESPEI-format CPM dictionaries or DataFrame (`temperature`, `Cp`,
@@ -145,10 +150,21 @@ definitions are retained as expression text, not evaluated as coefficient values
 Expression-valued offsets and other nonnumeric coefficients are rejected explicitly.
 Expressions must be trusted inputs, as in the existing symbolic fitter.
 
+`optimizer_backend` selects the numerical routine explicitly. The only supported
+value is `"nelder-mead"`, also the unchanged default. Unknown values (including
+`"auto"`) raise `ValueError` before data preparation or model evaluation, even for
+all-fixed configurations. Selection does not depend on phase names. No scaling,
+least-squares backend, multistart, or objective changes are introduced here.
+The legacy `models.heat_capacity.fit_heat_capacity` also accepts this keyword-only
+selection and still returns its original `(raw_result, fitted_models)` pair; the
+raw result remains a SciPy result for optimization or a scalar for all-fixed runs.
+
 ### Numerical behavior preserved
 
-- The adapter calls `models.heat_capacity.fit_heat_capacity` with `verbose=False`.
-  It preserves Nelder-Mead, `adaptive=False`, `maxiter=200 * number_of_variables`,
+- The adapter and legacy fitter use the same internal preparation, optimizer runner,
+  and named-model update path. Backend results are normalized at the runner boundary;
+  the adapter does not interpret SciPy result fields or scalar all-fixed results.
+  This preserves Nelder-Mead, `adaptive=False`, `maxiter=200 * number_of_variables`,
   legacy parameter bounds, model formulas, gas constant, and residual definition.
 - Both paths share internal objective-data preparation and combined-Cp evaluation
   helpers. Predictions are evaluated using returned **named coefficient values**,
@@ -180,6 +196,7 @@ The adapter records:
 - `caller`: detached caller metadata, isolated so it cannot overwrite generated
   evidence. No completeness or privacy policy is inferred from this metadata.
 - `normalization_basis` and `backend` identification.
+- `optimizer_backend`: the requested numerical routine, including all-fixed runs.
 - `model_configuration`: original model instructions, including initial values and
   bounds; `fitted_model_configuration`: the returned legacy configuration, with any
   indices/caches retained as provenance only. Neither replaces named coefficients
@@ -191,7 +208,18 @@ The adapter records:
   retained experimental and synthetic point counts, evaluation status, and the
   recomputed objective. The reported optimizer objective remains separately in
   `candidate.objective_value`; it is never silently replaced by the recomputation.
+  `evaluation.model_evaluations` separately counts this named-coefficient prediction
+  review (one, or zero when skipped because coefficients are nonfinite).
 - `optimizer_settings`: method and explicit options, or null for all-fixed runs.
+
+`candidate.optimizer.model_evaluations` counts only calls during the fit, including
+the single all-fixed objective evaluation. It does not replace the backend-reported
+`evaluations`; missing reported counts remain unknown. Counting introduces no extra
+evaluations. Snapshots include the optional count only when known; older snapshots
+without it still construct `OptimizerDiagnostics` with `model_evaluations=None` and
+round-trip unchanged, preserving completed-bundle consistency checks. Termination messages,
+status, iterations, reported objective, and unsuccessful/nonfinite evidence remain
+unchanged. Neither count indicates physical validity or scientific acceptance.
 
 NumPy arrays/scalars are explicitly converted for snapshots, and symbolic model
 expressions are converted to text. Nonfinite input/evidence numbers use the contract's
