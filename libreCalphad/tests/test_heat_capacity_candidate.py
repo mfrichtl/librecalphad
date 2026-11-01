@@ -435,7 +435,10 @@ def test_backend_exceptions_propagate_without_mutating_inputs(data, monkeypatch)
     pd.testing.assert_frame_equal(data, original)
 
 
-def test_candidate_fit_never_calls_assessment_writers(data, monkeypatch, tmp_path):
+@pytest.mark.parametrize("backend", ["nelder-mead", "least-squares"])
+def test_candidate_fit_never_calls_assessment_writers(
+    data, monkeypatch, tmp_path, backend,
+):
     from libreCalphad import atomic_io
     from libreCalphad.databases import db_utils
     from libreCalphad.models import energy
@@ -452,13 +455,20 @@ def test_candidate_fit_never_calls_assessment_writers(data, monkeypatch, tmp_pat
     source = tmp_path / "assessment-input.json"
     source.write_text('{"preserve": true}')
     before = source.read_bytes()
-    result = candidate(data, {"einstein": {"theta": [250, "fit"]}})
+    result = candidate(data, {"einstein": {"theta": [250, "fit"]}},
+                       optimizer_backend=backend)
     assert result.outcome == "converged"
     assert source.read_bytes() == before
     assert list(tmp_path.iterdir()) == [source]
 
 
-def test_fitting_does_not_import_espei_or_discover_reference_plugins(tmp_path):
+@pytest.mark.parametrize("backend", ["nelder-mead", "least-squares"])
+@pytest.mark.parametrize("fixed", [False, True])
+def test_fitting_does_not_import_espei_or_discover_reference_plugins(
+    tmp_path, backend, fixed,
+):
+    models = {"einstein": {"theta": [300, "fix" if fixed else "fit"]}}
+    outcome = "not_optimized" if fixed else "converged"
     subprocess.run(
         [sys.executable, "-B", "-c", "\n".join([
             "import sys",
@@ -472,8 +482,9 @@ def test_fitting_does_not_import_espei_or_discover_reference_plugins(tmp_path):
             "data = [{'conditions': {'T': [300., 600.]}, 'values': [20., 25.], "
             "'reference': 'synthetic', 'output': 'CPM'}]",
             "result = fit_heat_capacity_candidate(data, "
-            "{'einstein': {'theta': [300, 'fix']}}, normalization_basis='J/mol/K')",
-            "assert result.outcome == 'not_optimized'",
+            f"{models!r}, "
+            f"normalization_basis='J/mol/K', optimizer_backend={backend!r})",
+            f"assert result.outcome == {outcome!r}",
             "assert not {'espei', 'refstate'}.intersection(sys.modules)",
         ]), str(Path(__file__).resolve().parents[2])],
         cwd=tmp_path, check=True, capture_output=True, text=True,
@@ -509,7 +520,7 @@ def test_explicit_backend_matches_default_and_legacy_return(data, fixed):
 
 
 @pytest.mark.parametrize("backend", [
-    None, "", "Nelder-Mead", "least-squares", "auto", 1, [], {},
+    None, "", "Nelder-Mead", "least-squares-lm", "auto", 1, [], {},
 ])
 @pytest.mark.parametrize("entry_point", ["candidate", "legacy"])
 def test_unsupported_backend_fails_before_preparing_or_evaluating(

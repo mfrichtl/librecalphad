@@ -128,7 +128,7 @@ candidate = fit_heat_capacity_candidate(
     datasets,
     {"einstein": {"theta": [300, "fix"]}},
     normalization_basis="J/mol/K on the supplied measurement basis",
-    optimizer_backend="nelder-mead",  # Optional; currently the only supported backend.
+    optimizer_backend="nelder-mead",  # Optional; the unchanged default.
     provenance={"dataset_ids": ["synthetic-cpm"]},
 )
 assert candidate.outcome == "not_optimized"
@@ -151,11 +151,12 @@ definitions are retained as expression text, not evaluated as coefficient values
 Expression-valued offsets and other nonnumeric coefficients are rejected explicitly.
 Expressions must be trusted inputs, as in the existing symbolic fitter.
 
-`optimizer_backend` selects the numerical routine explicitly. The only supported
-value is `"nelder-mead"`, also the unchanged default. Unknown values (including
-`"auto"`) raise `ValueError` before data preparation or model evaluation, even for
-all-fixed configurations. Selection does not depend on phase names. No
-least-squares backend, multistart, or objective changes are introduced here.
+`optimizer_backend` selects the numerical routine explicitly: `"nelder-mead"` is
+the unchanged default; `"least-squares"` selects the optional TRF backend below.
+Unknown values (including `"auto"`) raise `ValueError` before data preparation or
+model evaluation, even for
+all-fixed configurations. Selection does not depend on phase names. No multistart,
+transition profiling, weighting, or scientific-objective changes are introduced here.
 The legacy `models.heat_capacity.fit_heat_capacity` also accepts this keyword-only
 selection and still returns its original `(raw_result, fitted_models)` pair; the
 raw result remains a SciPy result for optimization or a scalar for all-fixed runs.
@@ -206,16 +207,76 @@ residual arrays on the existing prepared rows. Matching observed/predicted zeros
 contribute zero; nonzero predictions at observed zeros are explicit constraint
 violations, not divided by an epsilon. Invalid rows have NaN placeholders and
 separate nonfinite-input/zero-violation masks. Their scalar norm is Infinity, never
-a finite penalty. Future finite-vector solvers must handle or reject these rows,
+a finite penalty. Finite-vector solvers must handle or reject these rows,
 not silently omit them. For valid rows the norm retains the legacy nonzero-row
 summation order, including all synthetic rows and the duplicated final target.
+
+### Optional least-squares backend
+
+```python
+ls_candidate = fit_heat_capacity_candidate(
+    datasets,
+    {"einstein": {"theta": [250.0, "fit"]}},
+    normalization_basis="J/mol/K on the supplied measurement basis",
+    optimizer_backend="least-squares",
+    parameter_scales={"einstein": {"theta": 300.0}},
+)
+assert ls_candidate.optimizer.method == "trf"
+```
+
+This invokes SciPy `least_squares(method="trf")` with the same prepared objective
+rows, physical model, bounds, and relative residuals, including matching zero rows.
+Its **linear loss** minimizes `cost = 0.5 * sum(residuals**2)`, which has the same
+mathematical minimizers as the existing norm on finite admissible evaluations.
+The candidate still reports the **relative residual norm**, derived from returned
+residuals in the legacy nonzero-row summation order, not the cost or a new model
+evaluation. Native cost and residuals are retained separately. The subsequently
+recomputed named-coefficient objective remains separate review evidence.
+
+Explicit settings are `jac="2-point"`, `loss="linear"`, `x_scale=1.0`,
+`ftol=xtol=gtol=1e-8`, and `max_nfev=100 * number_of_fitted_coefficients`.
+Named `parameter_scales` performs the coordinate transform described above;
+`None` remains unscaled. There is no automatic Jacobian/phase-based scaling.
+This evaluation budget is **not equivalent** to Nelder–Mead's iteration budget or
+to a fixed model-call/runtime budget. Measured calls include finite-difference
+probes; backend-reported `nfev` and `njev` retain their SciPy meanings. Iterations
+remain unknown when not reported, never inferred from function calls.
+
+TRF requires finite initial coefficients within **strict lower < upper bounds**;
+use `"fix"`, not equal bounds, for a fixed coefficient. Out-of-bounds initial values
+are rejected rather than clipped. SciPy may move a feasible boundary initial point
+slightly into the interior. Legacy bound preparation is not repaired or broadened.
+Nonempty finite observations are required for optimization. A zero-observation
+violation, nonfinite coefficient/prediction/residual/norm, or overflowing arithmetic
+at **any initial, trial, or finite-difference probe** raises an actionable `ValueError`.
+No row is dropped, epsilon denominator inserted, finite penalty substituted, or
+fallback/retry performed. A currently satisfied zero constraint that a probe violates
+is unsupported by this backend. Exceptions propagate without manufacturing a candidate.
+
+All-fixed runs bypass the optimizer, retaining the original scalar evaluation and
+`not_optimized`/`invalid` outcome rules, including nonfinite or zero-constraint evidence.
+Returned unsuccessful or nonfinite optimizer results still become reviewable
+unapproved candidates; reported success does not override numerical invalidity.
+
+The legacy API returns a native least-squares `OptimizeResult`: **`fun` is a residual
+vector**, `cost` is the half-squared sum, and `x` is in physical units. With named
+scaling, Jacobian columns and cost-gradient components are converted to physical
+coordinates as well, without mutating the backend-returned object. `optimality`
+remains the backend's solver-coordinate metric, not a recomputed physical-coordinate
+metric or an acceptance threshold. Verbose output displays the normalized dimensionless
+norm. Nelder–Mead's scalar `fun`, return format, settings, and default path are unchanged.
+
+This is a **local** solver: moving magnetic/melting branches can remain nonsmooth,
+and convergence does not establish adequate coverage, identifiability, physical
+validity, thermodynamic export parity, or acceptance. No superiority or default
+change is claimed before the separately reviewed comparative benchmark.
 
 ### Numerical behavior preserved
 
 - The adapter and legacy fitter use the same internal preparation, optimizer runner,
   and named-model update path. Backend results are normalized at the runner boundary;
   the adapter does not interpret SciPy result fields or scalar all-fixed results.
-  This preserves Nelder-Mead, `adaptive=False`, `maxiter=200 * number_of_variables`,
+  The default preserves Nelder-Mead, `adaptive=False`, `maxiter=200 * number_of_variables`,
   legacy parameter bounds, model formulas, gas constant, and residual definition.
 - Both paths share internal objective-data preparation and combined-Cp evaluation
   helpers. Predictions are evaluated using returned **named coefficient values**,
@@ -262,6 +323,11 @@ The adapter records:
   `evaluation.model_evaluations` separately counts this named-coefficient prediction
   review (one, or zero when skipped because coefficients are nonfinite).
 - `optimizer_settings`: method and explicit options, or null for all-fixed runs.
+- `optimizer_evidence`, only for a performed least-squares run: native reported cost,
+  aligned residual vector, optimality with its solver-coordinate basis, reported
+  Jacobian evaluation count (or null), and the objective-conversion convention.
+  Nonfinite native cost/residuals make the normalized objective Infinity; supplied
+  nonfinite evidence is retained with explicit tags, never replaced with finite data.
 - `parameter_scaling`, only when explicitly supplied: the coordinate convention and
   named per-coefficient scales, original physical initial values/bounds, transformed
   initial values/bounds, and reported optimizer-coordinate final values (when run).

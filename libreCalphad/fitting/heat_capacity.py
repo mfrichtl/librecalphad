@@ -123,8 +123,9 @@ def fit_heat_capacity_candidate(
     be overwritten by it. Normalization is declared, not inferred or converted.
     Scientific imports are deferred until invocation. Backend exceptions propagate;
     returned unsuccessful/nonfinite numerical results remain unapproved candidates.
-    Only optimizer_backend="nelder-mead" is currently supported; selection is
-    explicit, never inferred from a phase name or data characteristics.
+    optimizer_backend="nelder-mead" is the unchanged default; "least-squares" uses
+    bounded TRF and rejects invalid residual evaluations. Selection is explicit,
+    never inferred from a phase name or data characteristics.
     parameter_scales optionally supplies a positive finite scale for every effective
     fitted coefficient by model/name. Returned coefficients remain in physical units.
     """
@@ -228,5 +229,7 @@ def fit_heat_capacity_candidate(
             "optimizer_settings": result.settings,
             **({"parameter_scaling": _snapshot(result.parameter_scaling)}
                if result.parameter_scaling is not None else {}),
+            **({"optimizer_evidence": _snapshot(result.backend_evidence)}
+               if result.backend_evidence is not None else {}),
         },
     )

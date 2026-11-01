@@ -35,7 +35,7 @@ import os
 import pandas as pd
 from pycalphad import calculate, variables as v
 from scipy.integrate import quad
-from scipy.optimize import curve_fit, minimize
+from scipy.optimize import curve_fit, least_squares, minimize
 import symengine as se
 import sympy as sp
 from tinydb import where
@@ -829,9 +829,10 @@ def _prepare_heat_capacity_fit(datasets, models):
 
 
 def _validate_heat_capacity_backend(optimizer_backend):
-    if not isinstance(optimizer_backend, str) or optimizer_backend != "nelder-mead":
+    if (not isinstance(optimizer_backend, str)
+            or optimizer_backend not in ("nelder-mead", "least-squares")):
         raise ValueError(
-            "optimizer_backend must be 'nelder-mead'; no other backend is supported."
+            "optimizer_backend must be 'nelder-mead' or 'least-squares'."
         )
 
 
@@ -844,6 +845,128 @@ class _HeatCapacityOptimizerResult:
     diagnostics: dict
     settings: dict | None
     parameter_scaling: dict | None = None
+    backend_evidence: dict | None = None
+
+
+def _physical_heat_capacity_result(result, scaling):
+    if scaling is None:
+        return result
+    for index, (model, name) in enumerate(scaling.names):
+        scaling.evidence["parameters"][model][name]["optimizer_final"] = float(
+            result.x[index]
+        )
+    result = deepcopy(result)
+    result.x = scaling.to_physical(result.x)
+    if "final_simplex" in result:
+        vertices, values = result.final_simplex
+        result.final_simplex = (scaling.to_physical(vertices), values)
+    # Jacobian columns and cost-gradient components transform by dz/dx = 1/scale.
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        if result.get("jac") is not None:
+            result.jac = np.asarray(result.jac) / scaling.scales
+        if result.get("grad") is not None:
+            result.grad = np.asarray(result.grad) / scaling.scales
+    return result
+
+
+def _run_heat_capacity_least_squares(params, bounds, arg_dict, scaling):
+    """Finite-vector TRF; no penalties, dropped constraints, or automatic retries."""
+    initial = np.asarray(params if scaling is None else scaling.initial, dtype=float)
+    windows = np.asarray(bounds if scaling is None else scaling.bounds, dtype=float)
+    if (not np.all(np.isfinite(initial)) or windows.shape != (len(params), 2)
+            or not np.all(windows[:, 0] < windows[:, 1])
+            or not np.all((initial >= windows[:, 0]) & (initial <= windows[:, 1]))):
+        raise ValueError(
+            "least-squares requires finite initial coefficients within strict "
+            "lower < upper bounds; use 'fix' rather than equal bounds."
+        )
+    observed = np.asarray(arg_dict["Cp_array"])
+    if observed.ndim != 1 or not observed.size or not np.all(np.isfinite(observed)):
+        raise ValueError(
+            "least-squares requires nonempty finite one-dimensional Cp data."
+        )
+    model_evaluations = 0
+
+    def residuals(x, args):
+        nonlocal model_evaluations
+        physical = x if scaling is None else scaling.to_physical(x)
+        if not np.all(np.isfinite(physical)):
+            raise ValueError("least-squares encountered nonfinite trial coefficients.")
+        model_evaluations += 1
+        try:
+            with np.errstate(over="raise", divide="raise", invalid="raise"):
+                rows = _heat_capacity_residuals(physical, args)
+                if np.any(rows.zero_constraint_violations):
+                    raise ValueError(
+                        "least-squares cannot handle a violated exact zero-observation "
+                        "constraint; no row was dropped or epsilon denominator used."
+                    )
+                if (np.any(rows.nonfinite_inputs)
+                        or not np.all(np.isfinite(rows.values))):
+                    raise ValueError(
+                        "least-squares encountered nonfinite Cp/residuals."
+                    )
+                if not np.isfinite(rows.norm()):
+                    raise ValueError(
+                        "least-squares encountered a nonfinite residual norm."
+                    )
+        except FloatingPointError as error:
+            raise ValueError(
+                "least-squares encountered nonfinite model/residual arithmetic."
+            ) from error
+        return rows.values
+
+    settings = {
+        "method": "trf",
+        "options": {
+            "jac": "2-point", "loss": "linear", "x_scale": 1.0,
+            "ftol": 1e-8, "xtol": 1e-8, "gtol": 1e-8,
+            "max_nfev": 100 * len(params),
+        },
+    }
+    result = least_squares(
+        residuals, x0=initial, bounds=(windows[:, 0], windows[:, 1]),
+        args=(arg_dict,), method=settings["method"], **settings["options"],
+    )
+    reported_residuals = np.asarray(result.fun)
+    if reported_residuals.shape != observed.shape:
+        raise ValueError(
+            "least-squares returned residuals not aligned with objective rows."
+        )
+    cost = None if result.get("cost") is None else float(result.cost)
+    if (not np.all(np.isfinite(reported_residuals))
+            or np.any(reported_residuals[observed == 0] != 0)
+            or (cost is not None and not np.isfinite(cost))):
+        objective_value = np.inf
+    else:
+        with np.errstate(over="ignore", invalid="ignore"):
+            objective_value = np.sqrt(np.sum(np.square(
+                reported_residuals[observed != 0]
+            )))
+    evidence = {
+        "reported_cost": cost, "reported_residuals": reported_residuals.tolist(),
+        "reported_optimality": None if result.get("optimality") is None
+        else float(result.optimality),
+        "optimality_basis": "solver_coordinates",
+        "jacobian_evaluations": None if result.get("njev") is None
+        else int(result.njev),
+        "objective_conversion": "relative_residual_norm_from_reported_residuals",
+    }
+    diagnostics = {
+        "performed": True, "success": bool(result.success),
+        "status": None if result.get("status") is None else int(result.status),
+        "message": str(result.message), "method": "trf",
+        "iterations": None if result.get("nit") is None else int(result.nit),
+        "evaluations": None if result.get("nfev") is None else int(result.nfev),
+        "model_evaluations": model_evaluations,
+    }
+    return _HeatCapacityOptimizerResult(
+        raw_result=_physical_heat_capacity_result(result, scaling),
+        objective_value=float(objective_value), diagnostics=diagnostics,
+        settings=settings,
+        parameter_scaling=None if scaling is None else scaling.evidence,
+        backend_evidence=evidence,
+    )
 
 
 def _run_heat_capacity_optimizer(
@@ -854,6 +977,8 @@ def _run_heat_capacity_optimizer(
     scaling = _prepare_parameter_scaling(
         params, bounds, arg_dict["models"], parameter_scales,
     )
+    if optimizer_backend == "least-squares" and len(params) > 0:
+        return _run_heat_capacity_least_squares(params, bounds, arg_dict, scaling)
     model_evaluations = 0
 
     def objective(x, args):
@@ -883,16 +1008,7 @@ def _run_heat_capacity_optimizer(
             "evaluations": None if min_fits.get("nfev") is None else int(min_fits.nfev),
         }
         objective_value = float(min_fits.fun)
-        if scaling is not None:
-            for index, (model, name) in enumerate(scaling.names):
-                scaling.evidence["parameters"][model][name]["optimizer_final"] = float(
-                    min_fits.x[index]
-                )
-            min_fits = deepcopy(min_fits)
-            min_fits.x = scaling.to_physical(min_fits.x)
-            if "final_simplex" in min_fits:
-                vertices, values = min_fits.final_simplex
-                min_fits.final_simplex = (scaling.to_physical(vertices), values)
+        min_fits = _physical_heat_capacity_result(min_fits, scaling)
     else:
         min_fits = objective(params, arg_dict)
         settings = None
@@ -953,8 +1069,9 @@ def fit_heat_capacity(
 ):
     """Fit Cp models and return the legacy ``(raw_result, models)`` pair.
 
-    Only ``optimizer_backend="nelder-mead"`` is supported; omission preserves the
-    original algorithm and settings. Select at most one lattice model (Einstein,
+    ``optimizer_backend="nelder-mead"`` preserves the original algorithm/settings;
+    ``"least-squares"`` selects bounded TRF with linear loss and finite residuals.
+    Select at most one lattice model (Einstein,
     Holzapfel, or Debye). Numerical Debye uses a positive ``theta`` with ``"fit"``
     or ``"fix"`` instructions and optional positive bounds containing its initial
     value. Debye fitting and plotting do not provide a Gibbs/database export.
@@ -967,7 +1084,13 @@ def fit_heat_capacity(
         parameter_scales=parameter_scales,
     )
     if verbose:
-        print_heat_capacity_fits(result.raw_result, fitted)
+        if optimizer_backend == "least-squares" and result.diagnostics["performed"]:
+            print_heat_capacity_fits(np.float64(result.objective_value), fitted)
+            print(
+                f"Relative residual norm: {result.objective_value:.4f} (dimensionless)"
+            )
+        else:
+            print_heat_capacity_fits(result.raw_result, fitted)
     return result.raw_result, fitted
 
 
