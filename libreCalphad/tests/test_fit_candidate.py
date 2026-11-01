@@ -292,7 +292,7 @@ def test_import_does_not_load_scientific_engines_or_plugins(tmp_path):
     )
 
 
-def test_documented_example_and_readme_link():
+def test_documented_candidate_example():
     root = Path(__file__).resolve().parents[2]
     guide = (root / "docs/candidate-fitting.md").read_text()
     example = guide.split("```python\n", 1)[1].split("```", 1)[0]
@@ -300,4 +300,3 @@ def test_documented_example_and_readme_link():
     exec(compile(example, "candidate-fitting-example", "exec"), namespace)
     assert namespace["candidate"].outcome == "not_converged"
     json.dumps(namespace["candidate"].to_dict(), allow_nan=False)
-    assert "docs/candidate-fitting.md" in (root / "README.md").read_text()

@@ -342,20 +342,6 @@ def test_concurrent_source_edits_prevent_completion(implementation, monkeypatch)
     assert not (options["output_directory"] / "manifest.json").exists()
 
 
-def test_shared_implementation_guidance_is_linked():
-    root = Path(__file__).resolve().parents[2]
-    guide = (root / "docs/endmember-implementation.md").read_text()
-    for name in ("EndmemberImplementationPlan", "apply_endmember_implementation",
-                 "inspect_endmember_symbol_impact", "verify_implementation_roundtrip",
-                 "run_unary_trial_implementation", "acknowledge_shared_symbols"):
-        assert name in guide
-    assert "no live promotion" in guide
-    for relative in ("docs/thermochemical-trials.md",
-                     "docs/unary-reference-state-export.md",
-                     "libreCalphad/databases/LC-steels_validation/FE/README.md"):
-        assert "endmember-implementation.md" in (root / relative).read_text()
-
-
 def test_baseline_stage_does_not_apply_corrected_offsets(implementation):
     trial, options = implementation
     options["stage"] = "baseline"

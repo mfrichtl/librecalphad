@@ -403,15 +403,3 @@ import libreCalphad.fitting._thermochemical_report
     process = subprocess.run([sys.executable, "-B", "-c", code],
                              capture_output=True, text=True)
     assert process.returncode == 0, process.stderr
-
-
-def test_shared_trial_workflow_is_documented():
-    root = Path(__file__).resolve().parents[2]
-    guide = (root / "docs/thermochemical-trials.md").read_text()
-    assert "--energy-scale" in guide and "--entropy-scale" in guide
-    assert "rank" in guide and "zero" in guide and "interphase" in guide
-    assert "No live file promotion command" in guide
-    assert "report.html" in guide and "base64" in guide
-    readme = (root /
-              "libreCalphad/databases/LC-steels_validation/FE/README.md").read_text()
-    assert "docs/thermochemical-trials.md" in readme

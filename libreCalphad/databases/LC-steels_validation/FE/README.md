@@ -113,28 +113,12 @@ Follow that guide for setup, CLI/Python usage, report interpretation, and curren
 limitations. Confirm the live FE seed, phase scope, bounds, and normalization
 bases before using it on assessment data; the example is not an approved plan.
 
-### Draft BCC test-case plan
-
-[FE-BCC_A2-audit.draft.json](FE-BCC_A2-audit.draft.json) selects BCC_A2 FE:VA,
-the existing `_fitted_params.json`, the normally sibling companion registry, and
-the explicitly selected `LC-steels-thermo.xml` artifact. Paths are relative to
-this folder and must be rebased if the draft is copied elsewhere. It is a source
-draft, not an audit result or authorization to run/promote an assessment. Review
-its raw native normalization declarations and parameter windows before execution.
-Cp, effective normalization, H/S reference conventions, seed reference entries,
-magnetic formula/extra-parameter inventory, and fit acceptance stay explicitly
-`not_checked`. Runtime checks need all four supplied tables: `plugin.stable`,
-`plugin.phase`, `consumer.stable`, and `consumer.phase`.
-
-The three native parameter checks declare relative tolerance `1e-8`, with no
-absolute tolerance; interval bounds/masks remain exact. Runtime checks in this
-draft still explicitly select strict `symbolic_structure`. See the shared guide
-for normalized runtime comparisons and per-check tolerance overrides.
-
-The draft still reads the shared legacy `_fitted_params.json`, not a new candidate
-bundle. The new BCC driver deliberately leaves that artifact unchanged. Do not
-point the existing draft at `candidate.json` without a separately reviewed mapping;
-a candidate run does not automatically update or audit the assessment export.
+The former BCC-only draft tied to shared `_fitted_params.json` has been retired.
+Start from the shared null-input example and explicitly select the reviewed model
+artifact, registry, seed, scope, and conventions. `candidate.json` is a result
+snapshot, not a drop-in fitted-model input for the audit runner; a separately
+reviewed mapping is required. Candidate fitting does not update an audit plan or
+automatically audit an assessment export.
 
 ## Models and fitting conventions
 

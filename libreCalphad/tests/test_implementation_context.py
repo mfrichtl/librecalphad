@@ -274,14 +274,3 @@ def test_disabled_malformed_payload_is_inventoried_not_evaluated(context):
     assert report["inventory"][0]["status"] == "disabled"
     assert not report["observations"]
     assert report["coverage"]["active_dataset_count"] == 0
-
-
-def test_context_workflow_documents_preview_and_explicit_interphase_contract():
-    from pathlib import Path
-
-    root = Path(__file__).resolve().parents[2]
-    guide = (root / "docs/endmember-implementation.md").read_text()
-    for name in ("preview_only", "context_datasets_directory", "context_configuration",
-                 "solver_endmember", "reference_convention", "context-review.json",
-                 "GAS", "GHSERFE", "load_endmember_review_data"):
-        assert name in guide

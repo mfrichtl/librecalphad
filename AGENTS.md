@@ -74,6 +74,9 @@
 
 - Create or update appropriate unit tests for each code change.
 - Tests should cover the requested behavior and relevant error cases.
+- Review affected tests whenever a workflow or API changes. Remove tests, fixtures, and one-off plans for explicitly retired behavior; consolidate genuinely duplicate coverage and update documentation/links in the same change. Record the retirement reason or the retained replacement coverage in the change summary.
+- Prefer tests of supported behavior, executable examples, and working documentation links over exact prose, historical migration wording, or one-off assessment layouts. Do not add a regression merely to freeze a temporary workflow detail.
+- Keep scientific, safety, and supported legacy regressions until their behavior is explicitly retired. Age, runtime, or a newer passing integration test alone does not establish that a test is obsolete.
 - Run the focused unit test or tests covering the change and confirm they pass before running the full test suite.
 - Run the complete test suite after focused tests pass.
 - Report the focused test command, full test-suite command, and their results.

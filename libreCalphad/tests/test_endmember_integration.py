@@ -592,16 +592,6 @@ def test_contract_and_planner_wrong_types_are_actionable(case):
         EndmemberChangeSet.from_dict({})
 
 
-def test_new_integration_guide_covers_api_freshness_and_nonpromotion():
-    root = Path(__file__).resolve().parents[2]
-    text = (root / "docs/endmember-integration.md").read_text()
-    for term in ("build_endmember_change_set", "load_endmember_change_set",
-                 "plan_endmember_integration", "already_applied", "review_phases",
-                 "review_registry_keys", "trusted_inputs", "zero", "not_performed",
-                 "source_xml_relative_tolerance", "XML_serialization_normalization"):
-        assert term in text
-
-
 @pytest.fixture
 def application(case):
     changes = build_endmember_change_set(

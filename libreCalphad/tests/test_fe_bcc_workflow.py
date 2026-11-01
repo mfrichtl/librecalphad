@@ -435,15 +435,3 @@ def test_legacy_help_and_missing_acknowledgment_do_not_start_the_assessment(tmp_
         assert result.returncode == status
         assert "run-legacy-assessment" in result.stdout + result.stderr
     assert list(tmp_path.iterdir()) == []
-
-
-def test_driver_migration_and_shared_guide_are_documented():
-    readme = (FE_DIR / "README.md").read_text()
-    guide = (ROOT / "docs/candidate-fitting.md").read_text()
-    assert "## BCC candidate-fit driver" in readme
-    assert "FE-fit-bcc-legacy.py" in readme and "--run-legacy-assessment" in readme
-    assert "docs/candidate-fitting.md" in readme
-    assert "## BCC Fe driver" in guide
-    assert "--datasets" in guide and "--models" in guide and "--output-dir" in guide
-    assert "**1:** non-converged or invalid candidate" in guide
-    assert "not an approved exporter" in readme

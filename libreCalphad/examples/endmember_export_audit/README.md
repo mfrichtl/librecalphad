@@ -39,13 +39,10 @@ Rerunning requires a different output directory; existing reports are not replac
 Do not commit generated reports unless explicitly requested. The example JSON is
 a source template, not a generated result or a vetted live assessment plan.
 
-For a concrete assessment-specific starting point, the separate
-[FE BCC draft plan](../../databases/LC-steels_validation/FE/FE-BCC_A2-audit.draft.json)
-references the selected existing FE artifacts and declares a fuller BCC-only
-scope. It is not the null-input demonstration above and has not been approved
-for live execution. Its pending checks and normalization/window review notes
-must be retained during review; see the
-[FE-specific notes](../../databases/LC-steels_validation/FE/README.md#draft-bcc-test-case-plan).
+Use this example as the starting point for a new explicit plan. The former
+assessment-specific BCC draft used shared legacy fit artifacts and is retired;
+see the [FE-specific notes](../../databases/LC-steels_validation/FE/README.md#read-only-export-audit-driver)
+for candidate-input limitations.
 
 ## 2. Prepare your own explicit plan
 

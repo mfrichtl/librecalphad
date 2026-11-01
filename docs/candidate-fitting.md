@@ -387,8 +387,8 @@ The adapter additionally captures the selected numeric data and model configurat
 
 There is no `--export` switch or fall-through into promotion. Shared
 `_fitted_params.json`, `_fit_diagnostics.json`, `FE-params.json`, existing plots,
-registries, SER metadata, and databases remain unchanged. The current export-audit
-draft reads the **old shared artifact format**, not `candidate.json`; no automatic
+registries, SER metadata, and databases remain unchanged. The export-audit runner
+expects an explicitly selected model dictionary, not `candidate.json`; no automatic
 registry mapping or audit-plan rewrite is performed by a candidate run.
 
 The former combined script is preserved as `FE-fit-bcc-legacy.py`, with its known
@@ -398,7 +398,7 @@ stop before importing assessment dependencies. It is not an importable API, a
 candidate consumer, or an approved export path. The new driver never imports/calls
 it. Other combined FE phase scripts and the older multi-phase `fit_cpm.py` helper
 are unchanged. See the [FE assessment README](../libreCalphad/databases/LC-steels_validation/FE/README.md)
-for assessment-specific usage and existing audit-plan details.
+for assessment-specific usage and audit-input guidance.
 
 ## Separate thermochemical review trial
 
