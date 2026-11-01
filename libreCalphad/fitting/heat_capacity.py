@@ -110,6 +110,7 @@ def fit_heat_capacity_candidate(
     normalization_basis: str,
     provenance: Mapping[str, object] | None = None,
     optimizer_backend: str = "nelder-mead",
+    parameter_scales: Mapping[str, Mapping[str, float]] | None = None,
 ) -> CandidateFit:
     """Fit selected CPM data without writing, exporting, or accepting the result.
 
@@ -124,6 +125,8 @@ def fit_heat_capacity_candidate(
     returned unsuccessful/nonfinite numerical results remain unapproved candidates.
     Only optimizer_backend="nelder-mead" is currently supported; selection is
     explicit, never inferred from a phase name or data characteristics.
+    parameter_scales optionally supplies a positive finite scale for every effective
+    fitted coefficient by model/name. Returned coefficients remain in physical units.
     """
     import pandas as pd
 
@@ -146,6 +149,7 @@ def fit_heat_capacity_candidate(
     rows, experimental_count = hc._prepare_heat_capacity_data(fit_data, fit_models)
     result, fitted = hc._fit_heat_capacity_result(
         fit_data, fit_models, optimizer_backend=optimizer_backend,
+        parameter_scales=parameter_scales,
     )
     coefficients = _named_coefficients(fitted)
     diagnostics = OptimizerDiagnostics(**result.diagnostics)
@@ -222,5 +226,7 @@ def fit_heat_capacity_candidate(
             "fitted_model_configuration": _model_snapshot(fitted),
             "input_data": input_data, "evaluation": evaluation,
             "optimizer_settings": result.settings,
+            **({"parameter_scaling": _snapshot(result.parameter_scaling)}
+               if result.parameter_scaling is not None else {}),
         },
     )

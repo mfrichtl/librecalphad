@@ -135,7 +135,8 @@ assert candidate.outcome == "not_optimized"
 ```
 
 `fit_heat_capacity_candidate(datasets, models, *, normalization_basis,
-provenance=None, optimizer_backend="nelder-mead")` returns a `CandidateFit`,
+provenance=None, optimizer_backend="nelder-mead", parameter_scales=None)`
+returns a `CandidateFit`,
 without persistence, plotting, export,
 or acceptance. Select active CPM datasets **before** calling it; it does not load
 ESPEI datasets, apply disabled flags, or discover elements/phases. Supply the same
@@ -153,11 +154,61 @@ Expressions must be trusted inputs, as in the existing symbolic fitter.
 `optimizer_backend` selects the numerical routine explicitly. The only supported
 value is `"nelder-mead"`, also the unchanged default. Unknown values (including
 `"auto"`) raise `ValueError` before data preparation or model evaluation, even for
-all-fixed configurations. Selection does not depend on phase names. No scaling,
+all-fixed configurations. Selection does not depend on phase names. No
 least-squares backend, multistart, or objective changes are introduced here.
 The legacy `models.heat_capacity.fit_heat_capacity` also accepts this keyword-only
 selection and still returns its original `(raw_result, fitted_models)` pair; the
 raw result remains a SciPy result for optimization or a scalar for all-fixed runs.
+
+### Explicit parameter scaling
+
+Both fitting APIs accept `parameter_scales=None` (the unchanged, unscaled default)
+or a nested mapping such as `{"einstein": {"theta": 300.0}}`. Supply one finite,
+positive, representable numeric scale for **every effective fitted coefficient**,
+using model/coefficient names, not optimizer indices. Missing, extra, fixed, or
+unrecognized names are rejected before model evaluation. No phase-specific scale
+is inferred. An explicit empty mapping is valid only when all coefficients are
+fixed. For example, using the synthetic `datasets` above:
+
+```python
+scaled_candidate = fit_heat_capacity_candidate(
+    datasets,
+    {"einstein": {"theta": [250.0, "fit"]}},
+    normalization_basis="J/mol/K on the supplied measurement basis",
+    parameter_scales={"einstein": {"theta": 300.0}},
+)
+assert scaled_candidate.provenance["parameter_scaling"]["convention"] == (
+    "physical = scale * optimizer"
+)
+```
+
+The solver coordinates are `z = physical_coefficient / scale`; initial values and
+the existing bounds are transformed consistently. Signed infinite bound endpoints
+remain infinite. Unrepresentable transformed initial values/bounds (overflow,
+nonzero underflow to zero, or collapsed intervals) are rejected, never clipped or
+replaced with arbitrary cutoffs. This does not repair legacy bound preparation or
+change the meaning of a model's explicit/default bounds.
+
+Models are always evaluated with physical coefficients. Returned named values and
+the legacy result's `x` and `final_simplex` vertices are in physical units; simplex
+objective values remain unchanged. The unmodified optimizer-coordinate solution
+is recorded separately as evidence. Nonfinite failed-fit results retain diagnostics
+and strict-JSON tags. Caller mappings and backend-returned objects are not mutated.
+
+Scaling is a coordinate change, not residual weighting or unit normalization. It
+preserves the mathematical objective, but changes Nelder–Mead's simplex geometry
+and the physical interpretation of coordinate-based stopping tolerances. It may
+therefore change the trajectory, termination, and finite-budget result. It is
+opt-in, not a demonstrated performance improvement or scientific acceptance.
+
+Internally, `_relative_residuals` and `_heat_capacity_residuals` provide aligned
+residual arrays on the existing prepared rows. Matching observed/predicted zeros
+contribute zero; nonzero predictions at observed zeros are explicit constraint
+violations, not divided by an epsilon. Invalid rows have NaN placeholders and
+separate nonfinite-input/zero-violation masks. Their scalar norm is Infinity, never
+a finite penalty. Future finite-vector solvers must handle or reject these rows,
+not silently omit them. For valid rows the norm retains the legacy nonzero-row
+summation order, including all synthetic rows and the duplicated final target.
 
 ### Numerical behavior preserved
 
@@ -211,6 +262,11 @@ The adapter records:
   `evaluation.model_evaluations` separately counts this named-coefficient prediction
   review (one, or zero when skipped because coefficients are nonfinite).
 - `optimizer_settings`: method and explicit options, or null for all-fixed runs.
+- `parameter_scaling`, only when explicitly supplied: the coordinate convention and
+  named per-coefficient scales, original physical initial values/bounds, transformed
+  initial values/bounds, and reported optimizer-coordinate final values (when run).
+  Nonfinite endpoints/failed-fit numbers use explicit tags. These bounds are numeric
+  preparation evidence, not inferred physical validity or acceptance requirements.
 
 `candidate.optimizer.model_evaluations` counts only calls during the fit, including
 the single all-fixed objective evaluation. It does not replace the backend-reported

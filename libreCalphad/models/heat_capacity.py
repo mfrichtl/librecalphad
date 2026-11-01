@@ -24,6 +24,9 @@ Notes: Assuming alpha == tau in [1]
 from collections import OrderedDict
 from copy import deepcopy
 from dataclasses import dataclass
+from libreCalphad.models._heat_capacity_numerics import (
+    _prepare_parameter_scaling, _relative_residuals,
+)
 from libreCalphad.databases.db_utils import load_database
 from libreCalphad.models.utilities import identify_variables
 import matplotlib.pyplot as plt
@@ -301,21 +304,19 @@ def _xiong_Cp(T_arr=0, beta=0, p=0, Tc=0, Tn=0):
 
 def _calc_RSE(model_array, Cp_array, x):
     """Return the relative-residual norm, treating observed zeros as constraints."""
-    model_array = np.asarray(model_array)
-    Cp_array = np.asarray(Cp_array)
-    if not np.all(np.isfinite(model_array)) or not np.all(np.isfinite(Cp_array)):
+    model_array, Cp_array = np.asarray(model_array), np.asarray(Cp_array)
+    # Retain the legacy early exit before any arithmetic on invalid objectives.
+    if (not np.all(np.isfinite(model_array)) or not np.all(np.isfinite(Cp_array))
+            or np.any((Cp_array == 0) & (model_array != 0))):
         return np.inf
+    return _relative_residuals(model_array, Cp_array).norm()
 
-    zero_capacity = Cp_array == 0
-    if np.any(zero_capacity & (model_array != 0)):
-        return np.inf
 
-    # Matching zeros contribute nothing; never divide by an observed zero.
-    nonzero_capacity = ~zero_capacity
-    residuals = (
-        model_array[nonzero_capacity] - Cp_array[nonzero_capacity]
-    ) / Cp_array[nonzero_capacity]
-    return np.sqrt(np.sum(np.square(residuals)))
+def _heat_capacity_residuals(x, arg_dict):
+    """Evaluate residuals/masks on the exact prepared objective rows, in order."""
+    return _relative_residuals(
+        _evaluate_heat_capacity(x, arg_dict), arg_dict["Cp_array"],
+    )
 
 
 def _fit_heat_capacity(x, arg_dict):
@@ -842,18 +843,25 @@ class _HeatCapacityOptimizerResult:
     objective_value: float
     diagnostics: dict
     settings: dict | None
+    parameter_scaling: dict | None = None
 
 
-def _run_heat_capacity_optimizer(params, bounds, arg_dict, *, optimizer_backend):
+def _run_heat_capacity_optimizer(
+    params, bounds, arg_dict, *, optimizer_backend, parameter_scales=None,
+):
     """Execute the selected backend without preparing data or updating models."""
     _validate_heat_capacity_backend(optimizer_backend)
+    scaling = _prepare_parameter_scaling(
+        params, bounds, arg_dict["models"], parameter_scales,
+    )
     model_evaluations = 0
 
     def objective(x, args):
         nonlocal model_evaluations
         # Every objective call evaluates the combined Cp model exactly once.
         model_evaluations += 1
-        return _fit_heat_capacity(x, args)
+        physical = x if scaling is None else scaling.to_physical(x)
+        return _fit_heat_capacity(physical, args)
 
     if len(params) > 0:
         settings = {
@@ -862,9 +870,9 @@ def _run_heat_capacity_optimizer(params, bounds, arg_dict, *, optimizer_backend)
         }
         min_fits = minimize(
             objective,
-            x0=params,
+            x0=params if scaling is None else scaling.initial,
             args=arg_dict,
-            bounds=bounds,
+            bounds=bounds if scaling is None else scaling.bounds,
             **settings,
         )
         diagnostics = {
@@ -875,6 +883,16 @@ def _run_heat_capacity_optimizer(params, bounds, arg_dict, *, optimizer_backend)
             "evaluations": None if min_fits.get("nfev") is None else int(min_fits.nfev),
         }
         objective_value = float(min_fits.fun)
+        if scaling is not None:
+            for index, (model, name) in enumerate(scaling.names):
+                scaling.evidence["parameters"][model][name]["optimizer_final"] = float(
+                    min_fits.x[index]
+                )
+            min_fits = deepcopy(min_fits)
+            min_fits.x = scaling.to_physical(min_fits.x)
+            if "final_simplex" in min_fits:
+                vertices, values = min_fits.final_simplex
+                min_fits.final_simplex = (scaling.to_physical(vertices), values)
     else:
         min_fits = objective(params, arg_dict)
         settings = None
@@ -888,15 +906,19 @@ def _run_heat_capacity_optimizer(params, bounds, arg_dict, *, optimizer_backend)
     return _HeatCapacityOptimizerResult(
         raw_result=min_fits, objective_value=objective_value,
         diagnostics=diagnostics, settings=settings,
+        parameter_scaling=None if scaling is None else scaling.evidence,
     )
 
 
-def _fit_heat_capacity_result(datasets, models, *, optimizer_backend):
+def _fit_heat_capacity_result(
+    datasets, models, *, optimizer_backend, parameter_scales=None,
+):
     """Shared fit path; callers need not interpret a backend's raw result."""
     _validate_heat_capacity_backend(optimizer_backend)
     params, bounds, arg_dict = _prepare_heat_capacity_fit(datasets, models)
     result = _run_heat_capacity_optimizer(
         params, bounds, arg_dict, optimizer_backend=optimizer_backend,
+        parameter_scales=parameter_scales,
     )
     min_fits = result.raw_result
     models = arg_dict["models"]
@@ -927,6 +949,7 @@ def _fit_heat_capacity_result(datasets, models, *, optimizer_backend):
 
 def fit_heat_capacity(
     datasets, models, verbose=False, *, optimizer_backend: str = "nelder-mead",
+    parameter_scales=None,
 ):
     """Fit Cp models and return the legacy ``(raw_result, models)`` pair.
 
@@ -935,9 +958,13 @@ def fit_heat_capacity(
     Holzapfel, or Debye). Numerical Debye uses a positive ``theta`` with ``"fit"``
     or ``"fix"`` instructions and optional positive bounds containing its initial
     value. Debye fitting and plotting do not provide a Gibbs/database export.
+    Optional parameter_scales maps each effective fitted model/coefficient to a
+    finite positive scale; optimization uses x/scale, while returned x and simplex
+    vertices remain in physical coefficient units. None preserves the default path.
     """
     result, fitted = _fit_heat_capacity_result(
         datasets, models, optimizer_backend=optimizer_backend,
+        parameter_scales=parameter_scales,
     )
     if verbose:
         print_heat_capacity_fits(result.raw_result, fitted)
