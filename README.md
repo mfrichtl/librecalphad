@@ -54,6 +54,10 @@ now uses this fit-only workflow with explicit input/output paths. Its former
 combined workflow is archived separately; the other combined FE scripts remain
 unchanged.
 
+For paired unscaled/scaled Nelder–Mead and scaled TRF comparisons on explicit
+models and data, see the [controlled Cp benchmark guide](docs/heat-capacity-benchmarks.md).
+Benchmarks retain diagnostics without changing defaults or accepting fits.
+
 ## Unary reference-state export
 
 Fitted unary endmembers are exported through the companion

@@ -270,6 +270,8 @@ This is a **local** solver: moving magnetic/melting branches can remain nonsmoot
 and convergence does not establish adequate coverage, identifiability, physical
 validity, thermodynamic export parity, or acceptance. No superiority or default
 change is claimed before the separately reviewed comparative benchmark.
+Use the [controlled benchmark helper](heat-capacity-benchmarks.md) for paired
+unscaled/scaled Nelder–Mead and scaled TRF comparisons on caller-declared cases.
 
 ### Numerical behavior preserved
 
