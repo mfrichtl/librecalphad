@@ -9,7 +9,6 @@ import pandas as pd
 from pycalphad import calculate, Database, equilibrium, variables as v
 from pycalphad.plot.utils import phase_legend
 import seaborn as sns
-import sympy as sp
 from tinydb import database, where
 
 
@@ -214,6 +213,8 @@ def plot_heat_capacity_from_models(
 
     Symbolic curves use named coefficient values, ignoring symbols/variable_values
     caches, with the same named binding as Cp fitting and candidate predictions.
+    Two-state curves share expression-named binding with the Gibbs/GD helpers;
+    their expression is a Gibbs difference, not a Cp expression.
     """
     function_dict = {
         "bcm": hc._bent_cable_Cp,
@@ -268,11 +269,7 @@ def plot_heat_capacity_from_models(
         elif model == "offset":
             continue
         elif model == "two-state":
-            keyword_args["expression"] = sp.parse_expr(params["expression"])
-            keyword_args["symbols"] = params["symbols"]
-            for symbol in params["symbols"]:
-                keyword_args[symbol] = params[symbol]
-            model_Cp = hc._twostate_Cp(**keyword_args)
+            model_Cp = hc._twostate_Cp(**keyword_args, **params)
         else:
             for kwarg, value in params.items():
                 name = "thetaD" if model == "holzapfel" and kwarg == "theta" else kwarg

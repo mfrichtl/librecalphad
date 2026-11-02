@@ -47,6 +47,12 @@ declared scope. Its CLI does not import/reload the plugin or ESPEI; runtime
 dictionaries must be supplied by a calling process. The example plan is not a
 vetted live export or approval policy.
 
+Two-state `GD` transfer shares the expression-named binding used by Cp and Gibbs
+evaluation; see the [two-state binding contract](candidate-fitting.md#two-state-gibbs-difference-binding).
+It stores the supplied Gibbs difference, not an integrated Cp or the complete
+two-state Gibbs contribution. Cache entries are not coefficient authority. This
+does not change native activation, temperature windows, or establish Model parity.
+
 ## Plugin contract and key mapping
 
 `setup.py` registers the entry point `LCRefState = refstate` in the

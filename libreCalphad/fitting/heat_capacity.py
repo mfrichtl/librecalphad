@@ -130,6 +130,7 @@ def fit_heat_capacity_candidate(
     fitted coefficient by model/name. Returned coefficients remain in physical units.
     Symbolic Cp fitting and predictions bind coefficients by name, never cache or
     free-symbol position. Pressure-dependent symbolic Cp is unsupported.
+    Two-state Gibbs-difference expressions likewise bind their named coefficients.
     """
     import pandas as pd
 
@@ -165,12 +166,6 @@ def fit_heat_capacity_candidate(
     if all(math.isfinite(value) for values in coefficients.values()
            for value in values.values()):
         fixed_models = deepcopy(fitted)
-        if "two-state" in fixed_models:
-            import sympy as sp
-
-            fixed_models["two-state"]["expression"] = sp.parse_expr(
-                fitted["two-state"]["expression"]
-            )
         for model, values in coefficients.items():
             for name in values:
                 # Read the returned named value; do not reconstruct it from x or a

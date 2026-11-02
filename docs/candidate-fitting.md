@@ -189,6 +189,51 @@ not establish thermodynamic parity. Equivalent named binding for symbolic Gibbs
 and reference-state assembly is described in the
 [unary export guide](unary-reference-state-export.md#named-symbolic-cp-to-gibbs-binding).
 
+### Two-state Gibbs-difference binding
+
+For `two-state`, `expression` means **the Gibbs difference `delta_G(T)`**, not Cp.
+Cp fitting, candidate predictions, plotting, `_twostate_gibbs`, and native `GD`
+transfer share expression-named coefficient binding. String, SymPy, SymEngine,
+and constant expressions are supported. Actual coefficient symbols are bound
+before temperature symbols (including SymPy `T` with assumptions) are canonicalized
+for differentiation. Dictionary/free-symbol order, optimizer indices, `symbols`,
+and `variable_values` caches do not assign values. Prepared fit indices still
+select optimizer coordinates by coefficient name; explicit/default bounds and
+optimizer settings are unchanged.
+
+Models require a named value and exactly one `fit`/`fix` instruction for each
+expression coefficient. Low-level Cp/Gibbs calls accept either keyword-only
+`coefficients={"a": 15000.0}` or legacy named sequences such as `a=[15000.0]`,
+without requiring `symbols`. Do not supply both binding forms. Required values
+must be finite scalar numbers; missing/malformed values, ambiguous symbol names,
+and free `P` are rejected explicitly. Unrelated metadata is ignored. `symbols`
+remains accepted for compatibility, not as the coefficient inventory.
+
+```python
+from libreCalphad.models.heat_capacity import _twostate_Cp
+
+two_state_cp = _twostate_Cp(
+    [300.0, 1000.0], expression="a+b*T+c*T*log(T)",
+    coefficients={"a": 15000.0, "b": -5.0, "c": -1.0},
+)
+```
+
+The equal-degeneracy formulas remain
+`G=-R*T*log(1+exp(-delta_G/(R*T)))` and `Cp=-T*d2G/dT2`, including derivatives
+of temperature-dependent `delta_G`. Cp supports scalar/shape-preserving array
+evaluation. Its existing `nan_to_num` treatment of nonfinite **evaluated Cp** is
+retained, not an assurance of numerical/physical validity; rejecting nonfinite
+coefficients does not remove that limitation. No zero-temperature limit is inferred.
+
+`_twostate_gibbs(..., ret_expr=True)` still ignores the temperature argument.
+With no binding inputs and `symbols=None`, it retains unresolved symbolic output;
+numeric evaluation rejects unresolved coefficients. Supplying binding inputs
+requires complete named values. The legacy H/S weighted-term helpers remain
+supported through this symbolic path. Native `GD` export binds the Gibbs difference
+directly (it does not integrate Cp), retains its `[0, 10000)` window, and does not
+establish native Model parity or infer compound normalization. Existing scientific
+regressions remain; saved fits and live assessment inputs are not rewritten.
+
 ### Optimizer selection
 
 `optimizer_backend` selects the numerical routine explicitly: `"nelder-mead"` is

@@ -7,6 +7,7 @@ from collections.abc import Mapping
 import json
 import math
 from numbers import Real
+from libreCalphad.models._twostate import _bind_twostate_expression
 from libreCalphad.atomic_io import write_json_atomic
 from libreCalphad.databases.db_utils import load_database
 import matplotlib.pyplot as plt
@@ -205,38 +206,22 @@ def _symbolic_gibbs(
     return result.item() if temperatures.ndim == 0 else result
 
 
-def _twostate_gibbs(T_arr, expression=None, symbols=None, ret_expr=False, **kwargs):
+def _twostate_gibbs(
+    T_arr, expression=None, symbols=None, ret_expr=False, *, coefficients=None,
+    **kwargs,
+):
     """Return two-state Gibbs energy (J/mol) for states of equal degeneracy.
 
-    Supply delta_G(T) as expression. Parameters named in symbols are substituted
-    from keyword sequences such as a=[15000, "fix"], matching _twostate_Cp.
-    With symbols=None, no substitutions are made. ret_expr=True ignores T_arr
-    and returns the symbolic expression; otherwise evaluate a scalar or array.
+    Supply delta_G(T) as expression, with a scalar coefficients mapping or legacy
+    named keyword sequences such as a=[15000, "fix"], matching _twostate_Cp.
+    symbols is retained as compatibility metadata, not coefficient authority.
+    With no binding inputs or symbols, unresolved symbolic output remains supported.
+    ret_expr=True ignores T_arr; otherwise evaluate a scalar or array.
     """
-    if expression is None:
-        raise ValueError(
-            "Two-state Gibbs energy requires a Gibbs-difference expression."
-        )
-    expression = se.sympify(expression)
-    symbol_dict = {}
-    for symbol in (() if symbols is None else symbols):
-        name = str(symbol)
-        if name not in kwargs:
-            raise ValueError(
-                f"Missing two-state parameter '{name}'; supply {name}=[value]."
-            )
-        values = kwargs[name]
-        if (
-            not isinstance(values, (list, tuple, np.ndarray))
-            or (isinstance(values, np.ndarray) and values.ndim == 0)
-            or len(values) == 0
-        ):
-            raise ValueError(
-                f"Two-state parameter '{name}' must be a nonempty sequence, "
-                f"such as {name}=[value]."
-            )
-        symbol_dict[symbol] = values[0]
-    expression = expression.subs(symbol_dict)
+    expression = _bind_twostate_expression(
+        expression, coefficients=coefficients, parameters=kwargs,
+        allow_unbound=coefficients is None and not kwargs and symbols is None,
+    )
     gibbs = -R * T * se.log(1 + se.exp(-expression / (R * T)))
     return _evaluate_twostate_energy(T_arr, gibbs, ret_expr)
 

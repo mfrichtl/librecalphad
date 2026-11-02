@@ -1,10 +1,10 @@
 from importlib import resources as impresources
 import itertools
+from libreCalphad.models._twostate import _bind_twostate_expression
 from io import StringIO
 import numpy as np
 from pycalphad import Database, variables as v
 import symengine as se
-import sympy as sp
 from tinydb import where
 
 
@@ -44,12 +44,9 @@ def upsert_db_param_from_models(dbf, model_dict, phase, constituent_array):
                 if model == "einstein":
                     param_value = np.log(parameter_values[0])
                 elif model == "two-state":
-                    param_value = parameter_values
-                    param_value = sp.parse_expr(param_value)
-                    symbol_dict = {}
-                    for symbol in model_values["symbols"]:
-                        symbol_dict[symbol] = model_values[symbol][0]
-                    param_value = param_value.subs(symbol_dict)
+                    param_value = _bind_twostate_expression(
+                        parameter_values, parameters=model_values,
+                    )
                 else:
                     param_value = parameter_values[0]
                 param_expr = se.Piecewise(

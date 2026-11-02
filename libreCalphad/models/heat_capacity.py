@@ -25,6 +25,10 @@ from collections import OrderedDict
 from copy import deepcopy
 from dataclasses import dataclass
 from numbers import Real
+from libreCalphad.models._twostate import (
+    _bind_twostate_expression,
+    _twostate_model_parameters,
+)
 from libreCalphad.models._heat_capacity_numerics import (
     _prepare_parameter_scaling, _relative_residuals,
 )
@@ -144,20 +148,24 @@ def _symbolic_Cp(
     return np.array([evaluate(temp) for temp in T_arr])
 
 
-def _twostate_Cp(T_arr=0, expression=None, symbols=None, **kwargs):
+def _twostate_Cp(
+    T_arr=0, expression=None, symbols=None, *, coefficients=None, **kwargs,
+):
     """Return two-state Cp from a Gibbs difference supplied as expression.
 
     The excited-state fraction is exp(-delta_G/(R*T))/(1+exp(-delta_G/(R*T))).
     This follows from G=-R*T*log(1+exp(-delta_G/(R*T))) for equal degeneracies.
+    Bind coefficients by expression name using scalar coefficients or legacy
+    keyword sequences. symbols is compatibility metadata, not binding authority.
+    Nonfinite evaluated Cp retains the legacy nan_to_num behavior.
     """
     # Following the approach from Becker2013
     g0 = 1
     g1 = 1
 
-    subs_dict = {}
-    for symbol in symbols:
-        subs_dict[symbol] = kwargs[symbol][0]
-    expression = expression.subs(subs_dict)
+    expression = _bind_twostate_expression(
+        expression, coefficients=coefficients, parameters=kwargs,
+    )
 
     def _calc_twostate_Cp(temp, dE):
         dH = -(T**2) * (dE / T).diff(T)
@@ -171,14 +179,12 @@ def _twostate_Cp(T_arr=0, expression=None, symbols=None, **kwargs):
         )
         return np.float64(twostate_Cp.subs(T, temp))
 
-    if isinstance(T_arr, (int, float)):
-        ret_arr = _calc_twostate_Cp(T_arr, expression)
-    else:
-        ret_arr = np.array([])
-        for temp in T_arr:
-            ret_arr = np.append(ret_arr, _calc_twostate_Cp(temp, expression))
+    temperatures = np.asarray(T_arr, dtype=float)
+    ret_arr = np.array([
+        _calc_twostate_Cp(float(temp), expression) for temp in temperatures.flat
+    ]).reshape(temperatures.shape)
     ret_arr = np.nan_to_num(ret_arr)
-    return ret_arr
+    return ret_arr.item() if temperatures.ndim == 0 else ret_arr
 
 
 def _holzapfel_debye_Cp(T_arr=0, thetaD=0):
@@ -482,28 +488,15 @@ def _evaluate_heat_capacity(x, arg_dict):
                 model_params[param] = param_list[0]
         model_Cp += _bent_cable_Cp(T_arr=temperature_array, **model_params)
     if "two-state" in list(models.keys()):
-        # param_list = models["two-state"]["dE"]
         twostate_dict = models["two-state"]
-        model_params = {
-            "expression": twostate_dict["expression"],
-            "symbols": twostate_dict["symbols"],
+        coefficients = {
+            name: x[instruction[-1]] if "fit" in instruction else instruction[0]
+            for name, instruction in _twostate_model_parameters(twostate_dict).items()
         }
-        for symbol in twostate_dict["symbols"]:
-            param_list = twostate_dict[symbol]
-            model_params[symbol] = []
-            if "fit" in param_list:
-                idx = param_list[-1]
-                model_params[symbol].append(x[idx])
-                # model_params["expression"] = model_params["expression"].subs(
-                #     symbol, x[idx]
-                # )
-            else:
-                model_params[symbol].append(param_list[0])
-                # model_params["expression"] = model_params["expression"].subs(
-                #     symbol, param_list[0]
-                # )
-
-        model_Cp += _twostate_Cp(T_arr=temperature_array, **model_params)
+        model_Cp += _twostate_Cp(
+            T_arr=temperature_array, expression=twostate_dict["expression"],
+            coefficients=coefficients,
+        )
     if "linear" in list(models.keys()):
         linear_dict = models["linear"]
         model_params = {}
@@ -786,16 +779,13 @@ def _prepare_heat_capacity_fit(datasets, models):
                 )
 
     if "two-state" in list(models.keys()):
-        # shape of two-state param list is [[coef_list], [term_list], [bound_list], fit/fix]
         model_dict = models["two-state"]
-        expression = sp.parse_expr(model_dict["expression"])
-        symbols = [
-            str(symbol) for symbol in expression.free_symbols if symbol not in (P, T)
-        ]
-        model_dict["symbols"] = symbols
-        model_dict["expression"] = expression
-        for symbol in symbols:
-            symbol_list = model_dict[str(symbol)]
+        parameters = _twostate_model_parameters(model_dict)
+        _bind_twostate_expression(model_dict["expression"], parameters=parameters)
+        # Retain the prepared compatibility cache and original optimizer ordering.
+        model_dict["symbols"] = list(parameters)
+        model_dict["expression"] = sp.sympify(model_dict["expression"])
+        for symbol, symbol_list in parameters.items():
             if "fit" in symbol_list:
                 params.append(symbol_list[0])
                 if len(symbol_list) == 3:
@@ -1090,9 +1080,12 @@ def _fit_heat_capacity_result(
     models = arg_dict["models"]
     # update the model dict to access the parameters
     for model, mdict in models.items():
-        symbolic_parameters = (
-            _symbolic_model_parameters(mdict, model) if "symbolic" in model else None
-        )
+        if model == "two-state":
+            symbolic_parameters = _twostate_model_parameters(mdict)
+        elif "symbolic" in model:
+            symbolic_parameters = _symbolic_model_parameters(mdict, model)
+        else:
+            symbolic_parameters = None
         for param, param_list in mdict.items():
             if param == "expression":
                 mdict[param] = str(mdict[param])
@@ -1135,6 +1128,7 @@ def fit_heat_capacity(
     vertices remain in physical coefficient units. None preserves the default path.
     Symbolic Cp coefficients bind by expression name, not key/free-symbol order or
     cached vectors. Constants without T are supported; free P is unsupported.
+    Two-state Gibbs-difference coefficients use the same named-binding policy.
     """
     result, fitted = _fit_heat_capacity_result(
         datasets, models, optimizer_backend=optimizer_backend,
@@ -1157,11 +1151,9 @@ def print_heat_capacity_fits(min_fits, model_dict):
     for model, values in model_dict.items():
         print(f"Model: {model}")
         if model == "two-state":
-            expression = sp.sympify(values["expression"])
-            subs_dict = {}
-            for symbol in values["symbols"]:
-                subs_dict[symbol] = values[symbol][0]
-            expression = expression.subs(subs_dict)
+            expression = _bind_twostate_expression(
+                values["expression"], parameters=values,
+            )
             out_str = "dE: "
             out_str += str(expression)
 
