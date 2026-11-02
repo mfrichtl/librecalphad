@@ -225,6 +225,15 @@ evaluation. Its existing `nan_to_num` treatment of nonfinite **evaluated Cp** is
 retained, not an assurance of numerical/physical validity; rejecting nonfinite
 coefficients does not remove that limitation. No zero-temperature limit is inferred.
 
+**TODO — two-state numerical evaluation (separate future change):** replace silent
+`np.nan_to_num` substitutions with stable positive-temperature evaluation and
+explicit handling of remaining invalid results. Invalid fit evaluations must not
+be hidden by finite penalties, dropped rows, or invented Cp values. Define and
+test a separate supported `T=0` policy rather than inferring a physical limit from
+the current replacement zero. Check fitting, candidate diagnostics, plotting, and
+independent G/H/S/Cp consistency before changing this legacy behavior; do not
+automatically rewrite or refit saved results.
+
 `_twostate_gibbs(..., ret_expr=True)` still ignores the temperature argument.
 With no binding inputs and `symbols=None`, it retains unresolved symbolic output;
 numeric evaluation rejects unresolved coefficients. Supplying binding inputs
