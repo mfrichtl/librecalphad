@@ -211,6 +211,9 @@ def plot_heat_capacity_from_models(
 ):
     """
     Function to plot modeled heat capacity versus provided datasets. The provided datasets can either be a query containing the datasets you want to plot or, if the phase and components are provided as keyword arguments, the query will be run.
+
+    Symbolic curves use named coefficient values, ignoring symbols/variable_values
+    caches, with the same named binding as Cp fitting and candidate predictions.
     """
     function_dict = {
         "bcm": hc._bent_cable_Cp,
@@ -252,11 +255,15 @@ def plot_heat_capacity_from_models(
         keyword_args = {"T_arr": temp_array}
         cpm_dict = {"T": temp_array, "model": model}
         if "symbolic" in model:
-            for kwarg, value in params.items():
-                if kwarg in ["expression", "temp_bounds", "variable_values"]:
-                    keyword_args[kwarg] = value
-                else:
-                    continue
+            keyword_args["expression"] = params["expression"]
+            if "temp_bounds" in params:
+                keyword_args["temp_bounds"] = params["temp_bounds"]
+            keyword_args["coefficients"] = {
+                name: instruction[0]
+                for name, instruction in hc._symbolic_model_parameters(
+                    params, model
+                ).items()
+            }
             model_Cp = hc._symbolic_Cp(**keyword_args)
         elif model == "offset":
             continue

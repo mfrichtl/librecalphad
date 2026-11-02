@@ -260,7 +260,7 @@ def test_symbolic_scientific_inputs_and_metadata_are_converted_explicitly():
     json.dumps(result.to_dict(), allow_nan=False)
 
 
-def test_unsupported_legacy_expression_representation_errors_propagate():
+def test_sympy_expression_uses_named_coefficients():
     import sympy as sp
 
     t, a, b = sp.symbols("T a b")
@@ -268,10 +268,13 @@ def test_unsupported_legacy_expression_representation_errors_propagate():
     models = {"symbolic": {
         "expression": a*t + b*t**2, "a": [0.01, "fix"], "b": [1e-5, "fix"],
     }}
-    with pytest.raises(sp.SympifyError):
-        hc.fit_heat_capacity(data, models)
-    with pytest.raises(sp.SympifyError):
-        candidate(data, models)
+    raw, _ = hc.fit_heat_capacity(data, models)
+    result = candidate(data, models)
+    expected = 0.01 * data["temperature"] + 1e-5 * data["temperature"]**2
+    np.testing.assert_allclose(result.predictions, expected)
+    assert result.outcome == "not_optimized"
+    assert result.objective_value == pytest.approx(raw)
+    assert result.provenance["evaluation"]["recomputed_objective"] == pytest.approx(raw)
 
 
 def test_bcc_like_magnetic_model_keeps_fixed_p_and_melt_mask():

@@ -126,6 +126,10 @@ from the named coefficients first: shared evaluation and finite/converged result
 do not establish correct symbolic coefficient binding. Preserve an unusable pilot
 as evidence; use a separately verified declaration in a new experiment rather than
 silently repairing the fitter, rewriting the pilot, or rerunning unaffected cases.
+The shared Cp fitter now binds symbolic coefficients by name (see the
+[binding contract](candidate-fitting.md#symbolic-cp-coefficient-binding)), but this
+correction does not repair or validate earlier saved results. Keep code revisions
+explicit; do not pool pre-/post-correction runs as if they evaluated the same model.
 Add gas and a separately reviewed compound case before claiming broader coverage.
 Ambiguous property labels or normalization need preflight review, not optimizer
 escalation; composition-aware alloy fitting remains a separate requirement.

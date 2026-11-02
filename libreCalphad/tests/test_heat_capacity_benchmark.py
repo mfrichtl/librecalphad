@@ -271,3 +271,19 @@ def test_single_coefficient_constant_template_matches_independent_expectation():
         value = row["candidate"]["coefficients"]["symbolic"]["capacity"]
         np.testing.assert_allclose(row["candidate"]["predictions"], [value] * 3)
         assert value == pytest.approx(46., abs=0.01)
+
+
+def test_named_constant_benchmark_matches_declared_model():
+    data = pd.DataFrame({"temperature": [1200., 1800., 3200.], "Cp": [46.] * 3})
+    model = {"symbolic": {"expression": "c+slope*T", "c": [40., [1., 100.], "fit"],
+                           "slope": [0., "fix"], "variable_values": [-999., 2.]}}
+    report = benchmark_heat_capacity_fits(
+        data, {"declared": model}, parameter_scales={"symbolic": {"c": 50.}},
+        normalization_basis="supplied test basis", repeats=1,
+    )
+    for row in report["runs"]:
+        assert row["outcome"] == "converged"
+        candidate = row["candidate"]
+        value = candidate["coefficients"]["symbolic"]["c"]
+        assert value == pytest.approx(46., abs=0.01)
+        assert candidate["predictions"] == [value] * 3

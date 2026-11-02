@@ -151,6 +151,44 @@ definitions are retained as expression text, not evaluated as coefficient values
 Expression-valued offsets and other nonnumeric coefficients are rejected explicitly.
 Expressions must be trusted inputs, as in the existing symbolic fitter.
 
+### Symbolic Cp coefficient binding
+
+For models whose name contains `symbolic`, fitting, candidate predictions, and
+`plot_heat_capacity_from_models` resolve coefficients **by their expression names**.
+Neither dictionary insertion order nor `free_symbols` enumeration assigns values
+to coefficients. String, SymPy, and SymEngine expressions are supported, including
+constants without `T`. For example, this declares a constant Cp of 40 on the
+model's temperature interval, regardless of coefficient-key order:
+
+```python
+models = {"symbolic": {
+    "expression": "c+slope*T", "c": [40.0, "fix"], "slope": [0.0, "fix"],
+}}
+```
+
+Every coefficient appearing in the expression requires a named scalar numeric
+value and exactly one `fit`/`fix` instruction. Missing/malformed required
+instructions fail before optimization. The reserved `T` denotes temperature;
+pressure-dependent expressions containing free `P` are rejected because this Cp
+interface has no pressure input. Expression-external metadata, `symbols`, and
+`variable_values` caches do not provide coefficient values. Returned compatibility
+caches are not authoritative for fitting, prediction, or plotting.
+
+Temperature masks remain lower-exclusive/upper-inclusive. Model preparation keeps
+the default `(0, Infinity)` interval; the low-level `_symbolic_Cp` helper retains
+its default `(0, 10000)` interval. That helper accepts keyword-only
+`coefficients={name: value}`. Its original positional `variable_values` argument
+remains a compatibility path using expression free-symbol order excluding `T`;
+do not infer named bindings from a positional vector or supply both forms.
+
+This corrects the former positional-binding defect, so affected fits can change
+even though the objective, optimizer settings, and bounds are unchanged. Existing
+saved fits/benchmarks retain their original evidence and status; they are not
+rewritten, refitted, or retrospectively validated. This Cp correction does not
+change Gibbs/export helpers or establish thermodynamic parity.
+
+### Optimizer selection
+
 `optimizer_backend` selects the numerical routine explicitly: `"nelder-mead"` is
 the unchanged default; `"least-squares"` selects the optional TRF backend below.
 Unknown values (including `"auto"`) raise `ValueError` before data preparation or
@@ -293,9 +331,10 @@ unscaled/scaled Nelder–Mead and scaled TRF comparisons on caller-declared case
 - The supplied `liquid_Cp` still causes the backend to fix the melt constant to
   `liquid_Cp - 3*R` when a lattice model is present (otherwise `liquid_Cp`). The
   initial and returned configurations both remain available for inspection.
-- Legacy symbolic parameter ordering and helper-level numerical sanitization
-  (such as `nan_to_num` in some model functions) are unchanged. Finite predictions
-  do not prove that intermediate calculations were finite or physically correct.
+- Symbolic Cp coefficients are name-bound as described above. Helper-level
+  numerical sanitization (such as `nan_to_num` in some model functions) is
+  unchanged. Finite predictions do not prove that intermediate calculations were
+  finite or physically correct.
 - A backend non-convergence result is returned, not discarded. A nonfinite reported
   objective or coefficient makes the candidate invalid. When any coefficient is
   nonfinite, prediction evaluation is skipped, the prediction sequence is empty,

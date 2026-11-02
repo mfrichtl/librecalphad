@@ -128,6 +128,8 @@ def fit_heat_capacity_candidate(
     never inferred from a phase name or data characteristics.
     parameter_scales optionally supplies a positive finite scale for every effective
     fitted coefficient by model/name. Returned coefficients remain in physical units.
+    Symbolic Cp fitting and predictions bind coefficients by name, never cache or
+    free-symbol position. Pressure-dependent symbolic Cp is unsupported.
     """
     import pandas as pd
 
@@ -163,13 +165,6 @@ def fit_heat_capacity_candidate(
     if all(math.isfinite(value) for values in coefficients.values()
            for value in values.values()):
         fixed_models = deepcopy(fitted)
-        for model in fixed_models:
-            if "symbolic" in model:
-                # The legacy evaluator's symbol ordering can depend on expression
-                # representation. Keep the original representation for parity.
-                fixed_models[model]["expression"] = deepcopy(
-                    models[model]["expression"]
-                )
         if "two-state" in fixed_models:
             import sympy as sp
 
@@ -179,7 +174,7 @@ def fit_heat_capacity_candidate(
         for model, values in coefficients.items():
             for name in values:
                 # Read the returned named value; do not reconstruct it from x or a
-                # symbolic variable_values cache. Preserve dictionary operand order.
+                # symbolic variable_values cache.
                 fixed_models[model][name] = [fitted[model][name][0], "fix"]
         predictions = hc._evaluate_heat_capacity([], {
             "temperature_array": temperatures, "Cp_array": observations,

@@ -1,4 +1,5 @@
 import warnings
+from copy import deepcopy
 
 from espei.datasets import load_datasets, recursive_glob
 from importlib import resources as impresources
@@ -76,30 +77,43 @@ def test_plot_fitted_debye_heat_capacity():
         mp.pyplot.close(fig)
 
 
-def test_plot_heat_capacity_from_symbolic():
+@pytest.mark.parametrize("fit_first", [False, True])
+@pytest.mark.parametrize("cache", [None, [-999., 42.]])
+def test_plot_heat_capacity_from_symbolic(fit_first, cache):
     model_dict = {
         "symbolic": {
-            "expression": "a + b*T",
-            "symbols": ["a", "b"],
-            "a": [5000, "fix"],
-            "b": [20, "fix"],
-            "variable_values": [5000, 20],
+            "expression": "c + slope*T",
+            "symbols": ["WRONG"],
+            "c": [7., "fix"],
+            "slope": [0.02, [0., 0.1], "fit"] if fit_first else [0.03, "fix"],
         }
     }
-    dataset_file = (
-        impresources.files("libreCalphad.tests.test_datasets")
-        / "FE-CPM-BCC_A2-Kollie1969.json"
-    )
-    datasets = load_datasets([str(dataset_file)])
-    query = (
-        (where("phases") == ["BCC_A2"])
-        & (where("components") == ["FE", "VA"])
-        & (where("output") == "CPM")
-    )
-    search_results = datasets.search(query)
-    fig, ax = lcplt.plot_heat_capacity_from_models(model_dict, search_results)
-    assert isinstance(fig, mp.figure.Figure)
-    assert isinstance(ax, mp.axes._axes.Axes)
+    datasets = [{"output": "CPM", "conditions": {"T": [300., 600., 900.]},
+                 "values": [16., 25., 34.], "reference": "synthetic"}]
+    if fit_first:
+        _, model_dict = hc.fit_heat_capacity(datasets, model_dict)
+        assert model_dict["symbolic"]["slope"][0] == pytest.approx(0.03, abs=1e-5)
+    if cache is not None:
+        model_dict["symbolic"]["variable_values"] = cache
+    else:
+        model_dict["symbolic"].pop("variable_values", None)
+    before = deepcopy(model_dict)
+    fig, ax = lcplt.plot_heat_capacity_from_models(model_dict, datasets)
+    try:
+        assert isinstance(fig, mp.figure.Figure)
+        assert isinstance(ax, mp.axes._axes.Axes)
+        curves = [line for line in ax.lines if len(line.get_xdata()) == 1000]
+        assert len(curves) == 2
+        for curve in curves:
+            temperature = np.asarray(curve.get_xdata())
+            expected = np.where(
+                temperature > 0,
+                7. + model_dict["symbolic"]["slope"][0] * temperature, 0.,
+            )
+            np.testing.assert_allclose(curve.get_ydata(), expected, rtol=1e-14, atol=0.)
+        assert model_dict == before
+    finally:
+        mp.pyplot.close(fig)
 
 
 def test_plot_calculate_heat_capacity():

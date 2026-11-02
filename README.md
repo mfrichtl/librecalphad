@@ -57,6 +57,9 @@ unchanged.
 For paired unscaled/scaled Nelder–Mead and scaled TRF comparisons on explicit
 models and data, see the [controlled Cp benchmark guide](docs/heat-capacity-benchmarks.md).
 Benchmarks retain diagnostics without changing defaults or accepting fits.
+Symbolic Cp fitting, candidate predictions, and plotting use named coefficients,
+not expression/key ordering or cached vectors; see the
+[binding contract](docs/candidate-fitting.md#symbolic-cp-coefficient-binding).
 
 ## Unary reference-state export
 

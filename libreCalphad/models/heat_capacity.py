@@ -24,11 +24,11 @@ Notes: Assuming alpha == tau in [1]
 from collections import OrderedDict
 from copy import deepcopy
 from dataclasses import dataclass
+from numbers import Real
 from libreCalphad.models._heat_capacity_numerics import (
     _prepare_parameter_scaling, _relative_residuals,
 )
 from libreCalphad.databases.db_utils import load_database
-from libreCalphad.models.utilities import identify_variables
 import matplotlib.pyplot as plt
 import numpy as np
 import os
@@ -54,32 +54,94 @@ w2 = 9.0432e-1
 aD = 5.133e-2
 
 
-def _symbolic_Cp(T_arr=0, variable_values=[], expression="", temp_bounds=()):
-    # TODO: Update this be the same as the two-state expression
+def _symbolic_coefficient_symbols(expression):
+    """Select actual coefficient symbols, without assuming a free-symbol order."""
+    if any(str(symbol) == "P" for symbol in expression.free_symbols):
+        raise ValueError("Symbolic Cp does not support pressure-dependent expressions.")
+    symbols = [symbol for symbol in expression.free_symbols if str(symbol) != "T"]
+    if len({str(symbol) for symbol in symbols}) != len(symbols):
+        raise ValueError("Symbolic Cp coefficient names must identify unique symbols.")
+    return symbols
+
+
+def _symbolic_model_parameters(model, model_name="symbolic"):
+    """Read only expression-named instructions; caches/metadata are not parameters."""
+    expression = model["expression"]
+    if isinstance(expression, str):
+        expression = sp.parse_expr(expression)
+    elif not isinstance(expression, (sp.Basic, se.Basic)):
+        expression = sp.sympify(expression)
+    parameters = {}
+    for symbol in _symbolic_coefficient_symbols(expression):
+        name = str(symbol)
+        if name not in model:
+            raise ValueError(f"{model_name}.{name} requires a named coefficient.")
+        instruction = model[name]
+        if not isinstance(instruction, (list, tuple)) or len(instruction) < 2:
+            raise ValueError(
+                f"{model_name}.{name} requires a value and 'fit' or 'fix'."
+            )
+        if (isinstance(instruction[0], (bool, np.bool_))
+                or not isinstance(instruction[0], Real)):
+            raise TypeError(
+                f"{model_name}.{name} must be a scalar numeric coefficient."
+            )
+        modes = [item for item in instruction
+                 if isinstance(item, str) and item in ("fit", "fix")]
+        if len(modes) != 1:
+            raise ValueError(
+                f"{model_name}.{name} requires exactly one 'fit' or 'fix'."
+            )
+        parameters[name] = instruction
+    return parameters
+
+
+def _symbolic_Cp(
+    T_arr=0, variable_values=None, expression="", temp_bounds=(), *, coefficients=None,
+):
+    """Evaluate Cp with named coefficients, or the legacy positional vector.
+
+    Model-based callers must supply coefficients. Positional vectors retain the
+    legacy free-symbol order (excluding T); that order is not a named contract.
+    """
     if isinstance(expression, str):
         expression = sp.parse_expr(expression)
         expression = se.sympify(expression)
-    # Assuming the other symbols besides T and P are variables to be fit
-    expr_symbols = [symbol for symbol in expression.free_symbols]
+    elif not isinstance(expression, (sp.Basic, se.Basic)):
+        expression = sp.sympify(expression)
+    coefficient_symbols = _symbolic_coefficient_symbols(expression)
+    if coefficients is not None:
+        if variable_values is not None:
+            raise ValueError("Supply coefficients or variable_values, not both.")
+        missing = [str(symbol) for symbol in coefficient_symbols
+                   if str(symbol) not in coefficients]
+        if missing:
+            raise ValueError(f"Missing symbolic Cp coefficients: {sorted(missing)}.")
+        substitutions = {symbol: coefficients[str(symbol)]
+                         for symbol in coefficient_symbols}
+    else:
+        values = [] if variable_values is None else variable_values
+        if len(values) != len(coefficient_symbols):
+            raise ValueError(
+                "variable_values must match the symbolic coefficient count."
+            )
+        substitutions = dict(zip(coefficient_symbols, values))
+    temperature_symbols = [symbol for symbol in expression.free_symbols
+                           if str(symbol) == "T"]
 
     if len(temp_bounds) == 0:
         temp_bounds = (0, 10000)
-    if isinstance(T_arr, (int, float)):
-        if all([T_arr > temp_bounds[0], T_arr <= temp_bounds[1]]):
-            symbol_values = identify_variables(expr_symbols, variable_values, T_arr)
-            ret_arr = np.float64(expression.subs(expr_symbols, symbol_values))
-        else:
-            ret_arr = 0
-    else:
-        ret_arr = np.array([])
-        for temp in T_arr:
-            if all([temp > temp_bounds[0], temp <= temp_bounds[1]]):
-                symbol_values = identify_variables(expr_symbols, variable_values, temp)
-                Cp = np.float64(expression.subs(expr_symbols, symbol_values))
-            else:
-                Cp = 0
-            ret_arr = np.append(ret_arr, Cp)
-    return ret_arr
+
+    def evaluate(temp):
+        if not (temp > temp_bounds[0] and temp <= temp_bounds[1]):
+            return 0.0
+        # Bind actual symbol objects so SymPy assumptions do not break lookup.
+        bindings = {**substitutions, **{symbol: temp for symbol in temperature_symbols}}
+        return np.float64(expression.subs(bindings))
+
+    if np.isscalar(T_arr):
+        return evaluate(T_arr)
+    return np.array([evaluate(temp) for temp in T_arr])
 
 
 def _twostate_Cp(T_arr=0, expression=None, symbols=None, **kwargs):
@@ -363,27 +425,17 @@ def _evaluate_heat_capacity(x, arg_dict):
     persistent_Cp = model_Cp.copy()
     for symbolic_key in [key for key in list(models.keys()) if "symbolic" in key]:
         symbolic_dict = models[symbolic_key]
-        model_params = []
-        for param, param_list in symbolic_dict.items():
-            if param in [
-                "expression",
-                "param_bounds",
-                "temp_bounds",
-                "variable_values",
-            ]:
-                continue
-            if "fit" in param_list:
-                idx = param_list[-1]
-                model_params.append(x[idx])
-            elif "fix" in param_list:
-                model_params.append(param_list[0])
-            else:
-                raise ValueError(f"{symoblic_key} parameter {param} incorrectly setup.")
+        model_params = {
+            name: x[instruction[-1]] if "fit" in instruction else instruction[0]
+            for name, instruction in _symbolic_model_parameters(
+                symbolic_dict, symbolic_key
+            ).items()
+        }
         model_Cp = model_Cp + _symbolic_Cp(
             T_arr=temperature_array,
-            variable_values=model_params,
+            coefficients=model_params,
             expression=symbolic_dict["expression"],
-            temp_bounds=symbolic_dict["temp_bounds"],
+            temp_bounds=symbolic_dict.get("temp_bounds", (0, np.inf)),
         )
     if "xiong" in list(models.keys()):
         model_params = []
@@ -800,15 +852,13 @@ def _prepare_heat_capacity_fit(datasets, models):
                 raise ValueError(f"Melt model specified but not setup correctly.")
     for symbolic_key in [key for key in list(models.keys()) if "symbolic" in key]:
         symbolic_dict = models[symbolic_key]
-        Cp_expr = symbolic_dict["expression"]
-        if isinstance(Cp_expr, str):
-            Cp_expr = sp.parse_expr(Cp_expr)
         if "temp_bounds" not in list(symbolic_dict.keys()):
             symbolic_dict["temp_bounds"] = (0, np.inf)
-        symbols = [symbol for symbol in Cp_expr.free_symbols if symbol not in (P, T)]
-        for symbol in symbols:
-            # Assume fitting all symbols not P and T
-            param_list = symbolic_dict[str(symbol)]
+        for name, instruction in _symbolic_model_parameters(
+            symbolic_dict, symbolic_key
+        ).items():
+            param_list = list(instruction)
+            symbolic_dict[name] = param_list
             if "fit" in param_list:
                 params.append(param_list[0])
                 if len(param_list) == 3:
@@ -1040,9 +1090,14 @@ def _fit_heat_capacity_result(
     models = arg_dict["models"]
     # update the model dict to access the parameters
     for model, mdict in models.items():
+        symbolic_parameters = (
+            _symbolic_model_parameters(mdict, model) if "symbolic" in model else None
+        )
         for param, param_list in mdict.items():
             if param == "expression":
                 mdict[param] = str(mdict[param])
+                continue
+            if symbolic_parameters is not None and param not in symbolic_parameters:
                 continue
             if isinstance(param_list, float):
                 continue
@@ -1057,7 +1112,7 @@ def _fit_heat_capacity_result(
             symbolic_values = [
                 value[0]
                 for key, value in mdict.items()
-                if key not in ["expression", "param_bounds", "temp_bounds"]
+                if key in symbolic_parameters
             ]
             models[model]["variable_values"] = symbolic_values
     return result, models
@@ -1078,6 +1133,8 @@ def fit_heat_capacity(
     Optional parameter_scales maps each effective fitted model/coefficient to a
     finite positive scale; optimization uses x/scale, while returned x and simplex
     vertices remain in physical coefficient units. None preserves the default path.
+    Symbolic Cp coefficients bind by expression name, not key/free-symbol order or
+    cached vectors. Constants without T are supported; free P is unsupported.
     """
     result, fitted = _fit_heat_capacity_result(
         datasets, models, optimizer_backend=optimizer_backend,
