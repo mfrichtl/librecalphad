@@ -70,6 +70,9 @@ plugin, together with native pycalphad parameters in the input database. See the
 mapping, parameter ownership, SER conventions, import/seed refresh requirements,
 and the current Cp-export limitations. A saved fit or a loaded plugin alone is
 not a validated database export.
+Symbolic Cp-to-Gibbs integration and reference-state assembly also use named
+coefficients; see the
+[binding and reference conventions](docs/unary-reference-state-export.md#named-symbolic-cp-to-gibbs-binding).
 
 ## Endmember export audit reports
 

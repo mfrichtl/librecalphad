@@ -3,10 +3,12 @@ Functions to calculate enthalpy, entropy, and Gibbs energies derived from models
 """
 
 from collections import OrderedDict
+from collections.abc import Mapping
 import json
+import math
+from numbers import Real
 from libreCalphad.atomic_io import write_json_atomic
 from libreCalphad.databases.db_utils import load_database
-from libreCalphad.models.utilities import identify_variables
 import matplotlib.pyplot as plt
 import numpy as np
 import os
@@ -111,43 +113,96 @@ def _offset_gibbs(T_arr=0, HM=0, SM=0, ret_expr=False):
     return ret_arr
 
 
-def _symbolic_gibbs(T_arr, variable_values, Cp_expression, temp_bounds, ret_expr=False):
-    if "symengine" in str(type(Cp_expression)):
-        # need to convert to sympy to integrate
-        Cp_expression = sp.sympify(Cp_expression)
-    elif isinstance(Cp_expression, str):
-        Cp_expression = sp.parse_expr(Cp_expression)
-    expr_symbols = [symbol for symbol in Cp_expression.free_symbols]
-    enthalpy = Cp_expression.integrate(sp.sympify(T))
-    enthalpy = se.sympify(enthalpy)
-    entropy = (Cp_expression / sp.sympify(T)).integrate(sp.sympify(T))
-    entropy = se.sympify(entropy)
+def _symbolic_gibbs_expression(expression):
+    """Prepare trusted Cp for integration with one canonical temperature symbol."""
+    if expression is None:
+        raise ValueError("Symbolic Gibbs evaluation requires a Cp expression.")
+    expression = sp.sympify(expression)
+    if any(str(symbol) == "P" for symbol in expression.free_symbols):
+        raise ValueError("Symbolic Gibbs does not support pressure-dependent Cp.")
+    symbols = [symbol for symbol in expression.free_symbols if str(symbol) != "T"]
+    if len({str(symbol) for symbol in symbols}) != len(symbols):
+        raise ValueError(
+            "Symbolic Gibbs coefficient names must identify unique symbols."
+        )
+    # A T with assumptions is still the temperature, not a fitted coefficient.
+    expression = expression.xreplace({
+        symbol: sp.Symbol("T") for symbol in expression.free_symbols
+        if str(symbol) == "T"
+    })
+    return expression, symbols
 
-    if isinstance(T_arr, (int, float)) and not ret_expr:
-        if all([T_arr > temp_bounds[0], T_arr <= temp_bounds[1]]):
-            symbol_values = identify_variables(expr_symbols, variable_values, T_arr)
-            ret_arr = (enthalpy - T * entropy).subs(expr_symbols, symbol_values)
-        else:
-            ret_arr = 0
-    elif not ret_expr:
-        ret_arr = np.array([])
-        for temp in T_arr:
-            if all([temp > temp_bounds[0], temp <= temp_bounds[1]]):
-                symbol_values = identify_variables(expr_symbols, variable_values, temp)
-                gibbs = (enthalpy - T * entropy).subs(expr_symbols, symbol_values)
-            else:
-                gibbs = 0
-            ret_arr = np.append(ret_arr, gibbs)
-    else:  # want symbolic expression
-        if len(expr_symbols) > len(variable_values):
-            # remove T and P
-            # I think the order of them should still be good
-            expr_symbols = [symbol for symbol in expr_symbols if symbol not in [P, T]]
-        if all([T_arr > temp_bounds[0], T_arr <= temp_bounds[1]]):
-            ret_arr = (enthalpy - T * entropy).subs(expr_symbols, variable_values)
-        else:
-            ret_arr = 0
-    return ret_arr
+
+def _symbolic_gibbs_bindings(symbols, variable_values, coefficients):
+    """Resolve finite coefficient values without relying on positional alignment."""
+    if coefficients is not None:
+        if variable_values is not None:
+            raise ValueError("Supply coefficients or variable_values, not both.")
+        if not isinstance(coefficients, Mapping):
+            raise TypeError("Symbolic Gibbs coefficients must be a named mapping.")
+        missing = [str(symbol) for symbol in symbols if str(symbol) not in coefficients]
+        if missing:
+            raise ValueError(f"Missing symbolic Gibbs coefficients: {sorted(missing)}.")
+        values = [coefficients[str(symbol)] for symbol in symbols]
+    else:
+        values = [] if variable_values is None else variable_values
+        if len(values) != len(symbols):
+            raise ValueError(
+                "variable_values must match the symbolic Gibbs coefficient count."
+            )
+    bindings = {}
+    for symbol, value in zip(symbols, values):
+        if isinstance(value, (bool, np.bool_)) or not isinstance(value, Real):
+            raise TypeError(
+                f"Symbolic Gibbs coefficient {symbol} must be scalar numeric."
+            )
+        try:
+            finite = math.isfinite(value)
+        except OverflowError:
+            finite = False
+        if not finite:
+            raise ValueError(f"Symbolic Gibbs coefficient {symbol} must be finite.")
+        bindings[se.sympify(symbol)] = value
+    return bindings
+
+
+def _symbolic_gibbs(
+    T_arr, variable_values=None, Cp_expression=None, temp_bounds=None, ret_expr=False,
+    *, coefficients=None,
+):
+    """Integrate Cp as H-T*S using named finite coefficients, without H/S offsets.
+
+    The original positional vector is compatibility-only and follows the input's
+    SymPy free-symbol order excluding T. Bounds remain lower-exclusive and
+    upper-inclusive. With ret_expr=True, T_arr is a scalar branch selector, not a
+    substitution temperature; outside the selected interval return zero.
+    """
+    Cp_expression, symbols = _symbolic_gibbs_expression(Cp_expression)
+    bindings = _symbolic_gibbs_bindings(symbols, variable_values, coefficients)
+    if temp_bounds is None or len(temp_bounds) != 2:
+        raise ValueError("Symbolic Gibbs evaluation requires two temperature bounds.")
+    enthalpy = Cp_expression.integrate(sp.Symbol("T"))
+    enthalpy = se.sympify(enthalpy)
+    entropy = (Cp_expression / sp.Symbol("T")).integrate(sp.Symbol("T"))
+    entropy = se.sympify(entropy)
+    # Substitute after integration to retain the existing antiderivative convention.
+    gibbs = (enthalpy - T * entropy).subs(bindings)
+
+    def active(temp):
+        return temp > temp_bounds[0] and temp <= temp_bounds[1]
+
+    temperatures = np.asarray(T_arr, dtype=float)
+    if ret_expr:
+        if temperatures.ndim != 0:
+            raise ValueError(
+                "ret_expr=True requires a scalar temperature branch selector."
+            )
+        return gibbs if active(temperatures.item()) else 0
+    result = np.array([
+        float(gibbs.subs({T: float(temp)})) if active(temp) else 0.
+        for temp in temperatures.flat
+    ]).reshape(temperatures.shape)
+    return result.item() if temperatures.ndim == 0 else result
 
 
 def _twostate_gibbs(T_arr, expression=None, symbols=None, ret_expr=False, **kwargs):
@@ -810,6 +865,10 @@ def create_espei_custom_refstate_stable(model_dict):
     entropy at T_melt.
     Currently, for the best accuracy you should fit it using the Einstein model instead of Holzapfel.
 
+    Symbolic Cp terms use named coefficient sequence values, not optimizer indices
+    or symbols/variable_values caches. Expressions may be strings, SymPy, or
+    SymEngine objects. Explicit temperature bounds remain required.
+
     TODO: Incorporate Holzapfel approximation into pycalphad.
     """
     if "debye" in model_dict:
@@ -851,15 +910,35 @@ def create_espei_custom_refstate_stable(model_dict):
             if not isinstance(value, float):
                 offset_param = {"enthalpy": "HM", "entropy": "SM"}.get(kwarg, kwarg)
                 offset_kwargs[offset_param] = value[0]
+    symbolic_terms = []
     for symbolic_model in [
         model for model in list(model_dict.keys()) if "symbolic" in model
     ]:
         symbolic_dict = model_dict[symbolic_model]
-        if "temp_bounds" in list(symbolic_dict.keys()):
-            bounds = symbolic_dict["temp_bounds"]
-            for temp in bounds:
-                if temp not in critical_temperatures:
-                    critical_temperatures.append(temp)
+        expression, symbols = _symbolic_gibbs_expression(symbolic_dict["expression"])
+        coefficients = {}
+        for symbol in symbols:
+            name = str(symbol)
+            if name not in symbolic_dict:
+                raise ValueError(
+                    f"{symbolic_model}.{name} requires a named coefficient."
+                )
+            values = symbolic_dict[name]
+            if (not isinstance(values, (list, tuple, np.ndarray))
+                    or (isinstance(values, np.ndarray) and values.ndim != 1)
+                    or len(values) == 0):
+                raise ValueError(f"{symbolic_model}.{name} requires a value sequence.")
+            coefficients[name] = values[0]
+        _symbolic_gibbs_bindings(symbols, None, coefficients)
+        bounds = symbolic_dict.get("temp_bounds")
+        if bounds is None or len(bounds) != 2:
+            raise ValueError(
+                f"{symbolic_model} requires two explicit temperature bounds."
+            )
+        symbolic_terms.append((expression, coefficients, bounds))
+        for temp in bounds:
+            if temp not in critical_temperatures:
+                critical_temperatures.append(temp)
 
     critical_temperatures.append(10000.00)
 
@@ -909,22 +988,12 @@ def create_espei_custom_refstate_stable(model_dict):
             offset_expr = _offset_gibbs(**offset_kwargs)
             this_res = this_res + offset_expr
 
-        for symbolic_model in [
-            model for model in list(model_dict.keys()) if "symbolic" in model
-        ]:
-            symbolic_dict = model_dict[symbolic_model]
-            expression = sp.parse_expr(symbolic_dict["expression"])
-            expr_vars = [
-                str(variable)
-                for variable in expression.free_symbols
-                if str(variable) not in ["P", "T"]
-            ]
-            variable_values = [symbolic_dict[variable][0] for variable in expr_vars]
+        for expression, coefficients, bounds in symbolic_terms:
             symbolic_expr = _symbolic_gibbs(
                 critical_temperatures[i] - 1.0,
-                variable_values,
-                expression,
-                temp_bounds=symbolic_dict["temp_bounds"],
+                Cp_expression=expression,
+                coefficients=coefficients,
+                temp_bounds=bounds,
                 ret_expr=True,
             )
             this_res = this_res + symbolic_expr

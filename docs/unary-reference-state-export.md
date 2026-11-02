@@ -113,6 +113,63 @@ their integral expressions compilable by the installed pycalphad backend, and a
 Debye theta cannot be used as an Einstein `THETA` parameter. Do not assume other
 unsupported lattice models are exported just because a registry accepts their keys.
 
+## Named symbolic Cp-to-Gibbs binding
+
+`create_espei_custom_refstate_stable` passes symbolic Cp coefficients by name to
+`energy._symbolic_gibbs`, rather than constructing positional vectors. String,
+SymPy, and SymEngine Cp expressions are supported, including constants with no
+`T`. The builder reads the first scalar value of each expression-named coefficient
+sequence (`[value]` and the existing fit/fix instruction lists remain supported).
+It does not use optimizer indices, `symbols`, `variable_values`, or unrelated
+metadata as thermodynamic values. Missing/malformed required coefficients and
+nonfinite values are rejected; a free `P` is unsupported because the interface
+does not accept pressure. Every symbolic model still needs explicit `temp_bounds`.
+
+For direct evaluation, use a named scalar mapping:
+
+```python
+from libreCalphad.models.energy import _symbolic_gibbs
+
+gibbs = _symbolic_gibbs(
+    300.0,
+    Cp_expression="c+slope*T",
+    coefficients={"c": 40.0, "slope": 0.0},
+    temp_bounds=(0.0, 1000.0),
+    ret_expr=True,
+)
+```
+
+The helper retains its positional arguments and adds keyword-only `coefficients`.
+Supply either the named mapping or the compatibility `variable_values` vector,
+never both. The vector follows the input expression's **SymPy** free-symbol order
+excluding `T`; it is not a name-binding contract. Numerical evaluation accepts a
+scalar or temperature array and preserves array shape. `ret_expr=True` still uses
+the supplied **scalar temperature as a branch selector**; it does not substitute
+that temperature into the returned expression. This differs from helpers whose
+symbolic mode ignores the temperature argument.
+
+Integration retains `H=integral(Cp dT)`, `S=integral(Cp/T dT)`, and `G=H-T*S`, with
+named coefficients substituted after integration. For constant Cp `c`, this gives
+`G=c*T*(1-log(T))` on a positive-temperature interval. There is no new H/S anchor,
+SER correction, or automatic integration-constant/continuity adjustment between
+symbolic intervals. Explicit affine offsets remain separate. Symbols named `T`,
+including SymPy symbols with assumptions, denote the integration temperature.
+
+Temperature policies are unchanged: the helper is lower-exclusive/upper-inclusive;
+the reference builder keeps its existing critical-temperature branch selection,
+lower-inclusive/upper-exclusive outer Piecewise masks, and zero fallback. Signed
+numeric infinite endpoints remain infinite, not arbitrary finite cutoffs. A zero
+from masking is not a physical zero-temperature limit. Also, pycalphad Model may
+extrapolate beyond outer expression bounds; a stored fallback is not a guarantee
+of Model property validity outside the declared review domain. Review exact and
+one-sided internal boundaries separately from domain extrapolation.
+
+`models.utilities.identify_variables` remains unchanged as a legacy positional
+utility, but is no longer used by production Cp/Gibbs evaluation. This correction
+does not rewrite completed trials, regenerate databases, refresh a loaded plugin,
+or approve installed references. It preserves the coordinated
+LCRefState/native architecture and the Debye export safeguard.
+
 ## SER metadata and reference conventions
 
 `LCSERparams.json` contains entries such as:

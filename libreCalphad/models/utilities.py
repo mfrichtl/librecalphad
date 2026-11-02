@@ -7,8 +7,10 @@ from symengine import symbols
 
 def identify_variables(expr_symbols, variable_values, temp):
     """
-    Function to identify the values of symbols in a list to distinguish between
-    temperature and pressure symbols.
+    Legacy positional helper that inserts a temperature into an ordered vector.
+
+    Requires T in expr_symbols and caller-aligned coefficient values. Retained for
+    compatibility only; Cp and symbolic Gibbs evaluation use named bindings instead.
     """
 
     symbol_values = []

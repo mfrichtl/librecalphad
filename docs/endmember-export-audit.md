@@ -250,6 +250,11 @@ convention, masks, and normalization; no such choices are guessed. Copying the
 source protects it from accidental builder mutation, but the caller remains
 responsible for preventing other builder side effects.
 
+The LCRefState builder resolves symbolic Cp coefficients by name, not cached
+vectors; see its [binding contract](unary-reference-state-export.md#named-symbolic-cp-to-gibbs-binding).
+Structural agreement with that builder remains distinct from G/H/S/Cp validation
+or scientific acceptance, including at branch boundaries and outside model bounds.
+
 The comparison convention has no default:
 
 - `symbolic_structure`: accepts SymPy expressions, supported SymEngine objects,

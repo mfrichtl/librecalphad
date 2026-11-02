@@ -184,8 +184,10 @@ do not infer named bindings from a positional vector or supply both forms.
 This corrects the former positional-binding defect, so affected fits can change
 even though the objective, optimizer settings, and bounds are unchanged. Existing
 saved fits/benchmarks retain their original evidence and status; they are not
-rewritten, refitted, or retrospectively validated. This Cp correction does not
-change Gibbs/export helpers or establish thermodynamic parity.
+rewritten, refitted, or retrospectively validated. Correct Cp binding alone does
+not establish thermodynamic parity. Equivalent named binding for symbolic Gibbs
+and reference-state assembly is described in the
+[unary export guide](unary-reference-state-export.md#named-symbolic-cp-to-gibbs-binding).
 
 ### Optimizer selection
 

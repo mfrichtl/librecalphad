@@ -17,6 +17,9 @@ For exact API/schema details, see the
 [audit architecture and plan reference](../../../docs/endmember-export-audit.md).
 For LCRefState parameter ownership and reference conventions, see the
 [unary export guide](../../../docs/unary-reference-state-export.md).
+Its [symbolic binding contract](../../../docs/unary-reference-state-export.md#named-symbolic-cp-to-gibbs-binding)
+explains how named values reach Gibbs expressions without relying on cached
+vectors; a matching runtime expression alone does not establish thermodynamic parity.
 
 ## 1. Try the example without live assessment inputs
 
