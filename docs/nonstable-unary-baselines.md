@@ -144,3 +144,31 @@ There is no automatic candidate pruning; retain required Cp provenance under the
 thermochemical observations, reference mappings, scales, and weights for a
 separately authorized energy/entropy calibration. H/S and SER conventions,
 normalization, interphase/alloy effects, and scientific acceptance remain unresolved.
+
+### TODO: Improve the solid/melt transition
+
+Investigate and improve the fitted-versus-exported changeover as a separate
+scientific/code change. The unapproved FCC `fe-fcc-baseline-001` review found a
+Cp export discrepancy of approximately **1.436 J/(mol K) at 1811 K**, and
+**0.765 J/(mol K) at 1811.001 K**. These sampled differences are evidence of a
+parity problem, not an acceptance tolerance or proof of its cause.
+
+- Establish whether the intended changeover is a continuous continuation of one
+  phase's model or an actual solid/liquid phase transition. Declare the required
+  G/H/S matching or latent-heat behavior; do not assume Cp must be continuous or
+  introduce arbitrary smoothing.
+- Inventory symbolic, Einstein, magnetic, and two-state contributions on both
+  sides. Reconcile fitter melt masks with the native terms retained by pycalphad,
+  including temperature-dependent two-state Gibbs differences, gas constants,
+  normalization, and exact-boundary inclusion. Avoid omissions/double counting.
+- Recalculate melt-reference H/S constants from the complete solid model under
+  the declared convention. Preserve the selected Cp coefficients; do not use new
+  affine offsets to hide Cp-shape or export errors.
+- Add independent G/H/S/Cp checks immediately below, at, and above the boundary,
+  including derivative identities within each branch, isolated unary/compound
+  native fixtures, and XML round-trip coverage. Distinguish boundary behavior,
+  export parity, serialization preservation, and physical validity.
+- Review new disposable outputs before energy-offset calibration. Preserve the
+  existing objective, optimizer defaults, melting cutoff/synthetic targets,
+  completed bundles, and live inputs unless a separate change is authorized. Do
+  not automatically refit Cp, promote results, or reconcile SER/reference anchors.
