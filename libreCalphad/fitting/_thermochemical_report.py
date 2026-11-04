@@ -22,25 +22,28 @@ def _table(headers, rows):
             f"<tbody>{body}</tbody></table></div>")
 
 
-def render_trial_report(report: dict, fit: dict, plots: dict[str, bytes]) -> str:
+def render_trial_report(report: dict, fit: dict | None, plots: dict[str, bytes]) -> str:
     """Render supplied summaries and seven PNGs without external resources.
 
     All dynamic text is escaped. Plot bytes are embedded as base64 data URLs so
     the HTML can be copied/opened alone, offline. No JavaScript or remote assets.
     Missing plot evidence raises rather than publishing a broken complete report.
+    fit=None renders a baseline-only report without calibration tables or claims.
     """
     for name in PLOT_NAMES:
         if name not in plots or not isinstance(plots[name], bytes):
             raise ValueError(f"PNG plot bytes required for {name}.")
         if not plots[name].startswith(b"\x89PNG\r\n\x1a\n"):
             raise ValueError(f"Invalid PNG plot signature for {name}.")
+    title = ("Unapproved nonstable unary baseline" if fit is None else
+             "Unapproved unary thermochemical trial")
     text = [
         "<!DOCTYPE html>", '<html lang="en"><head><meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         '<meta http-equiv="Content-Security-Policy" '
         'content="default-src &#39;none&#39;; img-src data:; '
         'style-src &#39;unsafe-inline&#39;">',
-        "<title>Unapproved unary thermochemical trial</title>",
+        f"<title>{title}</title>",
         "<style>",
         "body { font-family: system-ui, sans-serif; line-height: 1.5; color: #17202a;",
         "  background: #f5f7fa; margin: 0; padding: 1.5rem; }",
@@ -58,11 +61,11 @@ def render_trial_report(report: dict, fit: dict, plots: dict[str, bytes]) -> str
         "@media print { body, main { background: white; padding: 0; }",
         "  figure { break-inside: avoid; } }",
         "</style></head><body><main>",
-        "<h1>Unapproved unary thermochemical trial</h1>",
+        f"<h1>{title}</h1>",
         '<p class="notice">No live files were changed. '
         "Trial completion is not acceptance.</p>",
         f"<p>Candidate: <strong>{_text(report['candidate_outcome'])}</strong>; "
-        f"offsets: <strong>{_text(fit['status'])}</strong>.</p>",
+        f"offsets: <strong>{_text(fit['status'] if fit else 'not fitted')}</strong>.</p>",
     ]
     for label, value in (
         ("Review reason", report["review_reason"]),
@@ -70,24 +73,36 @@ def render_trial_report(report: dict, fit: dict, plots: dict[str, bytes]) -> str
         ("Normalization (declared)", report["normalization_basis"]),
     ):
         text.append(f"<p><strong>{label}:</strong> {_text(value)}</p>")
+    if fit is None:
+        text += [
+            "<h2>Baseline only</h2><p>No observations selected or offsets fitted. "
+            "Native/export Cp parity and melting continuity remain unresolved; "
+            "this baseline is not ready for calibration or implementation.</p>",
+            f"<pre>{_text(json.dumps(report['offset_resets'], indent=2, allow_nan=False))}</pre>",
+            "<h2>Scoped generation and preservation</h2>",
+            f"<pre>{_text(json.dumps(report['baseline_generation'], indent=2, allow_nan=False))}</pre>",
+        ]
+    else:
+        text += [
+            "<h2>Joint offsets</h2>",
+            _table(("Parameter", "Value", "Units"), (
+                ("delta_H", fit["delta_H"], "J/mol"),
+                ("delta_S", fit["delta_S"], "J/(mol K)"),
+                ("Design rank", f"{fit['rank']}/2", "dimensionless"),
+            )),
+            "<p>Correction: <code>delta_G = delta_H - T*delta_S; delta_Cp = 0</code>.</p>",
+            "<p>DH/DS are same-phase temperature increments; their offsets cancel. "
+            "All supplied energy/entropy points are in-sample, not validation data.</p>",
+            f"<p>Residual scales: {_text(report['scales'])}; "
+            "equal point weights, not uncertainties.</p>",
+            _table(("Output", "Points", "Sensitive", "RMSE before", "RMSE after"), (
+                (output, summary["point_count"], summary["sensitive_point_count"],
+                 (summary["before"] or {}).get("rmse"),
+                 (summary["after"] or {}).get("rmse"))
+                for output, summary in fit["by_output"].items()
+            )),
+        ]
     text += [
-        "<h2>Joint offsets</h2>",
-        _table(("Parameter", "Value", "Units"), (
-            ("delta_H", fit["delta_H"], "J/mol"),
-            ("delta_S", fit["delta_S"], "J/(mol K)"),
-            ("Design rank", f"{fit['rank']}/2", "dimensionless"),
-        )),
-        "<p>Correction: <code>delta_G = delta_H - T*delta_S; delta_Cp = 0</code>.</p>",
-        "<p>DH/DS are same-phase temperature increments; their offsets cancel. "
-        "All supplied energy/entropy points are in-sample, not validation data.</p>",
-        f"<p>Residual scales: {_text(report['scales'])}; "
-        "equal point weights, not uncertainties.</p>",
-        _table(("Output", "Points", "Sensitive", "RMSE before", "RMSE after"), (
-            (output, summary["point_count"], summary["sensitive_point_count"],
-             (summary["before"] or {}).get("rmse"),
-             (summary["after"] or {}).get("rmse"))
-            for output, summary in fit["by_output"].items()
-        )),
         "<h2>Export diagnostics</h2>",
         "<p>Max |database Cp - fitted Cp|: "
         f"{_text(report['max_absolute_Cp_export_difference'])} J/(mol K).</p>",
@@ -101,7 +116,8 @@ def render_trial_report(report: dict, fit: dict, plots: dict[str, bytes]) -> str
     formatted_diagnostics = json.dumps(diagnostics, indent=2, allow_nan=False)
     text.append(f"<pre>{_text(formatted_diagnostics)}</pre>")
     text += [
-        "<p>See <code>trial.json</code> and the baseline/corrected "
+        ("<p>See <code>baseline.json</code> and the baseline " if fit is None else
+         "<p>See <code>trial.json</code> and the baseline/corrected ") +
         "<code>evaluation.json</code> files for detailed SER metadata, "
         "phase hints, predictions, and generation evidence.</p>",
         "<h2>Not checked</h2><ul>",

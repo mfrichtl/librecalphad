@@ -59,7 +59,7 @@ def _candidate(directory):
     return snapshot
 
 
-def _export_models(snapshot, source_models):
+def _export_models(snapshot, source_models, *, allow_two_state=False):
     from libreCalphad.fitting.heat_capacity import _model_snapshot, _named_coefficients
 
     if _model_snapshot(source_models) != snapshot["provenance"]["model_configuration"]:
@@ -77,12 +77,18 @@ def _export_models(snapshot, source_models):
     for model, coefficients in values.items():
         if model not in ("einstein", "xiong", "melt", "offset") and not (
             model.startswith("symbolic")
-        ):
+        ) and not (allow_two_state and model == "two-state"):
             raise NotImplementedError(
                 f"Trial export does not support {model!r}; no contribution was dropped."
             )
         result[model] = {name: [coefficients[name], "fix"]
-                         for name in source_models[model] if name in coefficients}
+                          for name in source_models[model] if name in coefficients}
+        if model == "two-state":
+            from libreCalphad.models._twostate import _bind_twostate_expression
+
+            expression = source_models[model]["expression"]
+            _bind_twostate_expression(expression, coefficients=coefficients)
+            result[model]["expression"] = deepcopy(expression)
         if model.startswith("symbolic"):
             bounds = source_models[model].get("temp_bounds")
             if (not isinstance(bounds, (list, tuple)) or len(bounds) != 2 or
@@ -106,8 +112,20 @@ def _stage(directory, models, registry, ser_bytes, plugin_bytes, spec):
     (plugin / "refstate.py").write_bytes(plugin_bytes)
     (plugin / "LCSERparams.json").write_bytes(ser_bytes)
     registry = deepcopy(registry)
-    registry[spec["element"]] = models
-    registry[f'{spec["element"]}-{spec["phase"]}'] = spec["stable_symbol"]
+    role = spec.get("reference_role", "stable")
+    if role == "nonstable" and spec.get("baseline_only") is True:
+        # The Gibbs difference belongs ONLY to native GD. Do not rely on a
+        # particular plugin builder silently ignoring a two-state dictionary.
+        residual = deepcopy(models)
+        residual.pop("two-state", None)
+        for name in ("HM_increment", "SM_increment"):
+            residual.get("offset", {}).pop(name, None)
+        registry[spec["registry_key"]] = residual
+    elif role == "stable":
+        registry[spec["element"]] = models
+        registry[f'{spec["element"]}-{spec["phase"]}'] = spec["stable_symbol"]
+    else:
+        raise ValueError("Nonstable generation requires the baseline-only producer.")
     # Plugin model inputs retain numeric infinite temperature bounds. They are
     # not strict-JSON report evidence and must never be decoded from tags.
     write_json_atomic(plugin / "LCRefstates.json", registry, indent=2)
@@ -123,6 +141,11 @@ def _stage(directory, models, registry, ser_bytes, plugin_bytes, spec):
     )
     write_json_atomic(directory / "models.json", models, indent=2)
     write_json_atomic(directory / "specification.json", spec, indent=2, allow_nan=False)
+    resources = ({path: _hash(path) for path in (
+        plugin / "refstate.py", plugin / "LCRefstates.json", plugin / "LCSERparams.json",
+        metadata / "METADATA", metadata / "entry_points.txt",
+        directory / "models.json", directory / "specification.json",
+    )} if role == "nonstable" else {})
     environment = {**os.environ, "MPLBACKEND": "Agg", "PYTHONDONTWRITEBYTECODE": "1"}
     package_root = str(Path(__file__).resolve().parents[2])
     environment["PYTHONPATH"] = os.pathsep.join(
@@ -139,10 +162,12 @@ def _stage(directory, models, registry, ser_bytes, plugin_bytes, spec):
             "Trial generation failed; partial evidence retained in "
             f"{directory.name}/generation.log."
         )
+    if any(_hash(path) != expected for path, expected in resources.items()):
+        raise RuntimeError("Baseline generation resources changed; partial evidence retained.")
     return _read_json(directory / "evaluation.json")
 
 
-def _plots(directory, before, after, fitted_cp):
+def _plots(directory, before, after, fitted_cp, *, baseline_only=False):
     import matplotlib.pyplot as plt
 
     plots = directory / "plots"
@@ -163,7 +188,7 @@ def _plots(directory, before, after, fitted_cp):
                 axes[1].scatter(ts, [r["predicted"] - r["observed"] for r in rows],
                                 s=10, label=f'{rows[0]["reference"]}: before')
             if output in ("CPM", "GM", "HM", "SM"):
-                for evaluation, label in ((before, "Before correction"),
+                for evaluation, label in ((before, "Generated baseline" if baseline_only else "Before correction"),
                                           (after, "After correction")):
                     if evaluation:
                         grid = [r for r in evaluation["grid"] if r["output"] == output]
@@ -209,7 +234,8 @@ def _plots(directory, before, after, fitted_cp):
             axes[2].set_title("Parity")
             axes[2].set_xlabel(f"Observed {output} ({units})")
             axes[2].set_ylabel(f"Predicted {output} ({units})")
-            fig.suptitle(f"Unapproved trial: {output}; in-sample evidence")
+            fig.suptitle(f"Unapproved baseline: {output}; no observations selected" if baseline_only
+                         else f"Unapproved trial: {output}; in-sample evidence")
             fig.tight_layout()
             fig.savefig(plots / f"{output}.png", dpi=140)
         finally:
@@ -252,6 +278,8 @@ def run_unary_thermochemical_trial(config: dict, output_directory: str | Path) -
     if config.get("trusted_inputs") is not True:
         raise ValueError("Explicit trusted-input acknowledgment required.")
     target = config["target"]
+    if target.get("reference_role", "stable") != "stable":
+        raise ValueError("Offset-calibrating trials support stable unary targets only.")
     element, phase = target["element"], target["phase"]
     expected_symbol = "GHSER" + (element * 2)[:2]
     if target["stable_symbol"] != expected_symbol:
@@ -319,7 +347,8 @@ def run_unary_thermochemical_trial(config: dict, output_directory: str | Path) -
         type(t) not in (int, float) or not math.isfinite(t) or t <= 0 for t in grid
     )):
         raise ValueError("An explicit positive finite evaluation grid is required.")
-    spec = {**target, "grid": sorted(set(grid)), "pressure": config["pressure"]}
+    spec = {**target, "grid": sorted(set(grid)), "pressure": config["pressure"],
+            "reference_role": "stable", "baseline_only": False}
     directory.mkdir()
     marker = directory / ".incomplete"
     marker.write_text("Incomplete/unapproved thermochemical trial.\n")

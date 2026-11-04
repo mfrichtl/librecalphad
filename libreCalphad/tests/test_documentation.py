@@ -10,6 +10,7 @@ import pytest
     "README.md", "AGENTS.md", "docs/candidate-fitting.md",
     "docs/heat-capacity-benchmarks.md",
     "docs/thermochemical-trials.md", "docs/endmember-implementation.md",
+    "docs/nonstable-unary-baselines.md",
     "docs/endmember-integration.md", "docs/endmember-export-audit.md",
     "docs/unary-reference-state-export.md",
     "libreCalphad/examples/endmember_export_audit/README.md",

@@ -82,10 +82,12 @@ formula is unchanged: finite evaluations can still lose precision (for example,
 fix. The legacy Cp `nan_to_num` behavior also remains unchanged.
 
 Neither function fits, reads/writes files, discovers plugins, or changes inputs.
-Imports are lightweight; scientific dependencies load only on invocation. Total
-model assembly, native/export parity, melting continuity, FCC reference handling,
-and observation/offset calibration remain separate subsequent steps. The current
-stable-unary trial runner still rejects two-state models.
+Imports are lightweight; scientific dependencies load only on invocation. The
+separately invoked [nonstable unary baseline producer](nonstable-unary-baselines.md)
+now handles disposable LCRefState/native generation, including two-state GD,
+without fitting offsets. Native/export parity, melting continuity, and
+observation/offset calibration remain separate subsequent steps. The current
+stable-unary offset trial runner still rejects two-state models.
 
 ## BCC Fe command
 
@@ -156,7 +158,7 @@ completion markers/file hashes are verified before generation.
    corrected registry, and repeat fresh-process generation/evaluation. Verify the
    observed H/S/G shifts, Cp invariance, and XML round-trip differences descriptively.
 
-The initial implementation supports stable unary targets with one non-vacancy atom
+The offset-calibrating runner supports stable unary targets with one non-vacancy atom
 per formula and strictly unary phases/seeds. The FE wrapper declares FE:VA, site
 ratios `[1,3]`, fixed BCC `p=0.37`, atmospheric pressure, a 1–2301 K grid at 5 K
 spacing, 298.15 K, and exact/one-sided probes at initial and returned magnetic/melt
@@ -164,7 +166,9 @@ boundaries and finite symbolic boundaries. The reusable runner requires an expli
 target, grid, and pressure; it does not infer Fe conventions. This is not a compound,
 alloy, multi-phase offset, or arbitrary native-model exporter. Supported models are
 Einstein, Xiong, melt, affine offsets, and symbolic Cp terms. Other models (including
-Debye and two-state) are explicitly rejected, never silently dropped.
+Debye and two-state) are explicitly rejected, never silently dropped. The separate
+[nonstable baseline-only producer](nonstable-unary-baselines.md) supports native GD
+without opening this calibration gate.
 Symbolic export requires explicit ordered numeric temperature bounds; signed
 infinite endpoints are preserved as numeric input bounds, never decoded from
 strict-JSON evidence tags or replaced with arbitrary cutoffs.

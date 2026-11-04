@@ -1,9 +1,48 @@
-"""Fresh-process LCRefState generation worker; invoked only by unary_trial."""
+"""Fresh-process LCRefState generation for stable trials/nonstable baselines."""
 
+from collections import Counter
 import json
 import os
 from pathlib import Path
 import sys
+
+
+def _nonstable_preservation(seed, generated, spec, parameter_types):
+    from libreCalphad.databases.endmember_audit import EndmemberTarget
+    from libreCalphad.databases.endmember_implementation import (
+        EndmemberImplementationPlan, _freeze, _metadata, _selected,
+        inspect_endmember_symbol_impact,
+    )
+
+    plan = EndmemberImplementationPlan(
+        target=EndmemberTarget(spec["phase"], tuple((s,) for s in spec["configuration"])),
+        site_ratios=spec["site_ratios"], parameter_types=sorted(parameter_types),
+        absent_parameter_types=(), symbols=(spec["phase_symbol"],),
+        registry_keys=(spec["registry_key"],),
+        normalization_basis=spec["normalization_basis"],
+        reference_convention=spec["reference_convention"],
+        review_reason=spec["review_reason"],
+    )
+    def unselected(db):
+        return Counter(_freeze(dict(r)) for r in db._parameters.all()
+                       if not _selected(r, plan))
+    if (unselected(seed) != unselected(generated) or
+        _metadata(seed) != _metadata(generated) or
+        {k: v for k, v in seed.symbols.items() if k not in plan.symbols} !=
+        {k: v for k, v in generated.symbols.items() if k not in plan.symbols}):
+        raise RuntimeError("Nonstable baseline changed content outside the selected scope.")
+    for kind in parameter_types:
+        records = [r for r in generated._parameters.all()
+                   if _selected(r, plan) and r["parameter_type"] == kind]
+        if len(records) != 1 or records[0]["parameter_order"] != 0:
+            raise RuntimeError(f"Exactly one selected order-zero {kind} record required.")
+    return {
+        "status": "passed", "scope": plan.to_dict(),
+        "unselected_records_preserved": True, "unselected_symbols_preserved": True,
+        "metadata_preserved": True, "stable_symbol_preserved": True,
+        "symbol_impact": inspect_endmember_symbol_impact(seed, generated, plan=plan),
+        "not_checked": ["shared-symbol consumers' thermodynamic changes"],
+    }
 
 
 def generate(stage: Path) -> None:
@@ -37,7 +76,7 @@ def generate(stage: Path) -> None:
     import refstate
     import symengine as se
     from espei.utils import PickleableTinyDB
-    from pycalphad import Database
+    from pycalphad import Database, variables as v
     from tinydb import where
     from tinydb.storages import MemoryStorage
 
@@ -51,9 +90,28 @@ def generate(stage: Path) -> None:
         if getattr(espei.refdata, name) is not getattr(refstate, name):
             raise RuntimeError(f"ESPEI is not bound to the staged plugin's {name}.")
     spec = json.loads((stage / "specification.json").read_text())
+    role = spec.get("reference_role", "stable")
+    if role not in ("stable", "nonstable") or (
+        role == "nonstable" and spec.get("baseline_only") is not True
+    ):
+        raise ValueError("Nonstable generation is baseline-only.")
+    nonstable = role == "nonstable"
     element, phase = spec["element"], spec["phase"]
     models = json.loads((stage / "models.json").read_text())
     dbf = Database(stage.parent / "inputs/seed.xml")
+    original = None
+    if nonstable:
+        from libreCalphad.databases.endmember_implementation import _copy_database
+
+        if (spec["stable_phase"] == phase or spec["stable_phase"] not in dbf.phases or
+            spec["stable_symbol"] not in dbf.symbols or
+            dbf.symbols.get("GHSERVA") != 0 or
+            any(e not in dbf.refstates for e in dbf.elements)):
+            raise ValueError(
+                "Nonstable seed requires its distinct stable phase/symbol, GHSERVA=0, "
+                "and existing SER entries for every seed element."
+            )
+        original, dbf = dbf, _copy_database(dbf)
     configuration = spec["configuration"]
     species = {s.name: s for s in dbf.species}
     array = tuple((species[name],) for name in configuration)
@@ -77,6 +135,10 @@ def generate(stage: Path) -> None:
     allowed = set()
     if "einstein" in models:
         allowed.add("THETA")
+    if "two-state" in models:
+        if not nonstable:
+            raise ValueError("Two-state generation is enabled only for nonstable baselines.")
+        allowed.add("GD")
     if "xiong" in models:
         allowed.update({"beta": "BMAGN", "Tc": "TC", "Tn": "NT"}[key]
                        for key in models["xiong"] if key != "p")
@@ -92,15 +154,23 @@ def generate(stage: Path) -> None:
             )
     upsert_db_param_from_models(dbf, models, phase, array)
     write_xml_atomic(stage / "native-seed.xml", dbf)
-    # Explicitly refresh ONLY this target's unary G and stable symbol in a copy.
+    # Refresh only target G and the selected reference symbol in a copy. Stable
+    # trials replace GHSER; nonstable baselines preserve it and refresh phase G.
     # ESPEI itself assigns the new unary G through the LCRefState alias; we never
     # write an integrated unary G directly. Preserve phase hints and SER entries.
     g_query = query & (where("parameter_type") == "G")
     removed = len(dbf.search(g_query))
+    if nonstable and (removed > 1 or any(
+        row["parameter_order"] != 0 for row in dbf.search(g_query)
+    )):
+        raise ValueError("Ambiguous/nonzero-order target G records; seed review required.")
     dbf._parameters.remove(g_query)
     stable_symbol = "GHSER" + (element * 2)[:2]
-    removed_symbol = stable_symbol in dbf.symbols
-    dbf.symbols.pop(stable_symbol, None)
+    removed_symbol = not nonstable and stable_symbol in dbf.symbols
+    if nonstable:
+        dbf.symbols.pop(spec["phase_symbol"], None)
+    else:
+        dbf.symbols.pop(stable_symbol, None)
     phase_models = {
         "components": spec["components"], "phases": {phase: {
             "sublattice_model": [[name] for name in configuration],
@@ -114,7 +184,7 @@ def generate(stage: Path) -> None:
         )
     finally:
         datasets.close()
-    if generated.symbols[stable_symbol] != refstate.LCRefStateStable[element]:
+    if not nonstable and generated.symbols[stable_symbol] != refstate.LCRefStateStable[element]:
         raise RuntimeError("Generated stable symbol differs from staged plugin.")
     g_records = generated.search(g_query)
     if len(g_records) != 1:
@@ -131,6 +201,8 @@ def generate(stage: Path) -> None:
             f"expected={refstate.LCRefState[element, phase]!r}; "
             f"parameter={g_records[0]['parameter']!r}."
         )
+    preservation = (_nonstable_preservation(original, generated, spec, allowed | {"G"})
+                    if nonstable else None)
     # Evaluate before XML serialization and after loading the saved artifact.
     rows = json.loads((stage.parent / "observations.json").read_text())
     grid = [{"output": output, "temperature": t, "pressure": spec["pressure"],
@@ -140,7 +212,15 @@ def generate(stage: Path) -> None:
     before = evaluate_unary_rows(generated, rows + grid, phase=phase,
                                  components=spec["components"])
     write_xml_atomic(stage / "database.xml", generated)
-    after = evaluate_unary_rows(Database(stage / "database.xml"), rows + grid,
+    reloaded = Database(stage / "database.xml")
+    structural_roundtrip = None
+    if nonstable:
+        from libreCalphad.databases.endmember_implementation import verify_implementation_roundtrip
+
+        structural_roundtrip = verify_implementation_roundtrip(
+            generated, reloaded, relative_tolerance=spec["xml_relative_tolerance"],
+        )
+    after = evaluate_unary_rows(reloaded, rows + grid,
                                 phase=phase, components=spec["components"])
     differences = [abs(a["predicted"] - b["predicted"])
                    for a, b in zip(before, after) if a["predicted"] is not None]
@@ -170,7 +250,14 @@ def generate(stage: Path) -> None:
                        "seed_SER": generated.refstates.get(element),
                        "plugin_SER": refstate.LCRefStateSER.get(element),
                        "phase_hints": target.model_hints,
-                       "datasets_used_for_ESPEI_fitting": 0},
+                       "datasets_used_for_ESPEI_fitting": 0,
+                       **({"reference_role": role, "baseline_only": True,
+                           "registry_key": spec["registry_key"], "phase_symbol": phase_symbol,
+                           "native_gas_constant": float(v.R),
+                           "native_parameter_types": sorted(allowed),
+                           "preservation": preservation,
+                           "stored_XML_preservation": structural_roundtrip}
+                          if nonstable else {})},
     }, indent=2, allow_nan=False)
 
 
