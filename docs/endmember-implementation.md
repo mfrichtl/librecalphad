@@ -5,6 +5,12 @@ scientific acceptance, and live promotion. The functions below produce **new rev
 outputs**, not changes to the assessment or companion registry. A completed bundle
 does not approve a fit, resolve reference conventions, or accept export errors.
 
+The [candidate retention policy](candidate-fitting.md#candidate-artifact-retention)
+applies to upstream Cp/Gibbs fitting histories, not these implementation/review
+outputs. Preserve any older candidate/trial dependency needed by a retained
+implementation until safe archival/consolidation is verified. Generating an
+implementation or preview does not trigger promotion cleanup or prune inputs.
+
 ## Layers and current scope
 
 The reusable transfer layer is

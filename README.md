@@ -54,6 +54,10 @@ now uses this fit-only workflow with explicit input/output paths. Its former
 combined workflow is archived separately; the other combined FE scripts remain
 unchanged.
 
+The [candidate retention policy](docs/candidate-fitting.md#candidate-artifact-retention)
+keeps three Cp and three Gibbs candidates per target during fitting, reducing to
+one selected compatible pair on explicit promotion, with required dependencies protected.
+
 For paired unscaled/scaled Nelder–Mead and scaled TRF comparisons on explicit
 models and data, see the [controlled Cp benchmark guide](docs/heat-capacity-benchmarks.md).
 Benchmarks retain diagnostics without changing defaults or accepting fits.

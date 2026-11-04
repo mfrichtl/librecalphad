@@ -5,6 +5,14 @@ candidate can be exported through the companion LCRefState plugin into a trial
 database, compared with energy/entropy measurements, and given a separately fitted
 affine correction. The Cp candidate and all source inputs remain unchanged.
 
+Follow the [candidate retention policy](candidate-fitting.md#candidate-artifact-retention):
+keep the latest three complete Gibbs candidate folders per target during fitting,
+separately from the three Cp folders. Baseline/corrected stages within one trial
+count as one candidate. Pin any older Cp/trial folder still required by a retained
+result. Only the user's explicit promotion decision reduces the active history
+to the selected compatible Cp/Gibbs pair; completing a trial does not trigger
+cleanup, acceptance, or installation. The trial runner does not prune folders.
+
 ## BCC Fe command
 
 From the repository root, using trusted local inputs:

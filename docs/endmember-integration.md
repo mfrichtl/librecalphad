@@ -5,6 +5,15 @@ separate, explicitly authorized application operation. Application reuses the
 existing [full-database review](endmember-implementation.md); it does not introduce
 a second scientific review stage, refit coefficients, or install anything live.
 
+On the user's explicit decision to promote fits into a named target thermodynamic
+dictionary, follow the [candidate retention policy](candidate-fitting.md#candidate-artifact-retention):
+retain one most recent selected compatible Cp/Gibbs pair for that target rather
+than the three-per-fit-type active history. Verify its lineage and pin any older
+source still required by retained review/application evidence until safe archival
+or consolidation. Planning, previews, and application APIs do not prune folders.
+Integration bundles, receipts, and backups are outside candidate-history cleanup;
+the promotion decision does not bypass scoped application or live-installation gates.
+
 ## APIs and input ownership
 
 `libreCalphad.databases.endmember_integration` provides:

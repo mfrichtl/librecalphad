@@ -490,6 +490,55 @@ conventions are not inferred; supply assessment-specific provenance explicitly.
 Saving duplicates the supplied input evidence in candidate/provenance snapshots;
 do not supply credentials or private paths as metadata.
 
+### Candidate artifact retention
+
+This is an **agent-managed workflow policy**, not automatic behavior of fitting,
+`save_candidate`, trial, or integration APIs. Keep generated candidates outside
+source inputs. This guidance update does not itself delete existing artifacts or
+authorize a retrospective sweep of result directories.
+
+- **During active fitting:** retain the **three most recent complete Cp candidate
+  folders and three most recent complete Gibbs-energy candidate folders per
+  target**, counted independently. If fewer exist, retain all of them. A target is
+  explicitly identified by its phase/ordered endmember and declared basis/reference
+  context, not inferred from an element name or directory prefix. Model revisions
+  for the same target/type are successive candidates, not extra retention quotas.
+- Use the recorded run sequence or creation chronology, not objective value,
+  convergence status, filesystem modification time, or lexical folder ordering.
+  Complete failed, non-converged, and all-fixed candidates occupy history slots
+  just like converged candidates. If chronology or ownership is ambiguous, ask.
+- Save every run in a new directory. Rotate older surplus folders only **after**
+  the new bundle has its completion manifest, no `.incomplete` marker, and verified
+  hashes. A failed/partial save must not evict prior candidates. Keep incomplete
+  evidence for separately scoped review/cleanup rather than silently deleting it.
+- **On the user's explicit promotion decision:** record the target thermodynamic
+  dictionary and selected Cp/Gibbs paths, then reduce that target's active candidate
+  history to **one most recent selected Cp folder and one most recent selected
+  Gibbs folder**. Verify that the Gibbs result derives from the retained Cp fit.
+  If the newest folders are incompatible or differ from the user's selection, ask
+  which pair to retain; never replace a selected fit merely to satisfy recency.
+  Baseline/corrected stages inside one Gibbs trial folder are one candidate, not
+  separate history slots. Convergence, a completed review, or a preview does not
+  trigger promotion cleanup or authorize live dictionary/registry installation.
+- Before any scoped cleanup, inventory the exact generated folders and dependencies
+  of retained candidates, trials, implementations, and integration receipts.
+  **Pin required older folders** until they can be safely archived or consolidated
+  with provenance, hashes, and downstream inputs still usable. Report these
+  exceptions to the normal count; never delete a required source just to meet it.
+  Consolidation must use new verified outputs, not edits to completed bundles or
+  automatic refitting. Remove surplus folders as whole bundles only, never selected
+  files within a retained hash-verified bundle.
+- Limit rotation to known generated fitting candidates for the active target/type.
+  Source datasets/models, live dictionaries/registries, unrelated targets, benchmark
+  experiments, scientific/audit reports, and integration receipts/backups are not
+  candidate-history cleanup targets. Ask before cleanup if scope, dependencies, or
+  archival safety cannot be established.
+
+See [thermochemical trials](thermochemical-trials.md) for Gibbs review and
+[staged integration](endmember-integration.md) for separately authorized transfer.
+Retention does not change numerical outcomes, scientific acceptance, immutable
+bundle contents, or existing API no-overwrite/failure-preservation contracts.
+
 ### Fit-quality statistics
 
 `build_fit_diagnostics(candidate, *, temperature_breaks=...,
