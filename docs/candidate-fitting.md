@@ -490,6 +490,10 @@ conventions are not inferred; supply assessment-specific provenance explicitly.
 Saving duplicates the supplied input evidence in candidate/provenance snapshots;
 do not supply credentials or private paths as metadata.
 
+The separate [fixed two-state energy baseline](thermochemical-trials.md#fixed-two-state-energy-baseline-in-memory)
+prepares named candidate coefficients for energy work and evaluates the two-state
+G/H/S/Cp contribution without refitting Cp, enabling export, or approving results.
+
 ### Candidate artifact retention
 
 This is an **agent-managed workflow policy**, not automatic behavior of fitting,
