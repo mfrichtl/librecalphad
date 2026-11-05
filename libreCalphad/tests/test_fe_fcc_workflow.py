@@ -130,6 +130,7 @@ def test_fcc_cli_saves_plots_and_diagnostics_without_changing_inputs(
     assert candidate["optimizer"]["success"] is None
     assert len(list((output / "plots").glob("*.png"))) == 3
     assert (output / "report.md").is_file()
+    assert (output / "report.html").is_file()
     assert (output / "diagnostics.json").is_file()
     assert (output / "manifest.json").is_file()
     assert not (output / ".incomplete").exists()
@@ -147,7 +148,7 @@ def test_fcc_cli_saves_plots_and_diagnostics_without_changing_inputs(
     ).hexdigest()
     assert str(workflow.fe) not in json.dumps(caller)
     message = capsys.readouterr().out
-    assert "not_optimized" in message and "report.md" in message
+    assert "not_optimized" in message and "report.md" in message and "report.html" in message
     assert "Unapproved candidate" in message
 
 

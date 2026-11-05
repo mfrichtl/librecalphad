@@ -245,8 +245,10 @@ URLs, and styles are inline. Open it directly in a browser or copy the HTML file
 alone for offline review; it needs no server, JavaScript, remote assets, or sibling
 plot files. Standalone PNGs remain in `plots/` and are hashed alongside the HTML
 in the completion manifest. Dynamic report text is HTML-escaped. Trial reports no
-longer generate `report.md`; the input Cp candidate bundle's Markdown report and
-existing completed trial bundles remain unchanged.
+longer generate `report.md`; input Cp candidate reports and existing completed
+trial bundles remain unchanged. Newly saved Cp candidates include both Markdown
+and standalone HTML reports; see the
+[candidate-fit guide](candidate-fitting.md#save-a-candidate-review-bundle).
 
 Absolute error metrics are not pooled across different outputs/units. Joint
 least-squares contributions are dimensionless after the declared residual scaling;

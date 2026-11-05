@@ -1,7 +1,9 @@
 """Explicit new-directory candidate bundles with a last-written completion manifest."""
 
+import base64
 import csv
 import hashlib
+import html
 from importlib.metadata import PackageNotFoundError, version
 import json
 from pathlib import Path
@@ -103,6 +105,113 @@ def _report(diagnostics):
     return "\n".join(lines)
 
 
+def _report_html(diagnostics: dict, plot_bytes: dict[str, bytes]) -> str:
+    """Render supplied diagnostics and PNGs only; no model evaluation or I/O."""
+    def show(value):
+        return html.escape(str(_display(value)))
+
+    def table(headings, rows):
+        return (
+            '<div class="table"><table><thead><tr>'
+            + "".join(f"<th>{show(value)}</th>" for value in headings)
+            + "</tr></thead><tbody>"
+            + "".join(
+                "<tr>" + "".join(f"<td>{show(value)}</td>" for value in row) + "</tr>"
+                for row in rows
+            )
+            + "</tbody></table></div>"
+        )
+
+    parts = [
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        '<title>Unapproved candidate-fit report</title><style>',
+        'body{font:15px system-ui,sans-serif;max-width:1300px;margin:2rem auto;'
+        'padding:1rem;color:#24323b}table{border-collapse:collapse;width:100%;'
+        'margin:1rem 0}td,th{border:1px solid #ccd3d8;padding:6px;text-align:left;'
+        'overflow-wrap:anywhere}.table{overflow-x:auto}img{max-width:100%;height:auto}'
+        'pre{white-space:pre-wrap;overflow-wrap:anywhere}.notice{background:#fff0c8;'
+        'padding:1rem}h2{margin-top:2rem}',
+        '</style></head><body><h1>Unapproved candidate-fit report</h1>',
+        '<p class="notice">Bundle completion is not convergence, acceptance, or '
+        'export approval. In-sample descriptive evidence only.</p>',
+        f'<p>Candidate outcome: <strong>{show(diagnostics["outcome"])}</strong>.</p>',
+        '<p>Numerically valid: ' + html.escape(str(diagnostics["numerically_valid"])) + '.</p>',
+        f'<p>Normalization declaration: {show(diagnostics["normalization_basis"])}</p>',
+        '<h2>Optimizer</h2><pre>'
+        + html.escape(json.dumps(diagnostics["optimizer"], indent=2, allow_nan=False))
+        + '</pre>',
+        f'<p>Reported objective: {show(diagnostics["objective"]["value"])}<br>'
+        'Recomputed objective from supplied rows: '
+        f'{show(diagnostics["objective_comparison"]["diagnostic_recomputed"])}</p>',
+        '<h2>Goodness of fit (unweighted, in-sample)</h2>',
+        '<p>Errors are predicted minus observed. Relative statistics exclude zeros. '
+        'Missing/nonfinite residuals are excluded from metrics; inspect counts. '
+        'Synthetic targets are not measurements.</p>',
+        table(
+            ["Scope", "Status", "Points", "Usable errors", "Bias", "MAE", "RMSE",
+             "Relative RMSE", "Zero violations"],
+            ([scope, summary["status"], summary["point_count"],
+              summary["absolute_error_count"],
+              (summary["absolute"] or {}).get("bias"),
+              (summary["absolute"] or {}).get("mae"),
+              (summary["absolute"] or {}).get("rmse"),
+              (summary["relative"] or {}).get("rmse"), summary["zero_violation_count"]]
+             for scope, summary in diagnostics["scopes"].items()),
+        ),
+        '<h2>Per-reference experimental residuals</h2>',
+        table(
+            ["Reference", "Points", "Relative RMSE", "Experimental objective fraction"],
+            ([row["reference"] or "Unknown reference", row["point_count"],
+              (row["relative"] or {}).get("rmse"), row["experimental_objective_fraction"]]
+             for row in diagnostics["by_reference"]),
+        ),
+        '<h2>Temperature-range experimental residuals</h2>',
+        '<p>Lower bounds are inclusive; upper bounds are exclusive. '
+        'None denotes an unbounded endpoint.</p>',
+        table(
+            ["Lower bound (K)", "Upper bound (K)", "Points", "Relative RMSE",
+             "Experimental objective fraction"],
+            ([str(row["lower_inclusive"]), str(row["upper_exclusive"]),
+              row["experimental"]["point_count"],
+              (row["experimental"]["relative"] or {}).get("rmse"),
+              row["experimental"]["experimental_objective_fraction"]]
+             for row in diagnostics["by_temperature"]),
+        ),
+        '<h2>Parameter review</h2>',
+        '<p>Only explicit configured bounds are checked; defaults are not inferred.</p>',
+        table(
+            ["Model", "Coefficient", "Value", "Requested mode", "Effective mode",
+             "Explicit-bound status"],
+            ([row["model"], row["parameter"], row["value"], row["requested_mode"],
+              row["effective_mode"], row["bound_status"]]
+             for row in diagnostics["parameters"]),
+        ),
+        '<h2>Review notes</h2><ul>'
+        + "".join(f"<li>{show(warning)}</li>" for warning in diagnostics["warnings"])
+        + '</ul><h2>Plots</h2>',
+    ]
+    for name, caption in (
+        ("plots/cp_fit.png", "Cp fit and low-temperature detail"),
+        ("plots/residuals.png", "Absolute and relative residuals"),
+        ("plots/parity.png", "Parity"),
+    ):
+        encoded = base64.b64encode(plot_bytes[name]).decode("ascii")
+        parts.append(
+            f'<figure><img alt="{html.escape(caption)}" '
+            f'src="data:image/png;base64,{encoded}">'
+            f'<figcaption>{html.escape(caption)}</figcaption></figure>'
+        )
+    parts += [
+        '<p>Lines join objective-row predictions, not a dense validation grid. '
+        'No uncertainties, independent validation, or model-selection scores are '
+        'inferred. The bundle retains candidate.json, diagnostics.json, provenance.json, '
+        'residuals.csv, and standalone plot files as evidence.</p>',
+        '</body></html>',
+    ]
+    return "\n".join(parts)
+
+
 def _write_residuals(path, points):
     fields = [
         "index", "temperature", "reference", "synthetic", "observed", "predicted",
@@ -126,7 +235,7 @@ def save_candidate(
     temperature_breaks: tuple[float, ...] = DEFAULT_TEMPERATURE_BREAKS,
     bound_proximity_fraction: float = 0.01,
 ) -> Path:
-    """Save an unapproved candidate, diagnostics, and plots in a NEW directory.
+    """Save a candidate, diagnostics, Markdown/standalone HTML, and plots.
 
     The parent must exist. An exclusive mkdir refuses existing directories, files,
     and symlinks. Failures retain a .incomplete marker and any written evidence;
@@ -157,9 +266,13 @@ def save_candidate(
     from libreCalphad.fitting.plots import render_fit_plots
 
     plots = render_fit_plots(diagnostics, directory / "plots")
+    (directory / "report.html").write_text(
+        _report_html(diagnostics, {name: (directory / name).read_bytes() for name in plots}),
+        encoding="utf-8",
+    )
     names = [
         "candidate.json", "diagnostics.json", "provenance.json",
-        "residuals.csv", "report.md", *plots,
+        "residuals.csv", "report.md", "report.html", *plots,
     ]
     manifest = {
         "schema_version": "1.0", "completion_status": "complete",

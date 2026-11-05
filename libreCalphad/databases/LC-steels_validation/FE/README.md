@@ -24,6 +24,11 @@ only into the requested candidate directory. It does not update `FE-params.json`
 `_fitted_params.json`, `_fit_diagnostics.json`, existing plots, registries, SER data,
 or databases. Inspect `report.md` even when the optimizer reports convergence.
 
+New candidate bundles also contain `report.html`: a standalone version with the
+same diagnostic scope and all three plots embedded. The BCC and FCC candidate
+drivers print both report paths. Neither format implies scientific acceptance;
+completed older bundles remain unchanged.
+
 Exit status is 0 for converged or valid all-fixed candidates, 1 for saved
 non-converged/invalid candidates, and 2 for input/operational errors. A failed save
 can leave an explicitly incomplete directory; retry in a new directory.

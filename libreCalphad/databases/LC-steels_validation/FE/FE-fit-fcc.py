@@ -195,7 +195,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(str(exc))
     print(f"FE FCC_A1 candidate: {candidate.outcome}; "
           f"objective={candidate.objective_value:g}")
-    print(f"Report: {args.output_dir / 'report.md'}")
+    print(f"Reports: {args.output_dir / 'report.html'} and {args.output_dir / 'report.md'}")
     print("Unapproved candidate; no assessment inputs, databases, "
           "or registries updated.")
     return 0 if candidate.outcome in ("converged", "not_optimized") else 1

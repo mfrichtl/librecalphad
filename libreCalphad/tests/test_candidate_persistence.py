@@ -1,8 +1,10 @@
 """Fit-review bundles are isolated, descriptive, and never assessment promotion."""
 
+import base64
 import csv
 from dataclasses import replace
 import hashlib
+from html.parser import HTMLParser
 import json
 import math
 from pathlib import Path
@@ -51,8 +53,9 @@ def candidate():
 
 
 @pytest.mark.parametrize("model_evaluations", [None, 43])
+@pytest.mark.parametrize("legacy_markdown_only", [False, True])
 def test_completed_bundles_load_with_or_without_measured_counts(
-    candidate, tmp_path, model_evaluations,
+    candidate, tmp_path, model_evaluations, legacy_markdown_only,
 ):
     from libreCalphad.fitting.unary_trial import _candidate
 
@@ -60,6 +63,20 @@ def test_completed_bundles_load_with_or_without_measured_counts(
         candidate.optimizer, model_evaluations=model_evaluations,
     ))
     bundle = save_candidate(candidate, tmp_path / "review")
+    if legacy_markdown_only:
+        # Construct a separate old-format fixture, writing its manifest last;
+        # never mutate the completed source bundle to emulate an older one.
+        source = bundle
+        bundle = tmp_path / "legacy"
+        bundle.mkdir()
+        manifest = json.loads((source / "manifest.json").read_text())
+        del manifest["files"]["report.html"]
+        for name in manifest["files"]:
+            target = bundle / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((source / name).read_bytes())
+        (bundle / "manifest.json").write_text(json.dumps(manifest))
+        assert not (bundle / "report.html").exists()
     before = {path.relative_to(bundle): path.read_bytes()
               for path in bundle.rglob("*") if path.is_file()}
     snapshot = _candidate(bundle)
@@ -261,7 +278,7 @@ def test_complete_bundle_contains_plots_metrics_snapshots_and_hashes(
         digest = hashlib.sha256((output / name).read_bytes()).hexdigest()
         assert digest == evidence["sha256"]
     assert set(manifest["files"]) == {
-        "candidate.json", "diagnostics.json", "provenance.json", "report.md",
+        "candidate.json", "diagnostics.json", "provenance.json", "report.md", "report.html",
         "residuals.csv", "plots/cp_fit.png", "plots/residuals.png", "plots/parity.png",
     }
     for name in ("cp_fit.png", "residuals.png", "parity.png"):
@@ -278,6 +295,88 @@ def test_complete_bundle_contains_plots_metrics_snapshots_and_hashes(
     assert "Unapproved" in text and "near_upper" in text
     assert "experimental" in text and "synthetic" in text
     assert "plots/residuals.png" in text
+
+
+class _HTMLReport(HTMLParser):
+    def __init__(self, text):
+        super().__init__()
+        self.elements = []
+        self.text = []
+        self.feed(text)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        self.elements.append((tag, dict(attrs)))
+
+    def handle_data(self, data):
+        self.text.append(data)
+
+
+def test_html_report_is_standalone_with_exact_saved_pngs(candidate, tmp_path):
+    output = save_candidate(candidate, tmp_path / "review")
+    text = (output / "report.html").read_text(encoding="utf-8")
+    parsed = _HTMLReport(text)
+    tags = [tag for tag, _ in parsed.elements]
+    assert text.startswith("<!doctype html>")
+    assert "style" in tags and "table" in tags
+    assert not set(tags) & {"script", "link", "iframe", "object", "embed"}
+    assert "@import" not in text and "url(" not in text
+    images = [attrs for tag, attrs in parsed.elements if tag == "img"]
+    assert len(images) == 3
+    for attrs, filename in zip(images, ("cp_fit.png", "residuals.png", "parity.png")):
+        assert attrs["alt"]
+        prefix, payload = attrs["src"].split(",", 1)
+        assert prefix == "data:image/png;base64"
+        assert base64.b64decode(payload, validate=True) == (output / "plots" / filename).read_bytes()
+    for _, attrs in parsed.elements:
+        assert not any(name.lower().startswith("on") for name in attrs)
+        assert "href" not in attrs
+        assert "src" not in attrs or attrs["src"].startswith("data:image/png;base64,")
+    visible = " ".join(parsed.text)
+    for section in (
+        "Optimizer", "Goodness of fit", "Per-reference", "Temperature-range",
+        "Parameter review", "Review notes", "Plots",
+    ):
+        assert section in visible
+    assert "experimental" in visible and "synthetic" in visible
+    assert "near_upper" in visible and "not_checked" in visible
+    assert "unapproved" in visible.lower()
+    assert candidate.provenance["normalization_basis"] in visible
+
+
+def test_html_report_escapes_dynamic_text(candidate, tmp_path):
+    payload = '<script>alert("x")</script><img src=x onerror="bad"> & text'
+    provenance = candidate.to_dict()["provenance"]
+    provenance["normalization_basis"] = payload
+    provenance["evaluation"]["reference"][0] = payload
+    candidate = replace(
+        candidate, coefficients={payload: {payload: 300.}}, provenance=provenance,
+        optimizer=replace(candidate.optimizer, message=payload, method=payload),
+    )
+    output = save_candidate(candidate, tmp_path / "escaped")
+    text = (output / "report.html").read_text(encoding="utf-8")
+    assert payload not in text
+    parsed = _HTMLReport(text)
+    assert payload in " ".join(parsed.text)
+    assert "script" not in [tag for tag, _ in parsed.elements]
+    assert len([tag for tag, _ in parsed.elements if tag == "img"]) == 3
+    assert all(not any(name.startswith("on") for name in attrs)
+               for _, attrs in parsed.elements)
+
+
+def test_html_report_retains_failed_nonfinite_and_partial_evidence(candidate, tmp_path):
+    candidate = replace(
+        candidate, objective_value=float("inf"),
+        optimizer=replace(candidate.optimizer, success=False, message="Iteration limit."),
+        predictions=[0., float("nan"), 18., 33., 46.5],
+    )
+    output = save_candidate(candidate, tmp_path / "partial")
+    parsed = _HTMLReport((output / "report.html").read_text(encoding="utf-8"))
+    visible = " ".join(parsed.text)
+    assert "invalid" in visible and "False" in visible
+    assert "Iteration limit." in visible and "Infinity" in visible
+    assert "partial" in visible
+    assert json.loads((output / "candidate.json").read_text()) == candidate.to_dict()
 
 
 @pytest.mark.parametrize("kind", [
@@ -302,12 +401,17 @@ def test_unsuccessful_fixed_and_unavailable_candidates_still_get_review_bundles(
         candidate = replace(candidate, provenance={})
     output = save_candidate(candidate, tmp_path / kind)
     assert (output / "manifest.json").is_file()
+    assert (output / "report.md").is_file()
+    html_report = (output / "report.html").read_text(encoding="utf-8")
+    assert candidate.outcome in html_report
+    assert html_report.count("data:image/png;base64,") == 3
     assert len(list((output / "plots").glob("*.png"))) == 3
     snapshot = json.loads((output / "candidate.json").read_text())
     assert snapshot == candidate.to_dict()
     report = json.loads((output / "diagnostics.json").read_text())
     if kind in ("invalid", "unavailable"):
         assert report["scopes"]["experimental"]["status"] == "unavailable"
+        assert "unavailable" in html_report
 
 
 @pytest.mark.parametrize("kind", ["directory", "file", "symlink", "dangling_symlink"])
@@ -339,7 +443,7 @@ def test_missing_parent_is_not_created(candidate, tmp_path):
     assert not (tmp_path / "missing").exists()
 
 
-@pytest.mark.parametrize("failure", ["json", "plots", "manifest"])
+@pytest.mark.parametrize("failure", ["json", "plots", "html", "manifest"])
 def test_failed_writes_preserve_evidence_and_cannot_look_complete(
     candidate, tmp_path, monkeypatch, failure
 ):
@@ -355,6 +459,15 @@ def test_failed_writes_preserve_evidence_and_cannot_look_complete(
 
     if failure in ("json", "manifest"):
         monkeypatch.setattr(persistence, "write_json_atomic", writer)
+    elif failure == "html":
+        original_write_text = Path.write_text
+
+        def fail_html(path, *args, **kwargs):
+            if path.name == "report.html":
+                raise OSError("Simulated HTML write failure")
+            return original_write_text(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "write_text", fail_html)
     else:
         def fail(*args):
             raise OSError("Simulated plot failure")
@@ -365,6 +478,9 @@ def test_failed_writes_preserve_evidence_and_cannot_look_complete(
     assert (output / ".incomplete").is_file()
     assert (output / "candidate.json").is_file()
     assert not (output / "manifest.json").exists()
+    if failure == "html":
+        assert (output / "report.md").is_file()
+        assert len(list((output / "plots").glob("*.png"))) == 3
     with pytest.raises(FileExistsError):
         save_candidate(candidate, output)
 
@@ -513,6 +629,8 @@ def test_documented_bundle_example(candidate, tmp_path, monkeypatch):
     namespace = {"candidate": candidate}
     exec(compile(example, "save-candidate-example", "exec"), namespace)
     assert (namespace["run_directory"] / "plots/cp_fit.png").is_file()
+    assert (namespace["run_directory"] / "report.md").is_file()
+    assert (namespace["run_directory"] / "report.html").is_file()
 
 
 def test_reference_colors_stay_consistent_when_zoom_omits_other_references(candidate):

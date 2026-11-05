@@ -470,13 +470,32 @@ candidate.json             # Canonical, complete CandidateFit.to_dict() snapshot
 diagnostics.json           # Optimizer facts, descriptive metrics, flags, point rows
 provenance.json            # Detached candidate provenance
 residuals.csv              # Aligned per-point values, masks, residuals, constraints
-report.md                  # Human-readable summary with embedded plot links
+report.md                  # Human-readable Markdown summary with plot links
+report.html                # Standalone HTML summary with all three PNGs embedded
 manifest.json              # Completion record, file SHA-256 hashes, software versions
 plots/
     cp_fit.png             # Full range and low-temperature detail
     residuals.png          # Signed absolute and relative residuals versus temperature
     parity.png             # Observed versus predicted Cp, with identity line
 ```
+
+Both reports contain the candidate status, optimizer diagnostics, reported and
+recomputed objectives, separate experimental/synthetic metrics, per-reference and
+temperature-range residuals, parameter-bound flags, and review limitations.
+The HTML report escapes dynamic text and uses inline styles and PNG data URLs;
+it needs no JavaScript, network access, or adjacent plot files to display. The
+standalone PNG files remain available for the Markdown report and other consumers.
+Both reports and all three PNGs are hashed in the completion manifest. HTML is
+assembled from the same supplied diagnostics and saved plots, without fitting,
+reconstructing models, reevaluating predictions, or changing candidate status.
+Unavailable evidence retains explicit placeholders in either format.
+
+Completed older bundles are immutable: do not add HTML to them or rewrite their
+manifests. To review an existing candidate in HTML, create a separate report-only
+directory from its hash-verified saved diagnostics and plot bytes, retain/copy the
+original Markdown and PNGs, and record source manifest/file hashes and the
+report-only role in a new manifest. Do not refit, reinterpret historical evidence,
+or count this report derivative as a new fitting candidate.
 
 All JSON is strict, with nonfinite numerical evidence encoded using the existing
 tags. CSV carries those tags as JSON text in a cell and unavailable values as blank

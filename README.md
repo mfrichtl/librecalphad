@@ -47,8 +47,8 @@ returning those candidates without writing or exporting results. See the
 [candidate-fit guide](docs/candidate-fitting.md) for types, outcome rules, adapter
 provenance, and synthetic examples. `save_candidate` explicitly writes a new review
 directory containing strict-JSON evidence, goodness-of-fit diagnostics, residuals,
-plots, and a human-readable report. Experimental observations and synthetic targets
-are summarized separately. Saved candidates remain unapproved. The
+plots, and both Markdown and standalone HTML reports. Experimental observations
+and synthetic targets are summarized separately. Saved candidates remain unapproved. The
 [BCC Fe driver](libreCalphad/databases/LC-steels_validation/FE/README.md#bcc-candidate-fit-driver)
 now uses this fit-only workflow with explicit input/output paths. Its former
 combined workflow is archived separately; the other combined FE scripts remain
