@@ -30,7 +30,8 @@ from libreCalphad.models._twostate import (
     _twostate_model_parameters,
 )
 from libreCalphad.models._heat_capacity_numerics import (
-    _prepare_parameter_scaling, _relative_residuals,
+    _prepare_parameter_scaling,
+    _relative_residuals,
 )
 from libreCalphad.databases.db_utils import load_database
 import matplotlib.pyplot as plt
@@ -85,13 +86,17 @@ def _symbolic_model_parameters(model, model_name="symbolic"):
             raise ValueError(
                 f"{model_name}.{name} requires a value and 'fit' or 'fix'."
             )
-        if (isinstance(instruction[0], (bool, np.bool_))
-                or not isinstance(instruction[0], Real)):
+        if isinstance(instruction[0], (bool, np.bool_)) or not isinstance(
+            instruction[0], Real
+        ):
             raise TypeError(
                 f"{model_name}.{name} must be a scalar numeric coefficient."
             )
-        modes = [item for item in instruction
-                 if isinstance(item, str) and item in ("fit", "fix")]
+        modes = [
+            item
+            for item in instruction
+            if isinstance(item, str) and item in ("fit", "fix")
+        ]
         if len(modes) != 1:
             raise ValueError(
                 f"{model_name}.{name} requires exactly one 'fit' or 'fix'."
@@ -101,7 +106,12 @@ def _symbolic_model_parameters(model, model_name="symbolic"):
 
 
 def _symbolic_Cp(
-    T_arr=0, variable_values=None, expression="", temp_bounds=(), *, coefficients=None,
+    T_arr=0,
+    variable_values=None,
+    expression="",
+    temp_bounds=(),
+    *,
+    coefficients=None,
 ):
     """Evaluate Cp with named coefficients, or the legacy positional vector.
 
@@ -117,12 +127,16 @@ def _symbolic_Cp(
     if coefficients is not None:
         if variable_values is not None:
             raise ValueError("Supply coefficients or variable_values, not both.")
-        missing = [str(symbol) for symbol in coefficient_symbols
-                   if str(symbol) not in coefficients]
+        missing = [
+            str(symbol)
+            for symbol in coefficient_symbols
+            if str(symbol) not in coefficients
+        ]
         if missing:
             raise ValueError(f"Missing symbolic Cp coefficients: {sorted(missing)}.")
-        substitutions = {symbol: coefficients[str(symbol)]
-                         for symbol in coefficient_symbols}
+        substitutions = {
+            symbol: coefficients[str(symbol)] for symbol in coefficient_symbols
+        }
     else:
         values = [] if variable_values is None else variable_values
         if len(values) != len(coefficient_symbols):
@@ -130,8 +144,9 @@ def _symbolic_Cp(
                 "variable_values must match the symbolic coefficient count."
             )
         substitutions = dict(zip(coefficient_symbols, values))
-    temperature_symbols = [symbol for symbol in expression.free_symbols
-                           if str(symbol) == "T"]
+    temperature_symbols = [
+        symbol for symbol in expression.free_symbols if str(symbol) == "T"
+    ]
 
     if len(temp_bounds) == 0:
         temp_bounds = (0, 10000)
@@ -149,7 +164,12 @@ def _symbolic_Cp(
 
 
 def _twostate_Cp(
-    T_arr=0, expression=None, symbols=None, *, coefficients=None, **kwargs,
+    T_arr=0,
+    expression=None,
+    symbols=None,
+    *,
+    coefficients=None,
+    **kwargs,
 ):
     """Return two-state Cp from a Gibbs difference supplied as expression.
 
@@ -160,11 +180,11 @@ def _twostate_Cp(
     Nonfinite evaluated Cp retains the legacy nan_to_num behavior.
     """
     # Following the approach from Becker2013
-    g0 = 1
-    g1 = 1
 
     expression = _bind_twostate_expression(
-        expression, coefficients=coefficients, parameters=kwargs,
+        expression,
+        coefficients=coefficients,
+        parameters=kwargs,
     )
 
     def _calc_twostate_Cp(temp, dE):
@@ -180,9 +200,9 @@ def _twostate_Cp(
         return np.float64(twostate_Cp.subs(T, temp))
 
     temperatures = np.asarray(T_arr, dtype=float)
-    ret_arr = np.array([
-        _calc_twostate_Cp(float(temp), expression) for temp in temperatures.flat
-    ]).reshape(temperatures.shape)
+    ret_arr = np.array(
+        [_calc_twostate_Cp(float(temp), expression) for temp in temperatures.flat]
+    ).reshape(temperatures.shape)
     ret_arr = np.nan_to_num(ret_arr)
     return ret_arr.item() if temperatures.ndim == 0 else ret_arr
 
@@ -338,10 +358,10 @@ def _xiong_Cp(T_arr=0, beta=0, p=0, Tc=0, Tn=0):
         elif tau <= 1:
             return (
                 0.63570895
-                / _D(p)
                 * (1 / p - 1)
-                * (2 * tau**3 + 2 / 3 * tau**9 + 2 / 5 * tau**15 + 2 / 7 * tau**21)
-            )
+                * (2 * tau**3 + 2 / 3 * tau**9 + 2 / 5 * tau**15)
+                + 2 / 7 * tau**21
+            ) / _D(p)
         else:
             return (
                 1
@@ -374,8 +394,11 @@ def _calc_RSE(model_array, Cp_array, x):
     """Return the relative-residual norm, treating observed zeros as constraints."""
     model_array, Cp_array = np.asarray(model_array), np.asarray(Cp_array)
     # Retain the legacy early exit before any arithmetic on invalid objectives.
-    if (not np.all(np.isfinite(model_array)) or not np.all(np.isfinite(Cp_array))
-            or np.any((Cp_array == 0) & (model_array != 0))):
+    if (
+        not np.all(np.isfinite(model_array))
+        or not np.all(np.isfinite(Cp_array))
+        or np.any((Cp_array == 0) & (model_array != 0))
+    ):
         return np.inf
     return _relative_residuals(model_array, Cp_array).norm()
 
@@ -383,15 +406,14 @@ def _calc_RSE(model_array, Cp_array, x):
 def _heat_capacity_residuals(x, arg_dict):
     """Evaluate residuals/masks on the exact prepared objective rows, in order."""
     return _relative_residuals(
-        _evaluate_heat_capacity(x, arg_dict), arg_dict["Cp_array"],
+        _evaluate_heat_capacity(x, arg_dict),
+        arg_dict["Cp_array"],
     )
 
 
 def _fit_heat_capacity(x, arg_dict):
     """Evaluate the unchanged relative-residual objective used by the optimizer."""
-    return _calc_RSE(
-        _evaluate_heat_capacity(x, arg_dict), arg_dict["Cp_array"], x
-    )
+    return _calc_RSE(_evaluate_heat_capacity(x, arg_dict), arg_dict["Cp_array"], x)
 
 
 def _evaluate_heat_capacity(x, arg_dict):
@@ -494,7 +516,8 @@ def _evaluate_heat_capacity(x, arg_dict):
             for name, instruction in _twostate_model_parameters(twostate_dict).items()
         }
         model_Cp += _twostate_Cp(
-            T_arr=temperature_array, expression=twostate_dict["expression"],
+            T_arr=temperature_array,
+            expression=twostate_dict["expression"],
             coefficients=coefficients,
         )
     if "linear" in list(models.keys()):
@@ -869,11 +892,11 @@ def _prepare_heat_capacity_fit(datasets, models):
 
 
 def _validate_heat_capacity_backend(optimizer_backend):
-    if (not isinstance(optimizer_backend, str)
-            or optimizer_backend not in ("nelder-mead", "least-squares")):
-        raise ValueError(
-            "optimizer_backend must be 'nelder-mead' or 'least-squares'."
-        )
+    if not isinstance(optimizer_backend, str) or optimizer_backend not in (
+        "nelder-mead",
+        "least-squares",
+    ):
+        raise ValueError("optimizer_backend must be 'nelder-mead' or 'least-squares'.")
 
 
 @dataclass
@@ -913,9 +936,12 @@ def _run_heat_capacity_least_squares(params, bounds, arg_dict, scaling):
     """Finite-vector TRF; no penalties, dropped constraints, or automatic retries."""
     initial = np.asarray(params if scaling is None else scaling.initial, dtype=float)
     windows = np.asarray(bounds if scaling is None else scaling.bounds, dtype=float)
-    if (not np.all(np.isfinite(initial)) or windows.shape != (len(params), 2)
-            or not np.all(windows[:, 0] < windows[:, 1])
-            or not np.all((initial >= windows[:, 0]) & (initial <= windows[:, 1]))):
+    if (
+        not np.all(np.isfinite(initial))
+        or windows.shape != (len(params), 2)
+        or not np.all(windows[:, 0] < windows[:, 1])
+        or not np.all((initial >= windows[:, 0]) & (initial <= windows[:, 1]))
+    ):
         raise ValueError(
             "least-squares requires finite initial coefficients within strict "
             "lower < upper bounds; use 'fix' rather than equal bounds."
@@ -941,8 +967,9 @@ def _run_heat_capacity_least_squares(params, bounds, arg_dict, scaling):
                         "least-squares cannot handle a violated exact zero-observation "
                         "constraint; no row was dropped or epsilon denominator used."
                     )
-                if (np.any(rows.nonfinite_inputs)
-                        or not np.all(np.isfinite(rows.values))):
+                if np.any(rows.nonfinite_inputs) or not np.all(
+                    np.isfinite(rows.values)
+                ):
                     raise ValueError(
                         "least-squares encountered nonfinite Cp/residuals."
                     )
@@ -959,14 +986,22 @@ def _run_heat_capacity_least_squares(params, bounds, arg_dict, scaling):
     settings = {
         "method": "trf",
         "options": {
-            "jac": "2-point", "loss": "linear", "x_scale": 1.0,
-            "ftol": 1e-8, "xtol": 1e-8, "gtol": 1e-8,
+            "jac": "2-point",
+            "loss": "linear",
+            "x_scale": 1.0,
+            "ftol": 1e-8,
+            "xtol": 1e-8,
+            "gtol": 1e-8,
             "max_nfev": 100 * len(params),
         },
     }
     result = least_squares(
-        residuals, x0=initial, bounds=(windows[:, 0], windows[:, 1]),
-        args=(arg_dict,), method=settings["method"], **settings["options"],
+        residuals,
+        x0=initial,
+        bounds=(windows[:, 0], windows[:, 1]),
+        args=(arg_dict,),
+        method=settings["method"],
+        **settings["options"],
     )
     reported_residuals = np.asarray(result.fun)
     if reported_residuals.shape != observed.shape:
@@ -974,35 +1009,43 @@ def _run_heat_capacity_least_squares(params, bounds, arg_dict, scaling):
             "least-squares returned residuals not aligned with objective rows."
         )
     cost = None if result.get("cost") is None else float(result.cost)
-    if (not np.all(np.isfinite(reported_residuals))
-            or np.any(reported_residuals[observed == 0] != 0)
-            or (cost is not None and not np.isfinite(cost))):
+    if (
+        not np.all(np.isfinite(reported_residuals))
+        or np.any(reported_residuals[observed == 0] != 0)
+        or (cost is not None and not np.isfinite(cost))
+    ):
         objective_value = np.inf
     else:
         with np.errstate(over="ignore", invalid="ignore"):
-            objective_value = np.sqrt(np.sum(np.square(
-                reported_residuals[observed != 0]
-            )))
+            objective_value = np.sqrt(
+                np.sum(np.square(reported_residuals[observed != 0]))
+            )
     evidence = {
-        "reported_cost": cost, "reported_residuals": reported_residuals.tolist(),
-        "reported_optimality": None if result.get("optimality") is None
+        "reported_cost": cost,
+        "reported_residuals": reported_residuals.tolist(),
+        "reported_optimality": None
+        if result.get("optimality") is None
         else float(result.optimality),
         "optimality_basis": "solver_coordinates",
-        "jacobian_evaluations": None if result.get("njev") is None
+        "jacobian_evaluations": None
+        if result.get("njev") is None
         else int(result.njev),
         "objective_conversion": "relative_residual_norm_from_reported_residuals",
     }
     diagnostics = {
-        "performed": True, "success": bool(result.success),
+        "performed": True,
+        "success": bool(result.success),
         "status": None if result.get("status") is None else int(result.status),
-        "message": str(result.message), "method": "trf",
+        "message": str(result.message),
+        "method": "trf",
         "iterations": None if result.get("nit") is None else int(result.nit),
         "evaluations": None if result.get("nfev") is None else int(result.nfev),
         "model_evaluations": model_evaluations,
     }
     return _HeatCapacityOptimizerResult(
         raw_result=_physical_heat_capacity_result(result, scaling),
-        objective_value=float(objective_value), diagnostics=diagnostics,
+        objective_value=float(objective_value),
+        diagnostics=diagnostics,
         settings=settings,
         parameter_scaling=None if scaling is None else scaling.evidence,
         backend_evidence=evidence,
@@ -1010,12 +1053,20 @@ def _run_heat_capacity_least_squares(params, bounds, arg_dict, scaling):
 
 
 def _run_heat_capacity_optimizer(
-    params, bounds, arg_dict, *, optimizer_backend, parameter_scales=None,
+    params,
+    bounds,
+    arg_dict,
+    *,
+    optimizer_backend,
+    parameter_scales=None,
 ):
     """Execute the selected backend without preparing data or updating models."""
     _validate_heat_capacity_backend(optimizer_backend)
     scaling = _prepare_parameter_scaling(
-        params, bounds, arg_dict["models"], parameter_scales,
+        params,
+        bounds,
+        arg_dict["models"],
+        parameter_scales,
     )
     if optimizer_backend == "least-squares" and len(params) > 0:
         return _run_heat_capacity_least_squares(params, bounds, arg_dict, scaling)
@@ -1041,9 +1092,11 @@ def _run_heat_capacity_optimizer(
             **settings,
         )
         diagnostics = {
-            "performed": True, "success": bool(min_fits.success),
+            "performed": True,
+            "success": bool(min_fits.success),
             "status": None if min_fits.get("status") is None else int(min_fits.status),
-            "message": str(min_fits.message), "method": "Nelder-Mead",
+            "message": str(min_fits.message),
+            "method": "Nelder-Mead",
             "iterations": None if min_fits.get("nit") is None else int(min_fits.nit),
             "evaluations": None if min_fits.get("nfev") is None else int(min_fits.nfev),
         }
@@ -1053,27 +1106,40 @@ def _run_heat_capacity_optimizer(
         min_fits = objective(params, arg_dict)
         settings = None
         diagnostics = {
-            "performed": False, "success": None, "status": None,
+            "performed": False,
+            "success": None,
+            "status": None,
             "message": "All parameters fixed; no optimization performed.",
-            "method": None, "iterations": 0, "evaluations": 1,
+            "method": None,
+            "iterations": 0,
+            "evaluations": 1,
         }
         objective_value = float(min_fits)
     diagnostics["model_evaluations"] = model_evaluations
     return _HeatCapacityOptimizerResult(
-        raw_result=min_fits, objective_value=objective_value,
-        diagnostics=diagnostics, settings=settings,
+        raw_result=min_fits,
+        objective_value=objective_value,
+        diagnostics=diagnostics,
+        settings=settings,
         parameter_scaling=None if scaling is None else scaling.evidence,
     )
 
 
 def _fit_heat_capacity_result(
-    datasets, models, *, optimizer_backend, parameter_scales=None,
+    datasets,
+    models,
+    *,
+    optimizer_backend,
+    parameter_scales=None,
 ):
     """Shared fit path; callers need not interpret a backend's raw result."""
     _validate_heat_capacity_backend(optimizer_backend)
     params, bounds, arg_dict = _prepare_heat_capacity_fit(datasets, models)
     result = _run_heat_capacity_optimizer(
-        params, bounds, arg_dict, optimizer_backend=optimizer_backend,
+        params,
+        bounds,
+        arg_dict,
+        optimizer_backend=optimizer_backend,
         parameter_scales=parameter_scales,
     )
     min_fits = result.raw_result
@@ -1103,16 +1169,18 @@ def _fit_heat_capacity_result(
                         param_list[0][j] = min_fits.x[param_list[-1][j]]
         if "symbolic" in model:
             symbolic_values = [
-                value[0]
-                for key, value in mdict.items()
-                if key in symbolic_parameters
+                value[0] for key, value in mdict.items() if key in symbolic_parameters
             ]
             models[model]["variable_values"] = symbolic_values
     return result, models
 
 
 def fit_heat_capacity(
-    datasets, models, verbose=False, *, optimizer_backend: str = "nelder-mead",
+    datasets,
+    models,
+    verbose=False,
+    *,
+    optimizer_backend: str = "nelder-mead",
     parameter_scales=None,
 ):
     """Fit Cp models and return the legacy ``(raw_result, models)`` pair.
@@ -1131,7 +1199,9 @@ def fit_heat_capacity(
     Two-state Gibbs-difference coefficients use the same named-binding policy.
     """
     result, fitted = _fit_heat_capacity_result(
-        datasets, models, optimizer_backend=optimizer_backend,
+        datasets,
+        models,
+        optimizer_backend=optimizer_backend,
         parameter_scales=parameter_scales,
     )
     if verbose:
@@ -1152,7 +1222,8 @@ def print_heat_capacity_fits(min_fits, model_dict):
         print(f"Model: {model}")
         if model == "two-state":
             expression = _bind_twostate_expression(
-                values["expression"], parameters=values,
+                values["expression"],
+                parameters=values,
             )
             out_str = "dE: "
             out_str += str(expression)
