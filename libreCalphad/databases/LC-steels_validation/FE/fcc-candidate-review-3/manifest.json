@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "completion_status": "complete",
+  "assessment_status": "unapproved",
+  "candidate_outcome": "converged",
+  "software_versions": {
+    "python": "3.12.16",
+    "libreCalphad": "0.1.0",
+    "numpy": "2.4.6",
+    "scipy": "1.18.1",
+    "pandas": "3.1.0",
+    "sympy": "1.14.0",
+    "symengine": "0.13.0",
+    "matplotlib": "3.11.2",
+    "pycalphad": "0.11.2"
+  },
+  "files": {
+    "candidate.json": {
+      "sha256": "e49d463fff7bda4360d2051820b4e51ce42e091d4964c0790f8edf3dd9689448"
+    },
+    "diagnostics.json": {
+      "sha256": "405882ec83b3844dc2b84d7c0fe166505acf75ab8ca96b0104584a9af49b6dd8"
+    },
+    "provenance.json": {
+      "sha256": "f7c3452b9f080dfdea0758992d77f90f6184dc5c043c2b8b5f481ccab2cd319f"
+    },
+    "residuals.csv": {
+      "sha256": "05fb1cc798e8347c3f1a96d16e1961d93949ba093c89ede9dab45033001d5a5b"
+    },
+    "report.md": {
+      "sha256": "f2ebcb34ff89b372d08fed11369c4f850237ca5635352cb02564cd44be847279"
+    },
+    "plots/cp_fit.png": {
+      "sha256": "a8006df045aec3098edc3b0362dbce25c1d5c7600d8c9694f3d331292019caf8"
+    },
+    "plots/residuals.png": {
+      "sha256": "88c7402c293458e049d552a73af9800d4e68e31880beec723efd5cfbb274c1ee"
+    },
+    "plots/parity.png": {
+      "sha256": "dd5ca2dc14badbe7f279d427b855b74c5df794a9df4168a270d7734b7bf9d737"
+    }
+  }
+}

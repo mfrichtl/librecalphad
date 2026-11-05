@@ -28,7 +28,7 @@
           <Constituent refid="VA"/>
         </Site>
       </ConstituentArray>
-      <Interval in="T" lower="0.0" upper="10000.0">2.57531051532679</Interval>
+      <Interval in="T" lower="0.0" upper="10000.0">2.58805611545453</Interval>
     </Parameter>
     <Parameter type="TC">
       <Order>0</Order>
@@ -40,7 +40,7 @@
           <Constituent refid="VA"/>
         </Site>
       </ConstituentArray>
-      <Interval in="T" lower="0.0" upper="10000.0">1045.35253953725</Interval>
+      <Interval in="T" lower="0.0" upper="10000.0">1042.28732444</Interval>
     </Parameter>
     <Parameter type="THETA">
       <Order>0</Order>
@@ -52,7 +52,7 @@
           <Constituent refid="VA"/>
         </Site>
       </ConstituentArray>
-      <Interval in="T" lower="0.0" upper="10000.0">5.68205827952035</Interval>
+      <Interval in="T" lower="0.0" upper="10000.0">5.68189217587031</Interval>
     </Parameter>
   </Phase>
   <Phase id="FCC_A1">

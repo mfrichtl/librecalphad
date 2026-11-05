@@ -1,0 +1,1742 @@
+{
+  "caller": {
+    "driver": "FE-fit-fcc.py (loaders/provenance) + inline fit_heat_capacity_candidate",
+    "run": {
+      "mode": "inline fit-only; backend/scales/bound changes applied in-memory, NOT via run_fcc_candidate_fit (driver main accepts none of them)",
+      "optimizer_backend": "least-squares",
+      "parameter_scales": {
+        "einstein": {
+          "theta": 300.0
+        },
+        "two-state": {
+          "a": 10000.0,
+          "b": 1.0
+        },
+        "melt": {
+          "b": 1e+20,
+          "c": 1e+40
+        },
+        "symbolic": {
+          "a": 0.001,
+          "b": 1e-13
+        }
+      },
+      "in_memory_model_changes": [
+        "einstein.theta: [309,'fix'] -> [309,'fit'] (default bounds (0,2500))",
+        "melt.c: initial -1.5e37 -> -5e39 (bounds kept [-1e41,-1e39]) to satisfy the TRF finite strictly-bounded pre-flight",
+        "melt.a is force-fixed by the fitter to liquid_Cp - 3R ~= 21.05 (not a supplied fit target)",
+        "symbolic.b: bounds [2e-13, 6e-13] -> [0, 6e-13] (initial 4e-13 unchanged, still strictly inside)"
+      ],
+      "rationale": "User-approved config/scales for fcc-candidate-review-2, plus the user-approved symbolic.b floor change for this run. Probe evidence (2026-11-03, in-memory, no writes): with all other fitted values frozen the objective has a visible minimum near b ~ 2e-13 (0.4372 at 2e-13; 0.5004 at 0; 0.5046 at 4e-13), and TRF refits with floors [0,6e-13], [-2e-13,2e-12], and [-4e-13,4e-12] all converge to the same interior optimum b ~= 1.505e-13, objective 0.436919 (vs 0.437224407 with the 2e-13 floor). Prior baselines fcc-candidate-review/ (not_converged, 0.48404) and fcc-candidate-review-2/ (converged, 0.43722) are not directly comparable; fcc-candidate-review-2/ is preserved untouched."
+    },
+    "target": {
+      "phase": "FCC_A1",
+      "constituent_array": [
+        [
+          "FE"
+        ],
+        [
+          "VA"
+        ]
+      ]
+    },
+    "selection": {
+      "phases": [
+        "FCC_A1"
+      ],
+      "components": [
+        "FE",
+        "VA"
+      ],
+      "output": "CPM",
+      "include_disabled": false
+    },
+    "dataset_count": 9,
+    "sources": [
+      {
+        "dataset": "FE-CPM-FCC_A1-Anderson1962.json",
+        "sha256": "6dd0081643e9827f805bb734e7099f83a4013b1eb0493225a2cddf7e30c9f570"
+      },
+      {
+        "dataset": "FE-CPM-FCC_A1-Awbery1940.json",
+        "sha256": "01b4b701a3a5e501c44f4d725d988322bd8fa676f7a9bf5d235b501f7772c068"
+      },
+      {
+        "dataset": "FE-CPM-FCC_A1-Bendick1982.json",
+        "sha256": "5bef8e8632d3f01d72edf4e78108366399d7c306c89efb4f4a39740cad1bfdda"
+      },
+      {
+        "dataset": "FE-CPM-FCC_A1-Braun1965.json",
+        "sha256": "9108a5950ec18d8830896829ffa8580be12011da9cc97f2c2c2706ae1cc2bafd"
+      },
+      {
+        "dataset": "FE-CPM-FCC_A1-Cezairliyan1974-specimen1.json",
+        "sha256": "f785e9e5beb85cb099148052ca53b3c84d3330e065e96784d0f9523c90220ab9"
+      },
+      {
+        "dataset": "FE-CPM-FCC_A1-Cezairliyan1974-specimen2.json",
+        "sha256": "7ebd4f9284153f0cf8ef0bb526dceadfee8e1909fa7be0c773a230a57362d179"
+      },
+      {
+        "dataset": "FE-CPM-FCC_A1-Dench1963.json",
+        "sha256": "c4c683e72984d3a464ff3f0dc0bd6a52b4e13939fc0f6e1bdd4fdfcc018368a6"
+      },
+      {
+        "dataset": "FE-CPM-FCC_A1-Hultgren1973.json",
+        "sha256": "1cb99f5d51c64220d04c57b941ed5db43cede23058866e6763811ec5528c4c75"
+      },
+      {
+        "dataset": "FE-CPM-FCC_A1-Wallace1960.json",
+        "sha256": "73d037ce72de9621f355f51a14bbf9243efcf387b404d7750c249cf7e96edd11"
+      }
+    ],
+    "models_source": {
+      "name": "FE-params.json",
+      "sha256": "101308bca0b1cdd2dcff2ddfa2fb9c7c996221e2764fac5355db73afe41e9bc1",
+      "note": "Base models input; the in_memory_model_changes above were applied to a deep copy used only for this fit."
+    },
+    "input_conversion": "T, P, site ratios, and CPM converted to floats only.",
+    "pressure_handling": "P retained as provenance; Cp models depend on T only."
+  },
+  "normalization_basis": "Cp on the supplied FE-VA experimental measurement basis; no unit or site-ratio conversion applied; normalization not independently verified",
+  "backend": "libreCalphad.models.heat_capacity.fit_heat_capacity",
+  "optimizer_backend": "least-squares",
+  "model_configuration": {
+    "einstein": {
+      "theta": [
+        309,
+        "fit"
+      ]
+    },
+    "xiong": {
+      "beta": [
+        0.7,
+        "fix"
+      ],
+      "p": [
+        0.25,
+        "fix"
+      ],
+      "Tn": [
+        67,
+        "fix"
+      ]
+    },
+    "symbolic": {
+      "expression": "a*T + b*T**4",
+      "a": [
+        0.005,
+        [
+          0.003,
+          0.007
+        ],
+        "fit"
+      ],
+      "b": [
+        4e-13,
+        [
+          0.0,
+          6e-13
+        ],
+        "fit"
+      ],
+      "temp_bounds": [
+        0,
+        1811
+      ]
+    },
+    "melt": {
+      "T_melt": [
+        1811,
+        "fix"
+      ],
+      "liquid_Cp": [
+        46,
+        "fix"
+      ],
+      "a": [
+        21,
+        [
+          10,
+          18
+        ],
+        "fit"
+      ],
+      "b": [
+        1e+20,
+        [
+          5e+18,
+          5e+21
+        ],
+        "fit"
+      ],
+      "c": [
+        -5e+39,
+        [
+          -1e+41,
+          -1e+39
+        ],
+        "fit"
+      ],
+      "solid_enthalpy": [
+        -16500.7186,
+        "fix"
+      ],
+      "solid_entropy": [
+        -113.528,
+        "fix"
+      ]
+    },
+    "offset": {
+      "HM": [
+        182.93191003867787,
+        "fix"
+      ],
+      "SM": [
+        -187.137574592977,
+        "fix"
+      ],
+      "HM_increment": 11.43284377993512,
+      "SM_increment": -46.94155666910831
+    },
+    "two-state": {
+      "expression": "a + b*T",
+      "a": [
+        15000,
+        [
+          -50000.0,
+          50000.0
+        ],
+        "fit"
+      ],
+      "b": [
+        -2.4952226,
+        [
+          -10,
+          10
+        ],
+        "fit"
+      ]
+    }
+  },
+  "fitted_model_configuration": {
+    "einstein": {
+      "theta": [
+        350.8665812334276,
+        "fit",
+        0
+      ]
+    },
+    "xiong": {
+      "beta": [
+        0.7,
+        "fix"
+      ],
+      "p": [
+        0.25,
+        "fix"
+      ],
+      "Tn": [
+        67,
+        "fix"
+      ]
+    },
+    "symbolic": {
+      "expression": "a*T + b*T**4",
+      "a": [
+        0.00568773981416745,
+        [
+          0.003,
+          0.007
+        ],
+        "fit",
+        6
+      ],
+      "b": [
+        1.5052533510950735e-13,
+        [
+          0.0,
+          6e-13
+        ],
+        "fit",
+        5
+      ],
+      "temp_bounds": [
+        0,
+        1811
+      ],
+      "variable_values": [
+        0.00568773981416745,
+        1.5052533510950735e-13
+      ]
+    },
+    "melt": {
+      "T_melt": [
+        1811,
+        "fix"
+      ],
+      "liquid_Cp": [
+        46,
+        "fix"
+      ],
+      "a": [
+        21.056584,
+        "fix"
+      ],
+      "b": [
+        3.113607779245895e+20,
+        [
+          5e+18,
+          5e+21
+        ],
+        "fit",
+        3
+      ],
+      "c": [
+        -2.0568419020932516e+40,
+        [
+          -1e+41,
+          -1e+39
+        ],
+        "fit",
+        4
+      ],
+      "solid_enthalpy": [
+        -16500.7186,
+        "fix"
+      ],
+      "solid_entropy": [
+        -113.528,
+        "fix"
+      ]
+    },
+    "offset": {
+      "HM": [
+        182.93191003867787,
+        "fix"
+      ],
+      "SM": [
+        -187.137574592977,
+        "fix"
+      ],
+      "HM_increment": 11.43284377993512,
+      "SM_increment": -46.94155666910831
+    },
+    "two-state": {
+      "expression": "T*b + a",
+      "a": [
+        9162.395751904929,
+        [
+          -50000.0,
+          50000.0
+        ],
+        "fit",
+        2
+      ],
+      "b": [
+        -3.7339031193749133,
+        [
+          -10,
+          10
+        ],
+        "fit",
+        1
+      ],
+      "symbols": [
+        "b",
+        "a"
+      ]
+    }
+  },
+  "input_data": {
+    "format": "espei_cpm",
+    "datasets": [
+      {
+        "components": [
+          "FE",
+          "VA"
+        ],
+        "phases": [
+          "FCC_A1"
+        ],
+        "solver": {
+          "mode": "manual",
+          "sublattice_site_ratios": [
+            1.0,
+            1.0
+          ],
+          "sublattice_configurations": [
+            [
+              "FE",
+              "VA"
+            ]
+          ]
+        },
+        "conditions": {
+          "P": 101325.0,
+          "T": [
+            1184.0,
+            1200.0,
+            1300.0,
+            1400.0,
+            1500.0,
+            1600.0,
+            1665.0
+          ]
+        },
+        "output": "CPM",
+        "values": [
+          [
+            [
+              34.038684
+            ],
+            [
+              33.91308
+            ],
+            [
+              34.792308
+            ],
+            [
+              35.420328000000005
+            ],
+            [
+              36.048348
+            ],
+            [
+              36.676368
+            ],
+            [
+              37.095048
+            ]
+          ]
+        ],
+        "reference": "Anderson1962"
+      },
+      {
+        "components": [
+          "FE",
+          "VA"
+        ],
+        "phases": [
+          "FCC_A1"
+        ],
+        "solver": {
+          "mode": "manual",
+          "sublattice_site_ratios": [
+            1.0,
+            1.0
+          ],
+          "sublattice_configurations": [
+            [
+              "FE",
+              "VA"
+            ]
+          ]
+        },
+        "conditions": {
+          "P": 101325.0,
+          "T": [
+            1193.15,
+            1203.15,
+            1213.15,
+            1223.15
+          ]
+        },
+        "output": "CPM",
+        "values": [
+          [
+            [
+              32.032222902
+            ],
+            [
+              32.499846594
+            ],
+            [
+              32.967470285999994
+            ],
+            [
+              32.032222902
+            ]
+          ]
+        ],
+        "reference": "Awbery1940"
+      },
+      {
+        "components": [
+          "FE",
+          "VA"
+        ],
+        "phases": [
+          "FCC_A1"
+        ],
+        "solver": {
+          "mode": "manual",
+          "sublattice_site_ratios": [
+            1.0,
+            1.0
+          ],
+          "sublattice_configurations": [
+            [
+              "FE",
+              "VA"
+            ]
+          ]
+        },
+        "conditions": {
+          "P": 101325.0,
+          "T": [
+            0.0,
+            160.0,
+            200.0,
+            250.0,
+            300.0,
+            350.0,
+            400.0,
+            450.0,
+            500.0,
+            550.0,
+            600.0,
+            650.0,
+            700.0,
+            750.0,
+            800.0,
+            850.0,
+            900.0,
+            950.0,
+            975.0,
+            1000.0,
+            1025.0,
+            1041.0,
+            1075.0,
+            1100.0,
+            1125.0,
+            1150.0,
+            1184.0,
+            1200.0,
+            1250.0,
+            1300.0,
+            1350.0,
+            1400.0,
+            1450.0,
+            1500.0,
+            1550.0,
+            1600.0,
+            1665.0,
+            1700.0,
+            1750.0,
+            1807.0
+          ]
+        },
+        "output": "CPM",
+        "values": [
+          [
+            [
+              0.0
+            ],
+            [
+              18.82
+            ],
+            [
+              21.9
+            ],
+            [
+              25.08
+            ],
+            [
+              27.7
+            ],
+            [
+              29.7
+            ],
+            [
+              31.1
+            ],
+            [
+              31.97
+            ],
+            [
+              32.46
+            ],
+            [
+              32.69
+            ],
+            [
+              32.74
+            ],
+            [
+              32.71
+            ],
+            [
+              32.61
+            ],
+            [
+              32.49
+            ],
+            [
+              32.38
+            ],
+            [
+              32.28
+            ],
+            [
+              32.2
+            ],
+            [
+              32.14
+            ],
+            [
+              32.11
+            ],
+            [
+              32.09
+            ],
+            [
+              32.08
+            ],
+            [
+              32.08
+            ],
+            [
+              32.08
+            ],
+            [
+              32.09
+            ],
+            [
+              32.09
+            ],
+            [
+              32.11
+            ],
+            [
+              32.14
+            ],
+            [
+              32.15
+            ],
+            [
+              32.2
+            ],
+            [
+              32.27
+            ],
+            [
+              32.35
+            ],
+            [
+              32.45
+            ],
+            [
+              32.54
+            ],
+            [
+              32.66
+            ],
+            [
+              32.78
+            ],
+            [
+              32.9
+            ],
+            [
+              33.08
+            ],
+            [
+              33.19
+            ],
+            [
+              33.33
+            ],
+            [
+              33.5
+            ]
+          ]
+        ],
+        "reference": "Bendick1982"
+      },
+      {
+        "disabled": false,
+        "components": [
+          "FE",
+          "VA"
+        ],
+        "phases": [
+          "FCC_A1"
+        ],
+        "solver": {
+          "mode": "manual",
+          "sublattice_site_ratios": [
+            1.0,
+            1.0
+          ],
+          "sublattice_configurations": [
+            [
+              "FE",
+              "VA"
+            ]
+          ]
+        },
+        "conditions": {
+          "P": 101325.0,
+          "T": [
+            1183.0257038548066,
+            1200.2348497239511,
+            1299.703120322679,
+            1399.9268602042357,
+            1502.33368411632,
+            1601.111292846187,
+            1665.3965442218016
+          ]
+        },
+        "output": "CPM",
+        "values": [
+          [
+            [
+              33.29622158704098
+            ],
+            [
+              33.44758813468832
+            ],
+            [
+              34.16976743026259
+            ],
+            [
+              34.922917755688395
+            ],
+            [
+              35.48849760119986
+            ],
+            [
+              36.39785975428732
+            ],
+            [
+              36.75517008366329
+            ]
+          ]
+        ],
+        "reference": "Braun1965"
+      },
+      {
+        "components": [
+          "FE",
+          "VA"
+        ],
+        "phases": [
+          "FCC_A1"
+        ],
+        "solver": {
+          "mode": "manual",
+          "sublattice_site_ratios": [
+            1.0,
+            1.0
+          ],
+          "sublattice_configurations": [
+            [
+              "FE",
+              "VA"
+            ]
+          ]
+        },
+        "output": "CPM",
+        "reference": "Cezairliyan1974",
+        "conditions": {
+          "P": 101325.0,
+          "T": [
+            1500.0,
+            1520.0,
+            1540.0,
+            1560.0,
+            1580.0,
+            1600.0,
+            1620.0,
+            1640.0,
+            1660.0
+          ]
+        },
+        "values": [
+          [
+            [
+              35.87
+            ],
+            [
+              36.12
+            ],
+            [
+              36.37
+            ],
+            [
+              36.62
+            ],
+            [
+              36.88
+            ],
+            [
+              37.14
+            ],
+            [
+              37.4
+            ],
+            [
+              37.67
+            ],
+            [
+              37.94
+            ]
+          ]
+        ],
+        "comment": "Table A-1, specimen 1"
+      },
+      {
+        "components": [
+          "FE",
+          "VA"
+        ],
+        "phases": [
+          "FCC_A1"
+        ],
+        "solver": {
+          "mode": "manual",
+          "sublattice_site_ratios": [
+            1.0,
+            1.0
+          ],
+          "sublattice_configurations": [
+            [
+              "FE",
+              "VA"
+            ]
+          ]
+        },
+        "output": "CPM",
+        "reference": "Cezairliyan1974",
+        "conditions": {
+          "P": 101325.0,
+          "T": [
+            1500.0,
+            1520.0,
+            1540.0,
+            1560.0,
+            1580.0,
+            1600.0,
+            1620.0,
+            1640.0,
+            1660.0
+          ]
+        },
+        "values": [
+          [
+            [
+              36.38
+            ],
+            [
+              36.62
+            ],
+            [
+              36.85
+            ],
+            [
+              37.08
+            ],
+            [
+              37.31
+            ],
+            [
+              37.54
+            ],
+            [
+              37.78
+            ],
+            [
+              38.01
+            ],
+            [
+              38.27
+            ]
+          ]
+        ],
+        "comment": "Table A-1, specimen 2"
+      },
+      {
+        "components": [
+          "FE",
+          "VA"
+        ],
+        "phases": [
+          "FCC_A1"
+        ],
+        "solver": {
+          "mode": "manual",
+          "sublattice_site_ratios": [
+            1.0,
+            1.0
+          ],
+          "sublattice_configurations": [
+            [
+              "FE",
+              "VA"
+            ]
+          ]
+        },
+        "conditions": {
+          "P": 101325.0,
+          "T": [
+            1198.3758027632646,
+            1223.0470594407427,
+            1247.736832522212,
+            1273.928285967343,
+            1323.2985739282858,
+            1372.6873782932194,
+            1424.3055576986578,
+            1474.4220567404338,
+            1524.557072186201,
+            1574.673571227977,
+            1624.053117390915
+          ]
+        },
+        "output": "CPM",
+        "values": [
+          [
+            [
+              34.72592805142622
+            ],
+            [
+              34.87535648706783
+            ],
+            [
+              35.08711460481365
+            ],
+            [
+              35.32964994121042
+            ],
+            [
+              35.72200133564994
+            ],
+            [
+              36.176682412193664
+            ],
+            [
+              36.59961721408357
+            ],
+            [
+              36.99177479732253
+            ],
+            [
+              37.44626206266568
+            ],
+            [
+              37.83841964590463
+            ],
+            [
+              38.26193588139626
+            ]
+          ]
+        ],
+        "reference": "Dench1963",
+        "comments": "Data taken from Orr1963"
+      },
+      {
+        "components": [
+          "FE",
+          "VA"
+        ],
+        "phases": [
+          "FCC_A1"
+        ],
+        "solver": {
+          "mode": "manual",
+          "sublattice_site_ratios": [
+            1.0,
+            1.0
+          ],
+          "sublattice_configurations": [
+            [
+              "FE",
+              "VA"
+            ]
+          ]
+        },
+        "conditions": {
+          "P": 101325.0,
+          "T": [
+            1184.0,
+            1200.0,
+            1300.0,
+            1400.0,
+            1500.0,
+            1600.0,
+            1665.0
+          ]
+        },
+        "output": "CPM",
+        "values": [
+          [
+            [
+              33.89
+            ],
+            [
+              34.017
+            ],
+            [
+              34.852
+            ],
+            [
+              35.691
+            ],
+            [
+              36.525
+            ],
+            [
+              37.364
+            ],
+            [
+              37.907
+            ]
+          ]
+        ],
+        "reference": "Hultgren1973"
+      },
+      {
+        "components": [
+          "FE",
+          "VA"
+        ],
+        "phases": [
+          "FCC_A1"
+        ],
+        "solver": {
+          "mode": "manual",
+          "sublattice_site_ratios": [
+            1.0,
+            1.0
+          ],
+          "sublattice_configurations": [
+            [
+              "FE",
+              "VA"
+            ]
+          ]
+        },
+        "conditions": {
+          "P": 101325.0,
+          "T": [
+            1173.15,
+            1223.15,
+            1273.15,
+            1323.15
+          ]
+        },
+        "output": "CPM",
+        "values": [
+          [
+            [
+              33.435093978
+            ],
+            [
+              33.902717669999994
+            ],
+            [
+              34.37034136199999
+            ],
+            [
+              35.071776899999996
+            ]
+          ]
+        ],
+        "reference": "Wallace1960"
+      }
+    ]
+  },
+  "evaluation": {
+    "scope": "legacy_objective_rows",
+    "status": "evaluated",
+    "temperature": [
+      0.0,
+      160.0,
+      200.0,
+      250.0,
+      300.0,
+      350.0,
+      400.0,
+      450.0,
+      500.0,
+      550.0,
+      600.0,
+      650.0,
+      700.0,
+      750.0,
+      800.0,
+      850.0,
+      900.0,
+      950.0,
+      975.0,
+      1000.0,
+      1025.0,
+      1041.0,
+      1075.0,
+      1100.0,
+      1125.0,
+      1150.0,
+      1173.15,
+      1183.0257038548066,
+      1184.0,
+      1184.0,
+      1184.0,
+      1193.15,
+      1198.3758027632646,
+      1200.0,
+      1200.0,
+      1200.0,
+      1200.2348497239511,
+      1203.15,
+      1213.15,
+      1223.0470594407427,
+      1223.15,
+      1223.15,
+      1247.736832522212,
+      1250.0,
+      1273.15,
+      1273.928285967343,
+      1299.703120322679,
+      1300.0,
+      1300.0,
+      1300.0,
+      1323.15,
+      1323.2985739282858,
+      1350.0,
+      1372.6873782932194,
+      1399.9268602042357,
+      1400.0,
+      1400.0,
+      1400.0,
+      1424.3055576986578,
+      1450.0,
+      1474.4220567404338,
+      1500.0,
+      1500.0,
+      1500.0,
+      1500.0,
+      1500.0,
+      1502.33368411632,
+      1520.0,
+      1520.0,
+      1524.557072186201,
+      1540.0,
+      1540.0,
+      1550.0,
+      1560.0,
+      1560.0,
+      1574.673571227977,
+      1580.0,
+      1580.0,
+      1600.0,
+      1600.0,
+      1600.0,
+      1600.0,
+      1600.0,
+      1601.111292846187,
+      1620.0,
+      1620.0,
+      1624.053117390915,
+      1640.0,
+      1640.0,
+      1660.0,
+      1660.0,
+      1665.0,
+      1665.0,
+      1665.0,
+      1665.3965442218016,
+      1700.0,
+      1750.0,
+      1807.0,
+      1821.0,
+      1831.0,
+      1841.0,
+      1851.0,
+      1861.0,
+      1961.0,
+      2061.0,
+      2161.0,
+      2261.0,
+      2361.0,
+      2361.0
+    ],
+    "observed_Cp": [
+      0.0,
+      18.82,
+      21.9,
+      25.08,
+      27.7,
+      29.7,
+      31.1,
+      31.97,
+      32.46,
+      32.69,
+      32.74,
+      32.71,
+      32.61,
+      32.49,
+      32.38,
+      32.28,
+      32.2,
+      32.14,
+      32.11,
+      32.09,
+      32.08,
+      32.08,
+      32.08,
+      32.09,
+      32.09,
+      32.11,
+      33.435093978,
+      33.29622158704098,
+      34.038684,
+      33.89,
+      32.14,
+      32.032222902,
+      34.72592805142622,
+      33.91308,
+      32.15,
+      34.017,
+      33.44758813468832,
+      32.499846594,
+      32.967470285999994,
+      34.87535648706783,
+      33.902717669999994,
+      32.032222902,
+      35.08711460481365,
+      32.2,
+      34.37034136199999,
+      35.32964994121042,
+      34.16976743026259,
+      34.792308,
+      34.852,
+      32.27,
+      35.071776899999996,
+      35.72200133564994,
+      32.35,
+      36.176682412193664,
+      34.922917755688395,
+      32.45,
+      35.420328000000005,
+      35.691,
+      36.59961721408357,
+      32.54,
+      36.99177479732253,
+      32.66,
+      36.38,
+      36.048348,
+      35.87,
+      36.525,
+      35.48849760119986,
+      36.12,
+      36.62,
+      37.44626206266568,
+      36.37,
+      36.85,
+      32.78,
+      36.62,
+      37.08,
+      37.83841964590463,
+      37.31,
+      36.88,
+      36.676368,
+      37.364,
+      37.54,
+      37.14,
+      32.9,
+      36.39785975428732,
+      37.78,
+      37.4,
+      38.26193588139626,
+      37.67,
+      38.01,
+      37.94,
+      38.27,
+      37.907,
+      37.095048,
+      33.08,
+      36.75517008366329,
+      33.19,
+      33.33,
+      33.5,
+      36.0,
+      38.5,
+      41.0,
+      43.5,
+      46.0,
+      46.0,
+      46.0,
+      46.0,
+      46.0,
+      46.0,
+      46.0
+    ],
+    "reference": [
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "Wallace1960",
+      "Braun1965",
+      "Anderson1962",
+      "Hultgren1973",
+      "Bendick1982",
+      "Awbery1940",
+      "Dench1963",
+      "Anderson1962",
+      "Bendick1982",
+      "Hultgren1973",
+      "Braun1965",
+      "Awbery1940",
+      "Awbery1940",
+      "Dench1963",
+      "Wallace1960",
+      "Awbery1940",
+      "Dench1963",
+      "Bendick1982",
+      "Wallace1960",
+      "Dench1963",
+      "Braun1965",
+      "Anderson1962",
+      "Hultgren1973",
+      "Bendick1982",
+      "Wallace1960",
+      "Dench1963",
+      "Bendick1982",
+      "Dench1963",
+      "Braun1965",
+      "Bendick1982",
+      "Anderson1962",
+      "Hultgren1973",
+      "Dench1963",
+      "Bendick1982",
+      "Dench1963",
+      "Bendick1982",
+      "Cezairliyan1974",
+      "Anderson1962",
+      "Cezairliyan1974",
+      "Hultgren1973",
+      "Braun1965",
+      "Cezairliyan1974",
+      "Cezairliyan1974",
+      "Dench1963",
+      "Cezairliyan1974",
+      "Cezairliyan1974",
+      "Bendick1982",
+      "Cezairliyan1974",
+      "Cezairliyan1974",
+      "Dench1963",
+      "Cezairliyan1974",
+      "Cezairliyan1974",
+      "Anderson1962",
+      "Hultgren1973",
+      "Cezairliyan1974",
+      "Cezairliyan1974",
+      "Bendick1982",
+      "Braun1965",
+      "Cezairliyan1974",
+      "Cezairliyan1974",
+      "Dench1963",
+      "Cezairliyan1974",
+      "Cezairliyan1974",
+      "Cezairliyan1974",
+      "Cezairliyan1974",
+      "Hultgren1973",
+      "Anderson1962",
+      "Bendick1982",
+      "Braun1965",
+      "Bendick1982",
+      "Bendick1982",
+      "Bendick1982",
+      "melt",
+      "melt",
+      "melt",
+      "melt",
+      "melt",
+      "melt",
+      "melt",
+      "melt",
+      "melt",
+      "melt",
+      "melt"
+    ],
+    "synthetic": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "retained_experimental_points": 98,
+    "synthetic_points": 11,
+    "recomputed_objective": 0.43691900675250883,
+    "model_evaluations": 1
+  },
+  "optimizer_settings": {
+    "method": "trf",
+    "options": {
+      "jac": "2-point",
+      "loss": "linear",
+      "x_scale": 1.0,
+      "ftol": 1e-08,
+      "xtol": 1e-08,
+      "gtol": 1e-08,
+      "max_nfev": 700
+    }
+  },
+  "parameter_scaling": {
+    "convention": "physical = scale * optimizer",
+    "parameters": {
+      "einstein": {
+        "theta": {
+          "scale": 300.0,
+          "physical_initial": 309.0,
+          "physical_bounds": [
+            0.0,
+            2500.0
+          ],
+          "optimizer_initial": 1.03,
+          "optimizer_bounds": [
+            0.0,
+            8.333333333333334
+          ],
+          "optimizer_final": 1.169555270778092
+        }
+      },
+      "two-state": {
+        "b": {
+          "scale": 1.0,
+          "physical_initial": -2.4952226,
+          "physical_bounds": [
+            -10.0,
+            10.0
+          ],
+          "optimizer_initial": -2.4952226,
+          "optimizer_bounds": [
+            -10.0,
+            10.0
+          ],
+          "optimizer_final": -3.7339031193749133
+        },
+        "a": {
+          "scale": 10000.0,
+          "physical_initial": 15000.0,
+          "physical_bounds": [
+            -50000.0,
+            50000.0
+          ],
+          "optimizer_initial": 1.5,
+          "optimizer_bounds": [
+            -5.0,
+            5.0
+          ],
+          "optimizer_final": 0.9162395751904929
+        }
+      },
+      "melt": {
+        "b": {
+          "scale": 1e+20,
+          "physical_initial": 1e+20,
+          "physical_bounds": [
+            5e+18,
+            5e+21
+          ],
+          "optimizer_initial": 1.0,
+          "optimizer_bounds": [
+            0.05,
+            50.0
+          ],
+          "optimizer_final": 3.1136077792458954
+        },
+        "c": {
+          "scale": 1e+40,
+          "physical_initial": -5e+39,
+          "physical_bounds": [
+            -1e+41,
+            -1e+39
+          ],
+          "optimizer_initial": -0.5,
+          "optimizer_bounds": [
+            -10.0,
+            -0.09999999999999999
+          ],
+          "optimizer_final": -2.0568419020932516
+        }
+      },
+      "symbolic": {
+        "b": {
+          "scale": 1e-13,
+          "physical_initial": 4e-13,
+          "physical_bounds": [
+            0.0,
+            6e-13
+          ],
+          "optimizer_initial": 4.0,
+          "optimizer_bounds": [
+            0.0,
+            5.999999999999999
+          ],
+          "optimizer_final": 1.5052533510950734
+        },
+        "a": {
+          "scale": 0.001,
+          "physical_initial": 0.005,
+          "physical_bounds": [
+            0.003,
+            0.007
+          ],
+          "optimizer_initial": 5.0,
+          "optimizer_bounds": [
+            3.0,
+            7.0
+          ],
+          "optimizer_final": 5.6877398141674504
+        }
+      }
+    }
+  },
+  "optimizer_evidence": {
+    "reported_cost": 0.09544910923079944,
+    "reported_residuals": [
+      0.0,
+      -0.016533493774185705,
+      0.011071957237361697,
+      0.021318610005748338,
+      0.015192652795596125,
+      0.003852263804537114,
+      -0.0069442140808674705,
+      -0.014109757540905776,
+      -0.01804169053261147,
+      -0.019176889095749317,
+      -0.017690152507818777,
+      -0.015110346270933476,
+      -0.010814703642560035,
+      -0.005758454791356684,
+      -0.0005516923831697026,
+      0.004957240490186661,
+      0.010521193096093312,
+      0.016149638750284516,
+      0.019221109488915644,
+      0.022143078239338053,
+      0.024909539479857603,
+      0.026558805483585204,
+      0.03027298628233072,
+      0.03285968776850629,
+      0.035914111503020076,
+      0.038464690048818126,
+      0.0002705770583493512,
+      0.005746149163967804,
+      -0.016064604275143758,
+      -0.011747830879512085,
+      0.04206179251690527,
+      0.046844441868345396,
+      -0.033679724307533715,
+      -0.010300857717736703,
+      0.0439734428662451,
+      -0.013324332300033057,
+      0.0035047775066497444,
+      0.03317739540486898,
+      0.01991899352340688,
+      -0.034550607027574315,
+      -0.006838432196608752,
+      0.051156403879501475,
+      -0.037007012422353436,
+      0.049679812758215675,
+      -0.013259060363937486,
+      -0.03994099639586671,
+      -0.003481712257434818,
+      -0.021267957482742402,
+      -0.022944259361599814,
+      0.05523231089958217,
+      -0.02557386267452276,
+      -0.043288387055518386,
+      0.06093547798463514,
+      -0.04776913995586167,
+      -0.009083759214454642,
+      0.06644420913885564,
+      -0.02298717881562633,
+      -0.030396610166264153,
+      -0.050528975923962646,
+      0.07273209613114562,
+      -0.05224303350969335,
+      0.07847340676193111,
+      -0.031804797557870704,
+      -0.022897208359044106,
+      -0.01803898899234266,
+      -0.035648419853670975,
+      -0.0070561972839847786,
+      -0.02121204702211992,
+      -0.03457616434841539,
+      -0.055072751203429963,
+      -0.024272405297223718,
+      -0.03698201847109988,
+      0.08465079662127427,
+      -0.02722214733721868,
+      -0.039290049500780716,
+      -0.055868338660187644,
+      -0.0415017842315165,
+      -0.030326235620332997,
+      -0.021098387573554086,
+      -0.039113698395629413,
+      -0.043618652819773555,
+      -0.03331836905908187,
+      0.09126309340868394,
+      -0.01339076478375153,
+      -0.04589460318297743,
+      -0.03620048417788462,
+      -0.057143742855833166,
+      -0.03922952615538325,
+      -0.0478236319461532,
+      -0.04214706638922517,
+      -0.050406576922059264,
+      -0.0403216486442802,
+      -0.019315805580268592,
+      0.09971364162156195,
+      -0.01016604828654998,
+      0.10413506569063903,
+      0.11139743401907742,
+      0.1198774822387322,
+      0.08311754882489374,
+      0.03119466638858884,
+      -0.015788835557523806,
+      -0.05858088517183808,
+      -0.09777478357459332,
+      -0.020683546071287057,
+      0.01088654664630625,
+      0.02216219265699917,
+      0.024525857721357933,
+      0.023177353026226748,
+      0.023177353026226748
+    ],
+    "reported_optimality": 1.477859896443825e-06,
+    "optimality_basis": "solver_coordinates",
+    "jacobian_evaluations": 8,
+    "objective_conversion": "relative_residual_norm_from_reported_residuals"
+  }
+}
