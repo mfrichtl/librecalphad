@@ -119,6 +119,24 @@ their integral expressions compilable by the installed pycalphad backend, and a
 Debye theta cannot be used as an Einstein `THETA` parameter. Do not assume other
 unsupported lattice models are exported just because a registry accepts their keys.
 
+### TODO: Improved low-temperature lattice model in pycalphad
+
+Implement an improved low-temperature lattice model in pycalphad and connect it
+to the coordinated librecalphad fitting/native export workflow. The current
+single-Einstein model is inadequate for the low-temperature Fe BCC Cp shape;
+the user has identified this as deferred model work, not a reason to keep tuning
+the present magnetic fit against those residuals.
+
+- Select and document the replacement model and its low-temperature limits;
+  do not assume the existing Debye export rejection has been resolved.
+- Provide consistent G/H/S/Cp, compatible native representation and backend
+  evaluation, and explicit normalization and reference conventions.
+- Check independent formulas, branchwise derivatives, low-temperature behavior,
+  and fitted/native Cp parity before and after XML round-trip.
+- Keep this separate from the current magnetic-peak review. No model switch,
+  objective/weight change, historical refit, or live installation is authorized
+  by this TODO; preserve existing completed candidates and export safeguards.
+
 ## Named symbolic Cp-to-Gibbs binding
 
 `create_espei_custom_refstate_stable` passes symbolic Cp coefficients by name to
