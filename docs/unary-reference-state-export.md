@@ -195,6 +195,53 @@ The standalone Xiong energy helpers use a magnetic ground-state reference that
 differs from pycalphad's native magnetic reference. Resolve that affine reference
 difference explicitly before combining expressions or calibrating offsets.
 
+### Magnetic Cp and G/H/S convention
+
+`_xiong_Cp`, `_xiong_gibbs` (numeric and symbolic), `_xiong_entropy`, and
+`_xiong_enthalpy` follow the installed native pycalphad Xiong low-branch
+coefficient placement. This establishes implementation compatibility, not an
+independent verification of the published formula. With
+`tau=T/Tc`, `A=R*ln(beta+1)`, `B=0.63570895*(1/p-1)`, and
+`D=0.33471979+0.49649686*(1/p-1)`, the ground-state-referenced low branch is:
+
+```text
+G = -A*T/D * (B*(tau**3/6 + tau**9/135 + tau**15/600) + tau**21/1617)
+S =  2*A/D * (B*(tau**3/3 + tau**9/27 + tau**15/75) + tau**21/147)
+H = G + T*S
+```
+
+The last term is **outside** the `B` multiplier. The high-temperature branches
+and ground-state reference convention are unchanged. Specifically,
+`G_ground=G_native-G_native(0+)-T*G_native'(0+)`, where
+`G_native(0+)=-A*0.38438376*Tc/(p*D)` and `G_native'(0+)=A`.
+The helpers have zero G/H/S at zero temperature; this does not establish that
+direct native masked-expression evaluation at `T=0` is defined. Cp comparisons
+are on positive temperatures with an explicit gas-constant convention. For a
+single NT contribution, use its positive Neel temperature as the energy helpers'
+`Tc` argument; their signatures do not infer the native parameter type.
+
+Branchwise, `Cp=-T*G''=H'=T*S'`. Exactly at `Tc`, the helpers select the low
+branch. **Native G/H/S branches are not made continuous**: their endpoint
+differences are not solely coefficient-rounding errors. For example, with
+`p=0.25`, `beta=0.7`, `Tc=67 K`, and the fitter's gas constant, high-minus-low
+endpoint differences are approximately `delta_G=-0.0909012 J/mol`,
+`delta_H=1.90899 J/mol`, and `delta_S=0.0298491 J/(mol K)`. Do not interpret
+these preserved implementation jumps as approved latent heat or physical
+transition behavior. Integrating branchwise Cp across the transition must
+explicitly account for the H/S jumps to reproduce these helpers; Cp values do
+not include a delta contribution. A high-branch affine continuity correction
+would preserve branchwise Cp but change native energy/entropy agreement and
+requires a separate decision.
+
+`test_energy.py` retains derivative, zero-limit, and quadrature checks, including
+explicit endpoint jumps rather than the former near-continuity assumption.
+`test_magnetic_cp_parity.py` independently compares actual native Gibbs branches
+and their derived G/H/S/Cp, with declared reference and gas-constant conversions.
+Synthetic magnetic Cp fixtures use the corrected formula. Historical candidate
+and baseline bundles are unchanged; they are not revalidated or refitted by this
+code correction. Native parameter transfer, phase hints, SER, and live registries
+are not changed by updating these helpers.
+
 ## Recommended staged workflow
 
 1. **Fit and review.** Fit experimental CPM in librecalphad. Retain the full model
@@ -260,8 +307,10 @@ existing fits, dependencies, or phase definitions:
 - Fitted magnetic `p` is not transferred. Changing a shared phase hint for one
   element can affect other unary and alloy descriptions; decide on a tested,
   endmember-safe treatment before implementation.
-- The installed pycalphad 0.11.2 low-temperature Xiong series differs from the Cp
-  fitter's series. Matching parameter values alone does not remove that mismatch.
+- Magnetic coefficient placement now matches installed pycalphad 0.11.2; the
+  native branch jumps, ground-state reference difference, and gas-constant
+  convention still require explicit review as described above. Historical fits
+  made with the old formula are not automatically revalidated.
 - Native two-state Cp remains active above `T_melt`, whereas the Cp fitter
   replaces non-lattice/non-magnetic solid contributions there. A correction must
   also preserve the intended G/S boundary matching.

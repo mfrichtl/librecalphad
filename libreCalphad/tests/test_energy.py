@@ -118,10 +118,18 @@ def test_xiong_gibbs_array_matches_symbolic(container):
 @pytest.mark.parametrize(
     "function", [en._xiong_gibbs, en._xiong_entropy, en._xiong_enthalpy]
 )
-def test_xiong_magnetic_ground_state_zero_limits(function):
+@pytest.mark.parametrize(
+    "beta,p,Tc", [(2, 0.37, 1000), (0.7, 0.25, 67), (0, 0.25, 67)]
+)
+def test_xiong_magnetic_ground_state_zero_limits(function, beta, p, Tc):
     # The former nonzero Gibbs offset is not part of this ground-state reference.
-    assert function(0, beta=2, p=0.37, Tc=1000) == 0
-    np.testing.assert_array_equal(function(np.array([0.0]), 2, 0.37, 1000), [0])
+    assert function(0, beta=beta, p=p, Tc=Tc) == 0
+    np.testing.assert_array_equal(function(np.array([0.0]), beta, p, Tc), [0])
+    low_gibbs = en._xiong_gibbs(0, beta, p, Tc, ret_expr=True)
+    low_entropy = -low_gibbs.diff(v.T)
+    low_enthalpy = low_gibbs + v.T * low_entropy
+    for expression in (low_gibbs, low_entropy, low_enthalpy):
+        assert float(expression.subs({v.T: 0})) == 0
 
 
 @pytest.mark.parametrize(
@@ -166,11 +174,32 @@ def test_xiong_energies_match_gibbs_derivatives(beta, p, Tc):
             )
 
 
+def _xiong_transition_jumps(beta, p, Tc):
+    """Independent analytic high-minus-low H/S endpoint differences."""
+    amplitude = hc.R * np.log(beta + 1)
+    denominator = 0.33471979 + 0.49649686 * (1 / p - 1)
+    coefficient = 0.63570895 * (1 / p - 1)
+    low_enthalpy = amplitude * Tc / denominator * (
+        coefficient * (1 / 2 + 1 / 15 + 1 / 40) + 1 / 77
+    )
+    high_enthalpy = amplitude * Tc / denominator * (
+        0.38438376 / p - 1 / 3 - 1 / 30 - 1 / 85 - 1 / 168
+    )
+    low_entropy = 2 * amplitude / denominator * (
+        coefficient * (1 / 3 + 1 / 27 + 1 / 75) + 1 / 147
+    )
+    high_entropy = amplitude * (
+        1 - 2 / denominator * (1 / 7 + 1 / 63 + 1 / 175 + 1 / 343)
+    )
+    return high_enthalpy - low_enthalpy, high_entropy - low_entropy
+
+
 @pytest.mark.parametrize(
     "beta,p,Tc", [(2, 0.37, 1000), (0.7, 0.25, 67), (0, 0.37, 1000)]
 )
 def test_xiong_energies_match_integrated_heat_capacity(beta, p, Tc):
-    # Independent ground-state reference: H=int(Cp dT), S=int(Cp/T dT).
+    # Ground-state integrals plus explicit native H/S jumps when crossing Tc.
+    # Branchwise Cp does not encode those jumps as a delta contribution.
     for ratio in (0.01, 0.3, 0.8, 1, 1.001, 1.5, 5, 10):
         temperature = float(ratio * Tc)
 
@@ -193,31 +222,38 @@ def test_xiong_energies_match_integrated_heat_capacity(beta, p, Tc):
             )[0]
             for left, right in intervals
         )
+        if ratio > 1:
+            delta_H, delta_S = _xiong_transition_jumps(beta, p, Tc)
+            expected_enthalpy += delta_H
+            expected_entropy += delta_S
         expected_gibbs = expected_enthalpy - temperature * expected_entropy
-        # The published eight-decimal coefficients leave tiny affine mismatches
-        # above Tc. Preserve those coefficients rather than refitting them.
         assert en._xiong_entropy(temperature, beta, p, Tc) == pytest.approx(
-            expected_entropy, rel=0, abs=1e-8
+            expected_entropy, rel=0, abs=1e-10
         )
         assert en._xiong_enthalpy(temperature, beta, p, Tc) == pytest.approx(
-            expected_enthalpy, rel=0, abs=2e-4
+            expected_enthalpy, rel=0, abs=1e-8
         )
         assert en._xiong_gibbs(temperature, beta, p, Tc) == pytest.approx(
-            expected_gibbs, rel=0, abs=2e-4
+            expected_gibbs, rel=0, abs=1e-8
         )
 
 
 @pytest.mark.parametrize("p", [0.25, 0.37])
-def test_xiong_gibbs_and_entropy_are_continuous_to_coefficient_precision(p):
+def test_xiong_transition_retains_explicit_native_branch_jumps(p):
     beta, Tc = 2, 1000
     # Evaluate both branch expressions at exactly Tc, not across a finite step.
     low = en._xiong_gibbs(Tc, beta, p, Tc, ret_expr=True)
     high = en._xiong_gibbs(Tc + 1, beta, p, Tc, ret_expr=True)
-    assert float(low.subs({v.T: Tc})) == pytest.approx(
-        float(high.subs({v.T: Tc})), rel=0, abs=2e-4
-    )
-    assert float(-low.diff(v.T).subs({v.T: Tc})) == pytest.approx(
-        float(-high.diff(v.T).subs({v.T: Tc})), rel=0, abs=2e-8
+    delta_H, delta_S = _xiong_transition_jumps(beta, p, Tc)
+    delta_G = float((high - low).subs({v.T: Tc}))
+    entropy_jump = float((low.diff(v.T) - high.diff(v.T)).subs({v.T: Tc}))
+    assert entropy_jump == pytest.approx(delta_S, rel=0, abs=1e-12)
+    assert delta_G == pytest.approx(delta_H - Tc * delta_S, rel=0, abs=1e-10)
+    # Do not replace native endpoint values with a continuity correction.
+    assert abs(delta_G) > 1e-3
+    assert abs(entropy_jump) > 1e-3
+    assert en._xiong_gibbs(Tc, beta, p, Tc) == pytest.approx(
+        float(low.subs({v.T: Tc})), rel=0, abs=1e-12
     )
 
 

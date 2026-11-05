@@ -407,7 +407,7 @@ def test_melt_replaces_solid_and_approaches_liquid_capacity(
 
 
 def _xiong_gibbs_heat_capacity(temperatures, beta, p, critical_temperature):
-    # Xiong et al. (2012), equations (12)-(14), doi:10.1016/j.calphad.2012.07.002.
+    # Native pycalphad Xiong convention, not independent publication validation.
     temperature = se.Symbol("T")
     tau = temperature / critical_temperature
     denominator = 0.33471979 + 0.49649686 * (1 / p - 1)
@@ -415,7 +415,8 @@ def _xiong_gibbs_heat_capacity(temperatures, beta, p, critical_temperature):
         0.38438376 / (p * tau)
         + 0.63570895
         * (1 / p - 1)
-        * (tau**3 / 6 + tau**9 / 135 + tau**15 / 600 + tau**21 / 1617)
+        * (tau**3 / 6 + tau**9 / 135 + tau**15 / 600)
+        + tau**21 / 1617
     ) / denominator
     high_temperature_g = -(
         tau**-7 / 21 + tau**-21 / 630 + tau**-35 / 2975 + tau**-49 / 8232

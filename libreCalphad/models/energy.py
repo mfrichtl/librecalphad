@@ -749,8 +749,8 @@ def _xiong_entropy(T_arr, beta, p, Tc):
     low = tau <= 1
     x = tau[low]
     coefficient = 0.63570895 * (1 / p - 1)
-    entropy[low] = 2 * amplitude * coefficient / denominator * (
-        x**3 / 3 + x**9 / 27 + x**15 / 75 + x**21 / 147
+    entropy[low] = 2 * amplitude / denominator * (
+        coefficient * (x**3 / 3 + x**9 / 27 + x**15 / 75) + x**21 / 147
     )
     x = tau[~low]
     entropy[~low] = amplitude * (
@@ -764,11 +764,13 @@ def _xiong_entropy(T_arr, beta, p, Tc):
 def _xiong_gibbs(T_arr, beta, p, Tc, ret_expr=False):
     """Return magnetic Gibbs energy (J/mol) relative to the magnetic ground state.
 
-    Convert Xiong et al. (2012), doi:10.1016/j.calphad.2012.07.002, equations
-    (12)-(14), using G_ground=G_Xiong-G_Xiong(0)-T*G_Xiong'(0). The affine terms
-    cancel below Tc; only the high-temperature branch needs _gmdo. This gives
-    G(0)=H(0)=S(0)=0 without changing Cp. Published rounded coefficients leave
-    small residual branch mismatches at Tc.
+    Use the installed pycalphad Xiong convention: the low-branch tau**21 term
+    is outside the 0.63570895*(1/p-1) multiplier, matching _xiong_Cp. Apply
+    G_ground=G_native-G_native(0)-T*G_native'(0), using positive-side limits.
+    The affine terms cancel below Tc; only the high-temperature branch needs
+    _gmdo. This gives G(0)=H(0)=S(0)=0 without changing branchwise Cp.
+    Preserve native branch mismatches at Tc; these are not solely rounding
+    errors. No continuity correction or transition latent heat is inferred.
 
     With ret_expr=True, T_arr selects the branch of the expression in v.T.
     """
@@ -789,7 +791,8 @@ def _xiong_gibbs(T_arr, beta, p, Tc, ret_expr=False):
             term2 = tau**-21 / 630
             term3 = tau**-35 / 2975
             term4 = tau**-49 / 8232
-        return coef * np.sum([term1, term2, term3, term4])
+        # Native low-branch tau**21 is not multiplied by coef.
+        return coef * np.sum([term1, term2, term3]) + term4
 
     def _sympy_g_int(temp, p, Tc):
         tau = v.T / Tc
@@ -805,7 +808,7 @@ def _xiong_gibbs(T_arr, beta, p, Tc, ret_expr=False):
             term2 = tau**-21 / 630
             term3 = tau**-35 / 2975
             term4 = tau**-49 / 8232
-        return coef * np.sum([term1, term2, term3, term4])
+        return coef * np.sum([term1, term2, term3]) + term4
 
     def _gmdo(temp, beta, p, Tc):
         if temp <= Tc:

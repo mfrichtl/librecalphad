@@ -1,8 +1,9 @@
-"""Cp compatibility with native pycalphad Xiong Gibbs, not published-formula approval.
+"""Magnetic compatibility with native Xiong Gibbs, not published-formula approval.
 
 Use constant beta and one positive TC or NT on explicit one-atom unary mappings.
-Compare positive temperatures only: a native T=0 Gibbs limit is not inferred.
-These tests do not replace the independent internal G/H/S consistency regressions.
+Compare positive temperatures, with an explicit affine reference change for G/H/S.
+These tests complement independent internal derivative/integration regressions;
+they do not establish continuity or a native numeric T=0 evaluation.
 """
 
 from copy import deepcopy
@@ -14,6 +15,7 @@ import pytest
 import sympy as sp
 
 from libreCalphad.fitting import fit_heat_capacity_candidate
+from libreCalphad.models import energy as en
 from libreCalphad.models import heat_capacity as hc
 
 
@@ -25,8 +27,8 @@ CASES = [
 ]
 
 
-def native_magnetic_cp(key, critical, p, beta, site_ratios, temperatures):
-    """Differentiate the actual native Gibbs branches on a strictly unary phase."""
+def native_magnetic_gibbs(key, critical, p, beta, site_ratios):
+    """Return actual native Gibbs on an explicit one-atom unary mapping."""
     db = Database()
     db.elements.update(["FE", "VA"])
     db.species.update([v.Species("FE"), v.Species("VA")])
@@ -40,6 +42,12 @@ def native_magnetic_cp(key, critical, p, beta, site_ratios, temperatures):
     gibbs = model.models["mag"].subs({symbol: 1 for symbol in model.site_fractions})
     gibbs = sp.piecewise_fold(sp.sympify(gibbs))
     temperature = next((s for s in gibbs.free_symbols if str(s) == "T"), sp.Symbol("T"))
+    return temperature, gibbs
+
+
+def native_magnetic_cp(key, critical, p, beta, site_ratios, temperatures):
+    """Differentiate the actual native Gibbs branches on a strictly unary phase."""
+    temperature, gibbs = native_magnetic_gibbs(key, critical, p, beta, site_ratios)
     # Expand BEFORE differentiation: cancel T*(1/T) analytically rather than
     # subtracting large floating derivatives when low-T Cp is nearly zero.
     def capacity(branch):
@@ -50,6 +58,78 @@ def native_magnetic_cp(key, critical, p, beta, site_ratios, temperatures):
         cp = capacity(gibbs)
     assert cp.free_symbols <= {temperature}
     return np.array([float(cp.subs(temperature, float(t))) for t in temperatures])
+
+
+def native_ground_state_gibbs(key, critical, p, beta, site_ratios):
+    temperature, gibbs = native_magnetic_gibbs(key, critical, p, beta, site_ratios)
+    amplitude = float(v.R) * np.log(beta + 1)
+    denominator = 0.33471979 + 0.49649686 * (1 / p - 1)
+    # Positive-side native G(0)=-A*0.38438376*Tc/(p*D), G'(0)=A.
+    # Do not substitute T=0 into the native masked expression to infer these.
+    shifted = sp.piecewise_fold(
+        gibbs + amplitude * 0.38438376 * critical / (p * denominator)
+        - amplitude * temperature
+    )
+    if isinstance(shifted, sp.Piecewise):
+        shifted = sp.Piecewise(*[
+            (sp.expand(branch), condition) for branch, condition in shifted.args
+        ])
+    else:
+        shifted = sp.expand(shifted)
+    return temperature, shifted
+
+
+@pytest.mark.parametrize("key,critical,p,beta,site_ratios", CASES)
+@pytest.mark.parametrize("common_R", [False, True], ids=["declared-R-conversion", "common-R"])
+def test_xiong_energies_match_native_with_explicit_ground_state_reference(
+    key, critical, p, beta, site_ratios, common_R, monkeypatch,
+):
+    temperature, gibbs = native_ground_state_gibbs(key, critical, p, beta, site_ratios)
+    entropy = -sp.diff(gibbs, temperature)
+    enthalpy = gibbs + temperature * entropy
+    if common_R:
+        monkeypatch.setattr(en, "R", float(v.R))
+    temperatures = critical * np.array([
+        0.001, 0.03, 0.3, 0.8, 0.999999, 1., 1.000001, 1.5, 5., 100.,
+    ])
+    for function, expression in (
+        (en._xiong_gibbs, gibbs), (en._xiong_entropy, entropy),
+        (en._xiong_enthalpy, enthalpy),
+    ):
+        expected = np.array([
+            float(expression.subs(temperature, float(t))) for t in temperatures
+        ]) * (en.R / float(v.R))
+        for values in (temperatures.tolist(), temperatures):
+            actual = function(values, beta, p, critical)
+            assert np.all(np.isfinite(actual))
+            np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-10)
+        scalar = [function(float(t), beta, p, critical) for t in temperatures]
+        np.testing.assert_allclose(scalar, expected, rtol=1e-12, atol=1e-10)
+
+
+@pytest.mark.parametrize("key,critical,p,beta,site_ratios", CASES[:2])
+def test_xiong_both_transition_endpoints_match_native_without_continuity_adjustment(
+    key, critical, p, beta, site_ratios,
+):
+    temperature, native = native_ground_state_gibbs(key, critical, p, beta, site_ratios)
+    for probe in (critical, critical + 1):
+        native_branch = next(
+            branch for branch, condition in native.args
+            if bool(condition.subs(temperature, probe))
+        )
+        actual_branch = en._xiong_gibbs(probe, beta, p, critical, ret_expr=True)
+        actual_entropy = -actual_branch.diff(v.T)
+        native_entropy = -sp.diff(native_branch, temperature)
+        for actual, expected in (
+            (actual_branch, native_branch),
+            (actual_entropy, native_entropy),
+            (actual_branch + v.T * actual_entropy,
+             native_branch + temperature * native_entropy),
+        ):
+            assert float(actual.subs({v.T: critical})) == pytest.approx(
+                float(expected.subs(temperature, critical)) * en.R / float(v.R),
+                rel=1e-12, abs=1e-10,
+            )
 
 
 @pytest.mark.parametrize("key,critical,p,beta,site_ratios", CASES)
