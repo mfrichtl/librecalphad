@@ -64,12 +64,17 @@ The current BCC tables contain DH rather than HM. GM, HM, and SM are intended
 for comparison on a declared absolute reference, but verify the original table
 quantity before using a row as an offset anchor. In particular, Hultgren's BCC
 `GM` values numerically match `(H - H298.15) - T*S`; the output label alone does
-not establish how to compare them with model G. For same-phase increments,
-subtract the same property's value at 298.15 K: `DH = H(T) - H(298.15 K)` and
-`DS = S(T) - S(298.15 K)`. A same-phase `DG = G(T) - G(298.15 K)` would be
-distinct from both a Gibbs value relative to `H(298.15 K)` and an interphase
-`DG` at one temperature. Interphase differences and other phases are inventoried
-but not calibrated in this first unary implementation.
+not establish how to compare them with model G.
+
+In the Fe dataset tree, plain `DG`, `DH`, and `DS` in a single-phase directory
+are increments of the same property in the same phase relative to 298.15 K:
+`G(T) - G(298.15 K)`, `H(T) - H(298.15 K)`, and `S(T) - S(298.15 K)`,
+respectively. Interphase data are stored outside the single-phase directories
+and identified by phase-qualified outputs such as `DG-BCC_A2-FCC_A1`. They
+compare phases at the same temperature; they are not temperature increments.
+The current unary trial supports same-phase `DH` and `DS`, but not `DG` or
+interphase differences.
+
 For the complete invocation, output contract, and limitations, see the shared
 [thermochemical trial guide](../../../../docs/thermochemical-trials.md).
 
