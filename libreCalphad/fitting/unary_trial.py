@@ -59,6 +59,39 @@ def _candidate(directory):
     return snapshot
 
 
+def _require_candidate_target(snapshot: dict, target: dict) -> None:
+    """Check every explicit target declaration against the stable-unary request."""
+    provenance = snapshot["provenance"]
+    array = [[name] for name in target["configuration"]]
+    declared = False
+    for source in ("caller", "selection_record"):
+        if source not in provenance:
+            continue
+        record = provenance[source]
+        if not isinstance(record, dict):
+            raise ValueError(f"Candidate provenance.{source} must be an object.")
+        if "target" not in record:
+            continue
+        declared = True
+        path = f"provenance.{source}.target"
+        candidate_target = record["target"]
+        if (not isinstance(candidate_target, dict)
+            or candidate_target.get("phase") != target["phase"]
+            or candidate_target.get("constituent_array") != array):
+            raise ValueError(f"Candidate {path} must match the phase and ordered constituents.")
+        if "site_ratios" in candidate_target:
+            ratios = candidate_target["site_ratios"]
+            if (not isinstance(ratios, list)
+                or any(type(value) not in (int, float) for value in ratios)
+                or ratios != target["site_ratios"]):
+                raise ValueError(f"Candidate {path}.site_ratios must match the requested site ratios.")
+    if not declared:
+        raise ValueError(
+            "Candidate must explicitly declare a target in provenance.caller.target "
+            "or provenance.selection_record.target."
+        )
+
+
 def _export_models(snapshot, source_models, *, allow_two_state=False):
     from libreCalphad.fitting.heat_capacity import _model_snapshot, _named_coefficients
 
@@ -314,11 +347,7 @@ def run_unary_thermochemical_trial(config: dict, output_directory: str | Path) -
     candidate_manifest_hash = _hash(
         Path(config["candidate_directory"]) / "manifest.json"
     )
-    declared_target = snapshot["provenance"].get("caller", {}).get("target")
-    if declared_target != {"phase": phase, "constituent_array": [
-        [name] for name in target["configuration"]
-    ]}:
-        raise ValueError("Candidate provenance must explicitly match the trial target.")
+    _require_candidate_target(snapshot, target)
     if snapshot["outcome"] == "not_converged" and config.get(
         "acknowledge_nonconverged"
     ) is not True:

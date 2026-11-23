@@ -127,6 +127,14 @@ is preserved, not relabeled as convergence or acceptance. Invalid candidates are
 refused. Model definitions must match the original candidate inputs, and candidate
 completion markers/file hashes are verified before generation.
 
+The hash-verified `candidate.json` must explicitly declare its `phase` and
+ordered `constituent_array` in `provenance.caller.target` (direct fit) or
+`provenance.selection_record.target` (benchmark selection). If both are present,
+both must match the requested target; any declared `site_ratios` must also
+match. The runner does not infer a target from datasets, benchmark prose, or an
+external receipt. The stable-unary implementation reader applies the same checks
+to the candidate snapshot saved in the trial.
+
 ## Generation and isolation
 
 1. Reconstruct export models from **named candidate coefficients** and matching

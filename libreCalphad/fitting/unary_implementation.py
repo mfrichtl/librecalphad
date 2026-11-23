@@ -33,7 +33,7 @@ def _trial_inputs(directory, stage, review_reason, acknowledge_nonconverged):
     from libreCalphad.fitting.candidate import (
         CandidateFit, FitObjective, OptimizerDiagnostics,
     )
-    from libreCalphad.fitting.unary_trial import _export_models
+    from libreCalphad.fitting.unary_trial import _export_models, _require_candidate_target
 
     _require_text(review_reason, "review_reason")
     if stage not in ("baseline", "corrected"):
@@ -85,10 +85,7 @@ def _trial_inputs(directory, stage, review_reason, acknowledge_nonconverged):
         raise ValueError("Trial specification and target do not agree.")
     element, phase = target["element"], target["phase"]
     array = [[name] for name in target["configuration"]]
-    if snapshot["provenance"].get("caller", {}).get("target") != {
-        "phase": phase, "constituent_array": array,
-    }:
-        raise ValueError("Candidate target does not match the staged implementation.")
+    _require_candidate_target(snapshot, target)
     if (target["stable_symbol"] != "GHSER" + (element * 2)[:2] or
         set(target["components"]) != {element, "VA"} or
         target["configuration"].count(element) != 1 or

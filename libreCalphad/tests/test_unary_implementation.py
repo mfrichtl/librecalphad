@@ -1,6 +1,7 @@
 """Staged FE:VA models implemented into an isolated multicomponent assessment."""
 
 import base64
+from dataclasses import replace
 import hashlib
 import json
 from pathlib import Path
@@ -80,9 +81,14 @@ def saved_trial(tmp_path_factory):
         records.append(record)
     candidate = fit_heat_capacity_candidate(
         [records[0]], models["BCC_A2"], normalization_basis="fixture per mole atoms",
-        provenance={"target": {"phase": "BCC_A2",
-                               "constituent_array": [["FE"], ["VA"]]}},
+        provenance={"arm": "nelder_mead_scaled"},
     )
+    provenance = candidate.to_dict()["provenance"]
+    provenance["selection_record"] = {
+        "target": {"phase": "BCC_A2", "constituent_array": [["FE"], ["VA"]],
+                   "site_ratios": [1, 3]},
+    }
+    candidate = replace(candidate, provenance=provenance)
     save_candidate(candidate, root / "candidate")
     config = {**paths, "candidate_directory": str(root / "candidate"),
               "datasets_directory": str(datasets),

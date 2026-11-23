@@ -1,6 +1,7 @@
 """Disposable plugin generation with isolated unary fixtures, never live inputs."""
 
 import base64
+from dataclasses import replace
 import hashlib
 import importlib.util
 import json
@@ -14,7 +15,9 @@ from pycalphad import Database, variables as v
 
 from libreCalphad.fitting import fit_heat_capacity_candidate, save_candidate
 from libreCalphad.fitting.thermochemical import load_unary_thermochemical_data
-from libreCalphad.fitting.unary_trial import run_unary_thermochemical_trial
+from libreCalphad.fitting.unary_trial import (
+    _require_candidate_target, run_unary_thermochemical_trial,
+)
 
 
 PLUGIN = '''from pathlib import Path
@@ -38,7 +41,7 @@ for key, value in registry.items():
 
 
 @pytest.fixture
-def trial(tmp_path):
+def trial(tmp_path, request):
     inputs = tmp_path / "sources"
     inputs.mkdir()
     models = {"BCC_A2": {"einstein": {"theta": [300., "fix"]},
@@ -90,11 +93,18 @@ def trial(tmp_path):
         dataset("HM", [300.], [0], disabled=True)))
     (datasets / "interphase.json").write_text(json.dumps(
         dataset("DH-BCC_A2-FCC_A1", [1184.], [900.], phases=["BCC_A2", "FCC_A1"])))
+    candidate_target = {"phase": "BCC_A2", "constituent_array": [["FE"], ["VA"]]}
+    selected = getattr(request, "param", None) == "selection_record"
     candidate = fit_heat_capacity_candidate(
         [records[0]], models["BCC_A2"], normalization_basis="fixture basis",
-        provenance={"target": {"phase": "BCC_A2",
-                               "constituent_array": [["FE"], ["VA"]]}},
+        provenance={"arm": "nelder_mead_scaled"} if selected else {"target": candidate_target},
     )
+    if selected:
+        provenance = candidate.to_dict()["provenance"]
+        provenance["selection_record"] = {
+            "target": {**candidate_target, "site_ratios": [1, 3]},
+        }
+        candidate = replace(candidate, provenance=provenance)
     bundle = tmp_path / "candidate"
     save_candidate(candidate, bundle)
     config = {
@@ -114,12 +124,15 @@ def trial(tmp_path):
     return config, tmp_path / "trial", dataset, inputs
 
 
+@pytest.mark.parametrize("trial", ["caller", "selection_record"], indirect=True)
 def test_real_fresh_process_trial_calibrates_and_preserves_all_inputs(
     trial, monkeypatch
 ):
     monkeypatch.setenv("PYTHONWARNINGS", "error")
     config, output, _, sources = trial
     original = {p: p.read_bytes() for p in sources.rglob("*") if p.is_file()}
+    original.update({p: p.read_bytes()
+                     for p in Path(config["candidate_directory"]).rglob("*") if p.is_file()})
     result = run_unary_thermochemical_trial(config, output)
     assert result["offset_status"] == "determined"
     assert result["offsets"]["rank"] == 2
@@ -164,6 +177,51 @@ def test_real_fresh_process_trial_calibrates_and_preserves_all_inputs(
         assert float([p for p in dbf._parameters.all()
                       if p["phase_name"] == "FCC_A1"][0]["parameter"]) == 123
     assert all(p.read_bytes() == raw for p, raw in original.items())
+
+
+def test_matching_target_declarations_can_coexist():
+    declaration = {"phase": "BCC_A2", "constituent_array": [["FE"], ["VA"]]}
+    _require_candidate_target({"provenance": {
+        "caller": {"target": declaration},
+        "selection_record": {"target": {**declaration, "site_ratios": [1., 3.]}},
+    }}, {"phase": "BCC_A2", "configuration": ["FE", "VA"], "site_ratios": [1, 3]})
+
+
+@pytest.mark.parametrize("override,match", [
+    ({"phase": "FCC_A1"}, r"selection_record.target.*phase"),
+    ({"constituent_array": [["VA"], ["FE"]]}, r"selection_record.target.*ordered constituents"),
+    ({"site_ratios": [1, 1]}, r"selection_record.target.site_ratios"),
+    ({"site_ratios": [True, 3]}, r"selection_record.target.site_ratios"),
+    ({"site_ratios": ["1", 3]}, r"selection_record.target.site_ratios"),
+])
+def test_conflicting_selection_target_cannot_be_ignored(override, match):
+    declaration = {"phase": "BCC_A2", "constituent_array": [["FE"], ["VA"]]}
+    with pytest.raises(ValueError, match=match):
+        _require_candidate_target({"provenance": {
+            "caller": {"target": declaration},
+            "selection_record": {"target": {**declaration, **override}},
+        }}, {"phase": "BCC_A2", "configuration": ["FE", "VA"], "site_ratios": [1, 3]})
+
+
+def test_candidate_target_is_not_inferred_from_input_rows():
+    with pytest.raises(ValueError, match="explicitly declare a target"):
+        _require_candidate_target({"provenance": {
+            "caller": {"benchmark": {"scope": "BCC_A2 [[FE],[VA]]"}},
+            "input_data": {"datasets": [{
+                "phases": ["BCC_A2"],
+                "solver": {"sublattice_configurations": [["FE", "VA"]],
+                           "sublattice_site_ratios": [1, 3]},
+            }]},
+        }}, {"phase": "BCC_A2", "configuration": ["FE", "VA"], "site_ratios": [1, 3]})
+
+
+@pytest.mark.parametrize("trial", ["selection_record"], indirect=True)
+def test_selection_site_ratio_mismatch_creates_no_outputs(trial):
+    config, output, _, _ = trial
+    config["target"]["site_ratios"] = [1, 1]
+    with pytest.raises(ValueError, match=r"selection_record.target.site_ratios"):
+        run_unary_thermochemical_trial(config, output)
+    assert not output.exists()
 
 
 def load(config):
