@@ -84,16 +84,18 @@ interphase differences.
 For the complete invocation, output contract, and limitations, see the shared
 [thermochemical trial guide](../../../../docs/thermochemical-trials.md).
 
-The next, separately invoked [implementation step](../../../../docs/endmember-implementation.md)
+After calibration, use one [all-phase energy review report](../../../../docs/endmember-implementation.md#combined-all-phase-energy-review)
+for BCC, FCC, liquid, and gas. Include shared `GHSERFE` effects, all available
+single-phase and interphase thermochemical comparisons, and their experimental
+residuals. List missing or unmapped comparisons explicitly. This is a read-only
+review, not another fit or implementation.
+
+The separately authorized [implementation step](../../../../docs/endmember-implementation.md)
 uses `plan_unary_trial_implementation` / `run_unary_trial_implementation` to place
 the selected BCC stage in a full-database **review copy**. BCC Fe is an isolated
 test case for an endmember-generic transfer API, not a live promotion command.
 The historical non-converged candidate and known Cp/reference discrepancies still
 require review; nothing in the staged trial grants installation approval.
-The implementation guide also describes experimental-context previews: include
-explicitly mapped FCC/BCC differences and GAS tables/endpoint effects if GAS uses
-`GHSERFE`. Dataset signs, per-phase solvers, references, and normalization must be
-declared; these comparisons do not refit or approve the BCC candidate.
 
 ## Existing multi-phase fit-only helper
 

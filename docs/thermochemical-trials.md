@@ -44,6 +44,10 @@ it does not pause for pre-calibration review. Do not use it as a review-only
 command. The separately scoped [nonstable unary baseline producer](nonstable-unary-baselines.md)
 remains observation-free.
 
+After calibration, use the [combined all-phase energy review](endmember-implementation.md#combined-all-phase-energy-review)
+to report shared-reference effects, single-phase experimental comparisons, and
+interphase comparisons together. Keep that check separate from fitting offsets.
+
 ## Fixed two-state energy baseline (in memory)
 
 The first two-state energy-fitting layer is available independently of the trial

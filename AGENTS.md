@@ -62,6 +62,8 @@
 
 ## Endmember audit reports
 
+- For Fe energy review, consolidate shared-reference effects, single-phase property checks, and interphase comparisons in one read-only report covering all phases and available thermochemical quantities in scope. Show baseline/corrected predictions against experiments and residuals by phase or comparison, property, and source; mark missing/unmapped comparisons explicitly. Keep export/XML discrepancies separate. Do not refit or promote as part of the review; see `docs/endmember-implementation.md#combined-all-phase-energy-review`.
+
 - Use `libreCalphad.databases.endmember_audit.audit_endmember_export` for reusable report assembly; see `docs/endmember-export-audit.md`. The current function assembles supplied findings, not model/registry/database comparisons. Do not claim it has validated an export by itself.
 - Identify targets by phase and ordered sublattice constituent array, not by a unary element name. Support compound endmembers and preserve vacancy/species labels; do not infer reference phases, site ratios, or normalization from Fe conventions.
 - Declare check scope explicitly. Missing results must remain `not_checked`; empty or unsupported scopes must not become passes. Status, completeness, severity, and assessment approval are distinct concepts.
