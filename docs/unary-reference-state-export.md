@@ -260,6 +260,31 @@ and baseline bundles are unchanged; they are not revalidated or refitted by this
 code correction. Native parameter transfer, phase hints, SER, and live registries
 are not changed by updating these helpers.
 
+#### TODO: Investigate the magnetic model near the Curie peak
+
+For Fe BCC candidate `fe-bcc-003`, fitted `Tc` is about 1042.29 K, and a
+fixed-coefficient scan did not find a better peak location. The fitted total Cp
+is about 64.6 J/(mol K) at `Tc` and drops by about 2.28 J/(mol K) immediately
+above it, while several nearby measurements reach 84–90 J/(mol K) on the
+declared measurement basis. Investigate the branch discontinuity and the
+peak-versus-flank shape separately; moving `Tc` alone does not address either.
+
+- Compare the published model, pycalphad's native implementation, and the
+  near-peak data before deciding which one-sided limits or transition behavior
+  to target. Distinguish the Cp jump from the G/H/S endpoint differences.
+- Treat any change to the native model or its phase-wide structure-factor hint
+  as a separate proposal with downstream checks for other endmembers and alloys.
+  Ordinary parameter fitting retains the native branch form and fixed BCC
+  `p=0.37`.
+- If considering an additional Gibbs-energy term without changing pycalphad,
+  define its scope and reference convention, derive H/S/Cp from it, and check
+  for double counting and shared-symbol effects. An affine H/S adjustment has
+  zero branchwise Cp and cannot remove the Cp jump or sharpen the peak.
+- Validate one-sided and exact-boundary G/H/S/Cp, fitted/native parity, and XML
+  round-trip behavior in disposable outputs before considering any adoption.
+
+This TODO does not change the model, fitting objective, candidate, or live database.
+
 ## Recommended staged workflow
 
 1. **Fit and review.** Fit experimental CPM in librecalphad. Retain the full model
