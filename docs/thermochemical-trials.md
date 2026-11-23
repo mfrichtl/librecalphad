@@ -201,6 +201,26 @@ not evaluate singular native expressions at zero or replace zero with a cutoff.
 pycalphad values use its per-mole-of-atoms basis. Compatibility with the supplied
 measurement basis is explicitly declared, not established automatically.
 
+### TODO: Add units and conversions for ESPEI-datasets
+
+- Add explicit source units and molar basis to ESPEI-datasets thermochemical
+  records and document how to annotate legacy records without changing their
+  numerical values or reference conventions.
+- Define and test a supported conversion table for common and historical units
+  (for example, kJ/mol and documented calorie-based units). Convert compatible
+  values to the units expected by pycalphad: J/mol of atoms for G and H, and
+  J/(mol of atoms K) for S and Cp. Require an explicit calorie definition when
+  it matters, and an explicit amount basis and molar mass for mass-based data.
+- Keep units, amount basis, and thermochemical references separate. Validate
+  dimensional compatibility and record source units, applied conversion, and
+  resulting basis in provenance. Do not guess missing or ambiguous units or
+  count vacancies as atoms.
+
+Current readers still use values as supplied; this TODO does not enable
+conversion or change existing datasets or candidates.
+
+### Affine correction
+
 Only two extra constants are fitted:
 
 ```text

@@ -55,9 +55,21 @@ viewing; the bundle also retains the individual PNG files.
 The command requires declared residual scales/reference conventions and a review
 reason; a non-converged candidate needs explicit acknowledgment. It does not change
 Cp coefficients, SER metadata, phase hints, live registries, or live databases.
-The current BCC tables contain DH rather than HM; GM and SM constrain the offsets
-under a declared fixed enthalpy-zero convention. Interphase differences and other
-phases are inventoried but not calibrated in this first unary implementation.
+The confirmed Fe assessment basis is per mole of Fe atoms: J/mol Fe for G and H,
+and J/(mol Fe K) for S and Cp. VA is not counted, and no site-ratio conversion is
+needed. See the [ESPEI-datasets units TODO](../../../../docs/thermochemical-trials.md#todo-add-units-and-conversions-for-espei-datasets)
+for future source-unit metadata and conversions.
+
+The current BCC tables contain DH rather than HM. GM, HM, and SM are intended
+for comparison on a declared absolute reference, but verify the original table
+quantity before using a row as an offset anchor. In particular, Hultgren's BCC
+`GM` values numerically match `(H - H298.15) - T*S`; the output label alone does
+not establish how to compare them with model G. For same-phase increments,
+subtract the same property's value at 298.15 K: `DH = H(T) - H(298.15 K)` and
+`DS = S(T) - S(298.15 K)`. A same-phase `DG = G(T) - G(298.15 K)` would be
+distinct from both a Gibbs value relative to `H(298.15 K)` and an interphase
+`DG` at one temperature. Interphase differences and other phases are inventoried
+but not calibrated in this first unary implementation.
 For the complete invocation, output contract, and limitations, see the shared
 [thermochemical trial guide](../../../../docs/thermochemical-trials.md).
 
