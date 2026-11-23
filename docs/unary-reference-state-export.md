@@ -306,13 +306,16 @@ This TODO does not change the model, fitting objective, candidate, or live datab
 5. **Generate into separate output.** Use ESPEI to assign the plugin reference
    expressions to unary endmembers and perform the requested parameter
    generation. Keep this output separate from source inputs until reviewed.
-6. **Validate before promotion.** Compare the same fitted Cp model with the
-   resulting pure-endmember pycalphad Cp before and after XML save/reload. Check
-   individual contributions, magnetic and melt boundaries (including exact and
-   one-sided evaluations), symbolic bounds, and a declared positive-temperature
-   domain. Then validate G/H/S reference conventions and offset calibration
-   separately. Repeated export should not duplicate contributions or alter
-   unrelated endmembers. Unary validation is not validation of alloy mixing.
+6. **Review export and experimental agreement before calibration.** For a stable
+   unary candidate, put the fitted-versus-exported Cp check (before and after XML
+   save/reload) and experimental comparisons in the
+   [same baseline review](thermochemical-trials.md#combined-pre-calibration-review).
+   Keep export differences separate from experimental residuals. Check individual
+   contributions, exact and one-sided magnetic/melt boundaries, symbolic bounds,
+   and a declared positive-temperature domain. Review G/H/S references and
+   select eligible anchors before fitting offsets separately. Repeated export
+   should not duplicate contributions or alter unrelated endmembers. Unary
+   validation is not validation of alloy mixing.
 
 The installed plugin currently reads JSON from its own source/module directory;
 it has no staging-directory command-line option. The thermochemical trial uses a

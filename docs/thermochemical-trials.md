@@ -13,6 +13,37 @@ result. Only the user's explicit promotion decision reduces the active history
 to the selected compatible Cp/Gibbs pair; completing a trial does not trigger
 cleanup, acceptance, or installation. The trial runner does not prune folders.
 
+## Combined pre-calibration review
+
+For stable unary candidates, use **one disposable baseline and one review report**
+to check export fidelity and experimental agreement before fitting any H/S
+offsets. Keep the Cp candidate and its named coefficients unchanged. An
+observation-free export check alone is not the normal pre-calibration review.
+
+1. **Export fidelity:** compare fitted Cp with the generated pycalphad Cp on the
+   same grid before and after XML round-trip. Include the positive experimental
+   Cp temperatures and exact and one-sided probes at magnetic, melting, and
+   other model boundaries. Report fitted-versus-exported differences separately
+   from XML round-trip differences.
+2. **Experimental agreement:** show the saved fitted and exported Cp against
+   the candidate's experimental Cp rows, with residuals on the same declared
+   basis. Label synthetic targets separately and retain unavailable predictions
+   (for example, native evaluation at 0 K) as unavailable. Where thermochemical
+   observations have a declared comparison basis and reference mapping, compare
+   them against the same uncorrected baseline. Inventory sources with unresolved
+   mappings rather than comparing them as raw G/H/S or using them as anchors.
+3. **Review before calibration:** distinguish transfer or serialization issues
+   from experimental model discrepancies and reference mismatches. Only then
+   select the H/S anchors, reference convention, scales, and weights for a
+   separately authorized calibration. Neither a completed report nor close
+   export agreement establishes scientific acceptance.
+
+This is a review workflow, not a new CLI mode. The existing stable-unary
+`FE-review-bcc.py` command below attempts calibration in the same invocation;
+it does not pause for pre-calibration review. Do not use it as a review-only
+command. The separately scoped [nonstable unary baseline producer](nonstable-unary-baselines.md)
+remains observation-free.
+
 ## Fixed two-state energy baseline (in memory)
 
 The first two-state energy-fitting layer is available independently of the trial

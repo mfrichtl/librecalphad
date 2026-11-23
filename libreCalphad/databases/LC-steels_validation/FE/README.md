@@ -43,6 +43,12 @@ workflow, see the shared [candidate-fit guide](../../../../docs/candidate-fittin
 
 ## BCC thermochemical export/review trial
 
+Before fitting H/S offsets, follow the [combined pre-calibration review](../../../../docs/thermochemical-trials.md#combined-pre-calibration-review):
+review fitted-versus-exported Cp and experimental comparisons together on one
+disposable BCC baseline. Keep the measurements and export comparisons distinct
+in the report. The command below is for the later calibration trial; it does
+not stop for an intermediate review.
+
 `FE-review-bcc.py` consumes a completed Cp candidate and explicit registry, SER,
 plugin-source, seed, model, and dataset paths. It generates disposable baseline
 and offset-corrected databases through LCRefState, fits H/S constants jointly from
