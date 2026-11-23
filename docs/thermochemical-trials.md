@@ -15,10 +15,11 @@ cleanup, acceptance, or installation. The trial runner does not prune folders.
 
 ## Combined pre-calibration review
 
-For stable unary candidates, use **one disposable baseline and one review report**
-to check export fidelity and experimental agreement before fitting any H/S
-offsets. Keep the Cp candidate and its named coefficients unchanged. An
-observation-free export check alone is not the normal pre-calibration review.
+For elemental and compound candidates, use **one disposable baseline and one
+review report** to check export fidelity and experimental agreement before
+fitting any H/S offsets. Keep the Cp candidate and its named coefficients
+unchanged. An observation-free export check alone is not the normal
+pre-calibration review.
 
 1. **Export fidelity:** compare fitted Cp with the generated pycalphad Cp on the
    same grid before and after XML round-trip. Include the positive experimental
@@ -38,7 +39,8 @@ observation-free export check alone is not the normal pre-calibration review.
    separately authorized calibration. Neither a completed report nor close
    export agreement establishes scientific acceptance.
 
-This is a review workflow, not a new CLI mode. The existing stable-unary
+This guidance does not expand which targets the current tools support or add a
+new CLI mode. The existing stable-unary
 `FE-review-bcc.py` command below attempts calibration in the same invocation;
 it does not pause for pre-calibration review. Do not use it as a review-only
 command. The separately scoped [nonstable unary baseline producer](nonstable-unary-baselines.md)

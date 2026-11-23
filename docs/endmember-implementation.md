@@ -161,18 +161,17 @@ multi-phase/formation calibration are not inferred or implemented.
 
 ### Combined all-phase energy review
 
-For the Fe assessment, perform the energy checks in **one read-only step and
-one report**, not separate shared-reference, single-phase, and interphase
-reviews. For a post-fit review, use the same declared baseline and corrected
-database copies throughout. Inventory shared-reference consumers and show the
-effect on their properties alongside the experimental comparisons.
+For all elemental and compound assessments, perform the energy checks in **one
+read-only step and one report**, not separate shared-reference, single-phase,
+and interphase reviews. For a post-fit review, use the same declared baseline
+and corrected database copies throughout. Inventory shared-reference consumers
+and show the effect on their properties alongside the experimental comparisons.
 
 - **Cover every phase in the declared assessment scope**, not just the fitted
-  phase or phases that consume a changed symbol. For the Fe unary review this
-  includes BCC, FCC, liquid, and gas. List every available thermochemical
-  quantity and dataset in scope: G, H, S, same-phase increments, interphase
-  differences, and formation quantities where supplied. Include Cp alongside
-  the energy and entropy checks without mixing their units or residuals.
+  phase or phases that consume a changed symbol. List every available
+  thermochemical quantity and dataset in scope: G, H, S, same-phase increments,
+  interphase differences, and formation quantities where supplied. Include Cp
+  alongside the energy and entropy checks without mixing their units or residuals.
 - **Show predictions, observations, and residuals** for each mapped phase and
   property or phase comparison. Use the observation temperatures and explicit
   endmember selections, signs, units, molar bases, and reference conventions.

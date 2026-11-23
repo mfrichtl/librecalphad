@@ -306,9 +306,9 @@ This TODO does not change the model, fitting objective, candidate, or live datab
 5. **Generate into separate output.** Use ESPEI to assign the plugin reference
    expressions to unary endmembers and perform the requested parameter
    generation. Keep this output separate from source inputs until reviewed.
-6. **Review export and experimental agreement before calibration.** For a stable
-   unary candidate, put the fitted-versus-exported Cp check (before and after XML
-   save/reload) and experimental comparisons in the
+6. **Review export and experimental agreement before calibration.** Put the
+   fitted-versus-exported Cp check (before and after XML save/reload) and
+   experimental comparisons in the
    [same baseline review](thermochemical-trials.md#combined-pre-calibration-review).
    Keep export differences separate from experimental residuals. Check individual
    contributions, exact and one-sided magnetic/melt boundaries, symbolic bounds,
