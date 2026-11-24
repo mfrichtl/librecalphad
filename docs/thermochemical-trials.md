@@ -232,8 +232,12 @@ filenames/hashes and aligned observations are saved. No unit/site-ratio/referenc
 conversion is inferred from filenames, comments, or property labels.
 
 At this boundary **DH/DS mean same-phase increments from an explicitly supplied
-reference temperature**. Outputs such as `DH-BCC_A2-FCC_A1` are interphase
-differences and are not used by this first unary calibration. Formation properties
+reference temperature**. Verify that the original table actually uses that
+reference before supplying it. A quantity measured for one phase but referenced
+to a different phase at a fixed temperature needs an explicit mapping outside
+this reader (for example, [Orr and Chipman's FCC Fe entropy table](../libreCalphad/databases/LC-steels_validation/FE/README.md#bcc-thermochemical-exportreview-trial)).
+Outputs such as `DH-BCC_A2-FCC_A1` are same-temperature interphase differences
+and are not used by this first unary calibration. Formation properties
 also need separate declared reference mappings and are not reinterpreted here.
 T=0 observations remain present with unavailable predictions; the evaluator does
 not evaluate singular native expressions at zero or replace zero with a cutoff.

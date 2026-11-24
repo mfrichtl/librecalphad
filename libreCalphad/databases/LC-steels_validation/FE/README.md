@@ -78,14 +78,22 @@ quantity before using a row as an offset anchor. In particular, Hultgren's BCC
 `GM` values numerically match `(H - H298.15) - T*S`; the output label alone does
 not establish how to compare them with model G.
 
-In the Fe dataset tree, plain `DG`, `DH`, and `DS` in a single-phase directory
-are increments of the same property in the same phase relative to 298.15 K:
-`G(T) - G(298.15 K)`, `H(T) - H(298.15 K)`, and `S(T) - S(298.15 K)`,
-respectively. Interphase data are stored outside the single-phase directories
-and identified by phase-qualified outputs such as `DG-BCC_A2-FCC_A1`. They
-compare phases at the same temperature; they are not temperature increments.
-The current unary trial supports same-phase `DH` and `DS`, but not `DG` or
-interphase differences.
+The intended convention for plain `DG`, `DH`, and `DS` in a single-phase
+directory is a same-phase increment from 298.15 K. Verify the source before
+applying that convention. In particular, [Orr and Chipman, Table I](https://escholarship.org/uc/item/54h8q7r6)
+references **all** phases to α-Fe (BCC) at 298 K: the FCC `HM` values represent
+`H_FCC(T) - H_BCC(298 K)`, and the FCC `DS` values represent
+`S_FCC(T) - S_BCC(298 K)`, not `S_FCC(T) - S_FCC(298 K)`. A separately declared
+comparison must use that BCC reference. The output label alone does not determine
+offset sensitivity.
+
+Phase-qualified interphase outputs such as `DG-BCC_A2-FCC_A1` compare phases at
+the same temperature; verify the source direction. Orr and Chipman, Table III,
+reports the FCC-to-BCC transition at 1665 K, but the corresponding `DH` dataset
+lists 1667 K; retain and flag the discrepancy until checked against the final
+publication. The current unary trial supports same-phase `DH` and `DS`, but not
+`DG`, interphase differences, or single-phase tables referenced to another phase
+at a fixed temperature.
 
 For the complete invocation, output contract, and limitations, see the shared
 [thermochemical trial guide](../../../../docs/thermochemical-trials.md).
