@@ -28,8 +28,10 @@ pre-calibration review.
    from XML round-trip differences.
 2. **Experimental agreement:** show the saved fitted and exported Cp against
    the candidate's experimental Cp rows, with residuals on the same declared
-   basis. Label synthetic targets separately and retain unavailable predictions
-   (for example, native evaluation at 0 K) as unavailable. Where thermochemical
+   basis. Draw fitted, baseline, and exported predictions as lines and experimental
+   observations as unconnected points in every comparison figure. Label synthetic
+   targets separately and retain unavailable predictions (for example, native
+   evaluation at 0 K) as unavailable. Where thermochemical
    observations have a declared comparison basis and reference mapping, compare
    them against the same uncorrected baseline. Inventory sources with unresolved
    mappings rather than comparing them as raw G/H/S or using them as anchors.

@@ -613,10 +613,15 @@ contributions remain null. No unavailable metric is converted to a pass.
 
 ### Plot interpretation and limitations
 
-Plots distinguish experimental references from gray synthetic crosses. Cp panels
-join **stored objective-row predictions**; this is not a smooth dense-grid model
-evaluation or a check of branch continuity. The low-temperature detail uses the
-first configured temperature break (or 100 K when no breaks are supplied).
+In all model-versus-experiment figures, draw fits and other model predictions as
+lines and experimental data as unconnected points. Use distinct line styles for
+multiple prediction series and break lines at known discontinuities or gaps in
+prediction coverage. Use points for observations in residual and parity panels,
+and distinguish synthetic targets from experiments (for example, with gray
+crosses). Cp panels join **stored objective-row predictions**; this is not a
+smooth dense-grid model evaluation or a check of branch continuity. The
+low-temperature detail uses the first configured temperature break (or 100 K
+when no breaks are supplied).
 Finite-pair coverage and the unapproved candidate outcome appear on each figure.
 Unavailable predictions/diagnostics produce labeled placeholder panels, not fake
 curves or zero residuals. PNGs use an explicit Agg canvas without changing pyplot's

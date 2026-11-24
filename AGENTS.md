@@ -6,6 +6,7 @@
 - Do not investigate or add regression tests for results generated from `mf-steel.tdb` in `mf-steel_validation` unless explicitly requested. Continue to run and address failures in the existing test suite for code you change.
 - For LC-steels assessments, fit experimental CPM data using `heat_capacity.py` and ESPEI-datasets before using ESPEI to fit the database. Do not directly adjust thermodynamic parameters unless explicitly requested.
 - Keep generated fit plots, fitted parameters, and database outputs separate from source inputs. Review results before using them downstream, and do not commit generated results unless explicitly requested.
+- In all figures comparing models with experiments, show fits and other model predictions (including baseline, corrected, and exported predictions) as lines, and show experimental data as unconnected points. Break lines at known discontinuities and gaps in prediction coverage. Use points for observation-level residuals and parity comparisons, and distinguish synthetic targets from experiments. Do not regenerate completed reports just to apply this convention.
 - Make focused, minimal changes that directly address the requested task.
 - Preserve existing behavior unless the request explicitly requires changing it.
 - Follow the existing project structure, naming conventions, formatting, and coding style.

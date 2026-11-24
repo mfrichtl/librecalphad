@@ -175,9 +175,10 @@ and show the effect on their properties alongside the experimental comparisons.
 - **Show predictions, observations, and residuals** for each mapped phase and
   property or phase comparison. Use the observation temperatures and explicit
   endmember selections, signs, units, molar bases, and reference conventions.
-  Plot baseline and corrected predictions against the data, and report
-  predicted-minus-observed residuals for both. Keep corrected-minus-baseline
-  changes, shared-symbol inventory, and export/XML discrepancies distinct from
+  Plot baseline and corrected predictions as distinct lines and experimental
+  observations as unconnected points on every comparison figure. Plot
+  predicted-minus-observed residuals as points for both. Keep changes from the
+  baseline, shared-symbol inventory, and export/XML discrepancies distinct from
   experimental residuals. Summarize by phase or phase comparison, property,
   and source; do not pool unlike quantities.
 - **Make gaps visible.** Include phases, properties, and sources with no
