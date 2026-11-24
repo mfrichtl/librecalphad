@@ -132,14 +132,14 @@ From the repository root, using trusted local inputs:
 
 ```sh
 python3 libreCalphad/databases/LC-steels_validation/FE/FE-review-bcc.py \
-  --candidate-directory /path/to/candidate-results/fe-bcc-001 \
+  --candidate-directory libreCalphad/databases/LC-steels_validation/FE/fe-bcc-001 \
   --models-file libreCalphad/databases/LC-steels_validation/FE/FE-params.json \
   --datasets-directory /path/to/ESPEI-datasets/datasets/1-unary/Fe/non-equilibrium-thermochemical \
   --registry-file /path/to/librecalphad-refstates/LCRefstates.json \
   --ser-file /path/to/librecalphad-refstates/LCSERparams.json \
   --plugin-source /path/to/librecalphad-refstates/refstate.py \
   --seed-database libreCalphad/databases/LC-steels-thermo.xml \
-  --output-dir /path/to/candidate-results/fe-bcc-thermo-001 \
+  --output-dir libreCalphad/databases/LC-steels_validation/FE/fe-bcc-thermo-001 \
   --energy-scale 1000 --entropy-scale 1 \
   --increment-reference-temperature 298.15 \
   --reference-convention 'GM/HM use a fixed enthalpy zero; SM is absolute; declared, not independently verified' \
@@ -153,6 +153,8 @@ The output directory must be new with an existing parent, and must not be within
 the candidate bundle or dataset tree. Partial failures are retained with an
 `.incomplete` marker. A complete bundle requires `manifest.json` and no marker.
 The completion manifest hashes every artifact; completion is not scientific approval.
+Use the appropriate database validation folder for Gibbs-energy candidates and
+follow the shared [candidate retention policy](candidate-fitting.md#candidate-artifact-retention).
 
 `--trusted-inputs` acknowledges execution of the selected plugin source and symbolic
 model parsing. These are **not a sandbox or a safe interface for untrusted inputs**.

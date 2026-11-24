@@ -451,9 +451,11 @@ Extra caller metadata must be convertible to this snapshot format.
 ```python
 from libreCalphad.fitting import save_candidate
 
-# Uses the candidate already fitted above. The parent directory must exist;
-# this run directory must not exist, even if it is empty or a prior failed run.
-run_directory = save_candidate(candidate, "candidate-run-001")
+# From the repository root, for the Fe assessment in LC-steels.
+# The validation folder must exist; the new run directory must not.
+run_directory = save_candidate(
+    candidate, "libreCalphad/databases/LC-steels_validation/FE/fe-bcc-001"
+)
 ```
 
 `save_candidate(candidate, output_directory, *, temperature_breaks=(100., 300.,
@@ -515,17 +517,21 @@ G/H/S/Cp contribution without refitting Cp, enabling export, or approving result
 
 ### Candidate artifact retention
 
-This is an **agent-managed workflow policy**, not automatic behavior of fitting,
-`save_candidate`, trial, or integration APIs. Keep generated candidates outside
-source inputs. This guidance update does not itself delete existing artifacts or
-authorize a retrospective sweep of result directories.
+This is a **workflow policy**, not automatic behavior of fitting, `save_candidate`,
+trial, or integration APIs. Save new candidate artifacts in the appropriate
+`libreCalphad/databases/<database>_validation/` folder, under the existing assessment
+subfolder where applicable. For example, save an Fe BCC Cp bundle under
+`libreCalphad/databases/LC-steels_validation/FE/fe-bcc-001/`. Use a new run directory
+for each bundle, separate from source inputs. Do not commit generated results
+unless explicitly requested. This policy does not by itself authorize moving or
+deleting existing artifacts.
 
-- **During active fitting:** retain the **three most recent complete Cp candidate
-  folders and three most recent complete Gibbs-energy candidate folders per
-  target**, counted independently. If fewer exist, retain all of them. A target is
-  explicitly identified by its phase/ordered endmember and declared basis/reference
-  context, not inferred from an element name or directory prefix. Model revisions
-  for the same target/type are successive candidates, not extra retention quotas.
+- **During active fitting, unless the user directs otherwise:** retain the **three
+  most recent complete candidate bundles for each phase**, counted independently for
+  Cp and Gibbs energy and for each ordered endmember and declared basis/reference
+  context. If fewer exist, retain all of them. Use the declared target, not an
+  element name or directory prefix, to group candidates. Model revisions for the
+  same target/type are successive candidates, not extra retention quotas.
 - Use the recorded run sequence or creation chronology, not objective value,
   convergence status, filesystem modification time, or lexical folder ordering.
   Complete failed, non-converged, and all-fixed candidates occupy history slots
@@ -650,7 +656,7 @@ and review-bundle saver. From the repository root:
 python3 libreCalphad/databases/LC-steels_validation/FE/FE-fit-bcc.py \
   --datasets /path/to/ESPEI-datasets/datasets \
   --models libreCalphad/databases/LC-steels_validation/FE/FE-params.json \
-  --output-dir /path/to/candidate-results/fe-bcc-001
+  --output-dir libreCalphad/databases/LC-steels_validation/FE/fe-bcc-001
 ```
 
 All paths are explicit and relative paths use the working directory, not the

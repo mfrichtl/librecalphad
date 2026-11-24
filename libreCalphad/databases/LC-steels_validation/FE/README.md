@@ -1,5 +1,11 @@
 # Fe heat-capacity fitting
 
+Save new Fe Cp and Gibbs-energy candidate bundles in separate run directories
+under this Fe validation folder. By default, keep the three most recent complete
+bundles per phase and fit type; see the shared
+[candidate retention policy](../../../../docs/candidate-fitting.md#candidate-artifact-retention)
+for overrides, promotion, and dependencies.
+
 ## BCC candidate-fit driver
 
 From the repository root, with the package installed:
@@ -8,7 +14,7 @@ From the repository root, with the package installed:
 python3 libreCalphad/databases/LC-steels_validation/FE/FE-fit-bcc.py \
   --datasets /path/to/ESPEI-datasets/datasets \
   --models libreCalphad/databases/LC-steels_validation/FE/FE-params.json \
-  --output-dir /path/to/candidate-results/fe-bcc-001
+  --output-dir libreCalphad/databases/LC-steels_validation/FE/fe-bcc-001
 ```
 
 All three paths are required. Relative paths use the current working directory;

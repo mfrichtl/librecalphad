@@ -73,7 +73,7 @@ from libreCalphad.fitting.unary_implementation import (
     run_unary_trial_implementation,
 )
 
-trial = "/path/to/candidate-results/fe-bcc-thermo-003"
+trial = "libreCalphad/databases/LC-steels_validation/FE/fe-bcc-thermo-003"
 reason = "Review the selected BCC Fe implementation in the full assessment"
 
 plan = plan_unary_trial_implementation(

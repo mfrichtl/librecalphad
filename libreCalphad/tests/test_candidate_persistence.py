@@ -625,12 +625,16 @@ def test_documented_bundle_example(candidate, tmp_path, monkeypatch):
     text = (root / "docs/candidate-fitting.md").read_text()
     section = text.split("## Save a candidate review bundle", 1)[1]
     example = section.split("```python\n", 1)[1].split("```", 1)[0]
+    validation_directory = Path("libreCalphad/databases/LC-steels_validation/FE")
+    (tmp_path / validation_directory).mkdir(parents=True)
     monkeypatch.chdir(tmp_path)
     namespace = {"candidate": candidate}
     exec(compile(example, "save-candidate-example", "exec"), namespace)
-    assert (namespace["run_directory"] / "plots/cp_fit.png").is_file()
-    assert (namespace["run_directory"] / "report.md").is_file()
-    assert (namespace["run_directory"] / "report.html").is_file()
+    run_directory = namespace["run_directory"]
+    assert run_directory.parent == validation_directory
+    assert (run_directory / "plots/cp_fit.png").is_file()
+    assert (run_directory / "report.md").is_file()
+    assert (run_directory / "report.html").is_file()
 
 
 def test_reference_colors_stay_consistent_when_zoom_omits_other_references(candidate):
