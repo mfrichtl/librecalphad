@@ -60,6 +60,12 @@ archived paths in a scratch workspace without disturbing the live checkout.
 
 ## BCC candidate-fit driver
 
+The latest installed BCC evidence is consolidated locally in
+`fe-bcc-assessment/`. Start with `fe-bcc-assessment/report.html` for the
+standalone all-phase review or `fe-bcc-assessment/index.md` for the Cp/Gibbs
+pair, calibration reports, and installation receipt. Older BCC runs and the
+benchmark are not part of this consolidation.
+
 From the repository root, with the package installed:
 
 ```sh
