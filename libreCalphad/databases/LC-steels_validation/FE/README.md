@@ -6,6 +6,58 @@ bundles per phase and fit type; see the shared
 [candidate retention policy](../../../../docs/candidate-fitting.md#candidate-artifact-retention)
 for overrides, promotion, and dependencies.
 
+## Installed FCC Fe assessment
+
+The installed `FCC_A1` `FE:VA` fit is recorded in LC-steels commit `29db7dc`,
+with the matching `FE-FCC_A1` registry entry in `librecalphad-refstates` commit
+`9a964b4`. The basis is per mole of Fe atoms, excluding vacancies, with no
+site-ratio conversion.
+
+- **Cp data selection.** Exclude eleven Bendick (1982) Cp rows from 1184 through
+  1665 K (inclusive), plus the three highest-temperature rows at 1700, 1750, and
+  1807 K. All 14 original pairs are recorded in the source dataset's `comments`
+  in ESPEI-datasets (`31c4cf9`, then `8e09677`). The other 26 Bendick rows,
+  including the 0 K constraint, remain active. The Bendick interphase data and
+  both Gibbs transition anchors were not removed. The first exclusion improved
+  the match to retained Cp data and the non-anchor Orr Gibbs comparisons.
+- **Cp model.** Use the selected bounded, scaled TRF fit, with seven free
+  coefficients across the Einstein, symbolic, two-state, and melt terms. Keep
+  the FCC Xiong parameters fixed (`p=0.25`, `beta=0.7`, `Tn=67 K`) and the
+  fitted recipe's melt temperature at 1811 K. The selected fit converged in
+  88 model evaluations, using 84 supplied rows (including the 0 K constraint)
+  and 11 synthetic melt targets. The linear two-state Gibbs difference, `a+b*T`,
+  stays solely in native `GD`. A bounded quadratic extension gave no meaningful
+  gain when the other Cp terms and the synthetic targets were held fixed.
+- **Gibbs calibration.** Freeze the Cp coefficients and fit only
+  `ΔG = ΔH − TΔS`, using the two equally weighted Orr–Chipman
+  `G_FCC − G_BCC = 0` anchors at 1184 and 1665 K and the installed BCC
+  comparator. The zero-offset FCC model received `ΔH = −1875.2517 J/mol Fe` and
+  `ΔS = +6.822982 J/(mol Fe·K)`. Other thermochemical rows were comparisons,
+  not calibration targets. The reverse-transition enthalpy is scored at the
+  supplied 1667 K pending source verification.
+- **Trade-off and export.** Compared with the eleven-exclusion fit on the same
+  55 stable-interval Cp rows, omitting the three hottest points lowered fitter
+  Cp RMSE from 0.941 to 0.712 J/(mol Fe·K), but increased non-anchor Orr Gibbs
+  RMSE from 39.7 to 61.1 J/mol Fe and worsened agreement with the three
+  held-out points. The unchanged synthetic-target rule also raised four
+  near-melt targets when the hottest retained observation changed.
+  Fresh LCRefState generation and XML reload reproduced both crossings; BCC,
+  liquid, and gas were unchanged on the 2,407-temperature unary validation grid.
+  The installed FCC phase hint is `p=0.25`; the BCC hint (`p=0.37`), the input
+  XML and SER metadata were left untouched. The fitter/XML Cp gap remains
+  +0.71 J/(mol Fe·K) at 1811 K and +0.92 just above it (1811.001 K). This is
+  separate from experimental residuals; it does not resolve melt continuity or
+  establish alloy behavior.
+
+The single local assessment artifact is `fe-fcc-assessment/` (generated,
+not tracked). Open `fe-fcc-assessment/report.html` for the standalone review
+against the LC-steels seed. Its preview label describes the pre-installation
+review, not the current installation status. The artifact's `evidence.zip` preserves the
+installed Cp/Gibbs pair, the comparisons and incomplete attempts, the preview,
+and the installation receipt under their original relative paths. See
+`fe-fcc-assessment/index.md` for the evidence locations and how to restore the
+archived paths in a scratch workspace without disturbing the live checkout.
+
 ## BCC candidate-fit driver
 
 From the repository root, with the package installed:
