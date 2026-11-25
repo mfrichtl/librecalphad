@@ -204,6 +204,30 @@ FCC–BCC crossings at 1184 K and 1665 K. Boiling and alloy behavior were not
 validated. The receipt and before/after copies are local in
 `fe-liquid/installation-001/`.
 
+## Gas Fe assessment
+
+New GAS candidates and their frozen inputs are consolidated locally in
+`fe-gas/` (`index.md` lists the reports and replay commands). Both Cp fits
+use all 31 active Hultgren1973 atomic Fe GAS rows at 298.15–3200 K, per
+mole of Fe atoms with no synthetic targets. Neither recipe uses magnetism.
+The original Einstein recipe reached its 1500 K lower bound and gave
+0.688 J/(mol Fe·K) in-sample RMSE. The monatomic trial uses a fixed
+\(5R/2\) translational baseline plus fitted polynomial and native two-state
+contributions, giving 0.117 J/(mol Fe·K) RMSE. The monatomic trial fits
+better within the supplied interval but overshoots comparison-only JANAF
+Cp at 6000 K by 5.86 J/(mol Fe·K); it is not a selected replacement.
+
+The combined pre-calibration report is `fe-gas/energy-baseline-002/report.html`.
+It checks the monatomic zero-offset export in a disposable copy, compares
+G/H/S shapes after removing affine reference terms, and keeps the
+formation rows unmapped. [JANAF Fe-003](https://janaf.nist.gov/tables/Fe-003.html)
+gives a GAS–LIQUID crossing at 3133.345 K and 1 bar with 349.585 kJ/mol Fe
+vaporization enthalpy. Those values are comparisons only. Neither the
+installed nor the staged GAS Gibbs model has pressure dependence; review
+the standard-state convention and Cp coverage before selecting H/S anchors.
+There is no Gibbs fit or live change. The old combined `FE-fit-gas.py`
+writes live files and was not used.
+
 ## Existing multi-phase fit-only helper
 
 The older `fit_cpm.py` interface is unchanged. With the package and ESPEI installed:
