@@ -1,0 +1,1703 @@
+[
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 337.8,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 992.2715999999999,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 338.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 1059.2604,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 339.8,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 1071.8208,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 346.4,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 1281.1607999999999,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 350.3,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 1327.2156,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 379.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 2143.6416,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 393.4,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 2495.3328,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 401.1,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 2738.1672,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 401.2,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 2771.6616,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 403.3,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 2800.9692,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 439.6,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 3784.8671999999997,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 494.6,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 5409.3456,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 501.2,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 5664.7404,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 518.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 6091.794,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 518.1,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 5945.255999999999,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 596.4,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 8499.204,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 599.3,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 8557.8192,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 600.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 8536.885199999999,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 600.7,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 8624.807999999999,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 686.4,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 11421.5904,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 688.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 11526.2604,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 688.3,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 11530.447199999999,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 707.2,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 12238.0164,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 797.8,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 15566.5224,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 894.8,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 19497.9276,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 909.7,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 20079.892799999998,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 910.6,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 20180.376,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 911.1,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 20213.8704,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 987.7,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 23935.9356,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1005.5,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 24689.5596,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1008.1,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 24944.9544,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1025.4,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 25903.7316,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1025.7,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 26167.5,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1029.5,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 26330.7852,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1030.8,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 26234.4888,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1030.8,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 26046.0828,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1031.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 26272.17,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1031.8,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 26339.158799999997,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1036.8,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 26644.7952,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1107.1,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 30412.9152,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1174.9,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 33289.2468,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1176.5,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 33251.5656,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1177.6,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 33289.2468,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1177.6,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 33435.7848,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1184.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 34562.034,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1665.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 52753.68,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1700.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 54177.191999999995,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1800.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 58322.123999999996,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1809.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 58698.936,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1200.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 34248.024,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1300.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 38141.748,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1400.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 42077.34,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1500.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 46054.799999999996,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1600.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 50074.128,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 298.15,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 0.0,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 300.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 46.0,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 400.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 2672.0,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 500.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 5524.0,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 600.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 8613.0,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 700.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 11942.0,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 800.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 15558.0,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 900.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 19590.0,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1000.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 24366.0,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1042.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 26967.0,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1100.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 29916.0,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1184.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 33601.0,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1665.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 52603.0,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1700.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 54049.0,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1800.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 58246.0,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1809.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 58628.0,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 298.15,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 0.0,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 300.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 46.0548,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 400.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 2666.9916,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 500.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 5522.3892,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 600.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 8612.2476,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 700.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 11940.7536,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 800.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 15562.3356,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 850.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 17513.3844,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 900.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 19594.224,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 950.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 21846.7224,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1000.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 24367.176,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1020.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 25505.9856,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1030.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 26129.818799999997,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1042.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 26996.486399999998,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1050.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 27477.968399999998,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1060.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 28009.692,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1080.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 29006.1504,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1100.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 29952.3672,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1184.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 33620.004,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1200.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 34277.3316,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1300.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 38233.857599999996,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1400.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 42085.713599999995,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1500.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 45975.2508,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1600.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 49982.0184,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1665.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 52636.4496,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1700.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 54080.895599999996,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1800.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 58280.256,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1809.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 58665.4416,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1900.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 62580.0996,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DH/FE-DH-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 2000.0,
+    "pressure": 101325.0,
+    "output": "DH",
+    "observed": 66980.4264,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 298.15,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 0.0,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 400.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 7.661844,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 500.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 13.983911999999998,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 600.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 19.552356,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 700.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 24.618384,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 800.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 29.475072,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 900.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 34.331759999999996,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1000.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 39.439656,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1020.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 40.611959999999996,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1033.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 41.533055999999995,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1040.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 41.993604,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1060.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 43.207776,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1080.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 44.128871999999994,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1100.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 44.966232,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1120.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 45.719856,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1140.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 46.431612,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1160.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 47.143367999999995,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1184.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 47.93886,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1200.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 48.441276,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1300.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 51.581376,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1400.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 54.55400399999999,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1500.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 57.359159999999996,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1600.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 59.82937199999999,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1665.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 61.462224,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1700.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 62.299584,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1800.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 64.68606,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Anderson1962.json",
+    "reference": "Anderson (1962)",
+    "temperature": 1809.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 64.8954,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 298.15,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 0.0,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 300.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 0.15449292,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 400.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 7.6785912,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 500.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 14.040433799999999,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 600.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 19.667492999999997,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 700.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 24.79506696,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 800.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 29.62328472,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 850.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 31.990501439999996,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 900.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 34.36860384,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 950.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 36.8040654,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1000.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 39.386483639999994,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1020.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 40.51524492,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1030.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 41.12274959999999,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1042.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 41.95843488,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1050.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 42.41982024,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1060.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 42.925166999999995,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1080.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 43.85338056,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1100.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 44.7233976,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1184.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 47.93760396,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1200.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 48.48984288,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1300.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 51.65757576,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1400.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 54.511717319999995,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1500.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 57.202155,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1600.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 59.78206116,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1665.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 61.40737692,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1700.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 62.26692695999999,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1800.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 64.66680072,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1809.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 64.87907148,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 1900.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 66.99131207999999,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/DS/FE-DS-BCC_A2-Orr1967.json",
+    "reference": "Orr (1967)",
+    "temperature": 2000.0,
+    "pressure": 101325.0,
+    "output": "DS",
+    "observed": 69.24841596,
+    "reference_temperature": 298.15
+  },
+  {
+    "source": "BCC_A2/GM/FE-GM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 298.15,
+    "pressure": 101325.0,
+    "output": "GM",
+    "observed": -8133.0,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/GM/FE-GM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 300.0,
+    "pressure": 101325.0,
+    "output": "GM",
+    "observed": -8148.0,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/GM/FE-GM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 400.0,
+    "pressure": 101325.0,
+    "output": "GM",
+    "observed": -11317.0,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/GM/FE-GM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 500.0,
+    "pressure": 101325.0,
+    "output": "GM",
+    "observed": -15140.0,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/GM/FE-GM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 600.0,
+    "pressure": 101325.0,
+    "output": "GM",
+    "observed": -19559.0,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/GM/FE-GM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 700.0,
+    "pressure": 101325.0,
+    "output": "GM",
+    "observed": -24513.0,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/GM/FE-GM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 800.0,
+    "pressure": 101325.0,
+    "output": "GM",
+    "observed": -29964.0,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/GM/FE-GM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 900.0,
+    "pressure": 101325.0,
+    "output": "GM",
+    "observed": -35891.0,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/GM/FE-GM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1000.0,
+    "pressure": 101325.0,
+    "output": "GM",
+    "observed": -42302.0,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/GM/FE-GM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1042.0,
+    "pressure": 101325.0,
+    "output": "GM",
+    "observed": -45153.0,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/GM/FE-GM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1100.0,
+    "pressure": 101325.0,
+    "output": "GM",
+    "observed": -49252.0,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/GM/FE-GM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1184.0,
+    "pressure": 101325.0,
+    "output": "GM",
+    "observed": -55437.0,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/GM/FE-GM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1665.0,
+    "pressure": 101325.0,
+    "output": "GM",
+    "observed": -95020.0,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/GM/FE-GM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1700.0,
+    "pressure": 101325.0,
+    "output": "GM",
+    "observed": -98138.0,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/GM/FE-GM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1800.0,
+    "pressure": 101325.0,
+    "output": "GM",
+    "observed": -107211.0,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/GM/FE-GM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1809.0,
+    "pressure": 101325.0,
+    "output": "GM",
+    "observed": -108039.0,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/SM/FE-SM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 298.15,
+    "pressure": 101325.0,
+    "output": "SM",
+    "observed": 27.28,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/SM/FE-SM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 300.0,
+    "pressure": 101325.0,
+    "output": "SM",
+    "observed": 27.434,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/SM/FE-SM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 400.0,
+    "pressure": 101325.0,
+    "output": "SM",
+    "observed": 34.974,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/SM/FE-SM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 500.0,
+    "pressure": 101325.0,
+    "output": "SM",
+    "observed": 41.328,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/SM/FE-SM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 600.0,
+    "pressure": 101325.0,
+    "output": "SM",
+    "observed": 46.952,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/SM/FE-SM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 700.0,
+    "pressure": 101325.0,
+    "output": "SM",
+    "observed": 52.079,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/SM/FE-SM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 800.0,
+    "pressure": 101325.0,
+    "output": "SM",
+    "observed": 56.903,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/SM/FE-SM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 900.0,
+    "pressure": 101325.0,
+    "output": "SM",
+    "observed": 61.646,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/SM/FE-SM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1000.0,
+    "pressure": 101325.0,
+    "output": "SM",
+    "observed": 66.668,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/SM/FE-SM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1042.0,
+    "pressure": 101325.0,
+    "output": "SM",
+    "observed": 69.213,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/SM/FE-SM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1100.0,
+    "pressure": 101325.0,
+    "output": "SM",
+    "observed": 71.971,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/SM/FE-SM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1184.0,
+    "pressure": 101325.0,
+    "output": "SM",
+    "observed": 75.202,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/SM/FE-SM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1665.0,
+    "pressure": 101325.0,
+    "output": "SM",
+    "observed": 88.663,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/SM/FE-SM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1700.0,
+    "pressure": 101325.0,
+    "output": "SM",
+    "observed": 89.522,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/SM/FE-SM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1800.0,
+    "pressure": 101325.0,
+    "output": "SM",
+    "observed": 91.92,
+    "reference_temperature": null
+  },
+  {
+    "source": "BCC_A2/SM/FE-SM-BCC_A2-Hultgren1973.json",
+    "reference": "Hultgren (1973)",
+    "temperature": 1809.0,
+    "pressure": 101325.0,
+    "output": "SM",
+    "observed": 92.132,
+    "reference_temperature": null
+  }
+]

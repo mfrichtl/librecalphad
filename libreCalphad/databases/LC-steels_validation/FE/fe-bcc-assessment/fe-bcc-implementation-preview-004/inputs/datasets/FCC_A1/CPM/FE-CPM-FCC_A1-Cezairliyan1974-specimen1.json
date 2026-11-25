@@ -1,0 +1,70 @@
+{
+  "components": [
+    "FE",
+    "VA"
+  ],
+  "phases": [
+    "FCC_A1"
+  ],
+  "solver": {
+    "mode": "manual",
+    "sublattice_site_ratios": [
+      1,
+      1
+    ],
+    "sublattice_configurations": [
+      [
+        "FE",
+        "VA"
+      ]
+    ]
+  },
+  "output": "CPM",
+  "reference": "Cezairliyan1974",
+  "conditions": {
+    "P": 101325,
+    "T": [
+      1500,
+      1520,
+      1540,
+      1560,
+      1580,
+      1600,
+      1620,
+      1640,
+      1660
+    ]
+  },
+  "values": [
+    [
+      [
+        35.87
+      ],
+      [
+        36.12
+      ],
+      [
+        36.37
+      ],
+      [
+        36.62
+      ],
+      [
+        36.88
+      ],
+      [
+        37.14
+      ],
+      [
+        37.4
+      ],
+      [
+        37.67
+      ],
+      [
+        37.94
+      ]
+    ]
+  ],
+  "comment": "Table A-1, specimen 1"
+}

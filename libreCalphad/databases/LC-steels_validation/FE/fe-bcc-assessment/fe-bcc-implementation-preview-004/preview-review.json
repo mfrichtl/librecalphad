@@ -1,0 +1,170 @@
+{
+  "plan": {
+    "target": {
+      "phase": "BCC_A2",
+      "constituent_array": [
+        [
+          "FE"
+        ],
+        [
+          "VA"
+        ]
+      ]
+    },
+    "site_ratios": [
+      1,
+      3
+    ],
+    "parameter_types": [
+      "G",
+      "THETA",
+      "BMAGN",
+      "TC"
+    ],
+    "absent_parameter_types": [
+      "NT",
+      "GD"
+    ],
+    "symbols": [
+      "GBCCFE",
+      "GHSERFE"
+    ],
+    "registry_keys": [
+      "FE",
+      "FE-BCC_A2"
+    ],
+    "normalization_basis": "Per mole of Fe atoms; vacancies excluded; J/mol Fe and J/(mol Fe K); no conversion.",
+    "reference_convention": "User-selected H_BCC(298.15 K)=0; absolute SM; no fitted H anchor.",
+    "review_reason": "Preview the selected fixed-reference BCC fit in the current assessment with all-phase energy checks."
+  },
+  "assessment_status": "unapproved",
+  "mode": "hypothetical_preview",
+  "shared_symbol_acknowledgment_required": true,
+  "unselected_records_preserved": true,
+  "metadata_preserved": true,
+  "unselected_registry_keys_preserved": true,
+  "selected_record_count": 4,
+  "replaced_record_count": 4,
+  "symbol_impact": {
+    "changed_symbols": [
+      "GHSERFE"
+    ],
+    "transitive_symbols": [
+      "GBCCFE",
+      "GHSERFE"
+    ],
+    "parameter_consumers": [
+      {
+        "phase": "GAS",
+        "constituent_array": [
+          [
+            "FE"
+          ]
+        ],
+        "parameter_type": "G",
+        "parameter_order": 0,
+        "expression": "1.0*GHSERFE + VV0000",
+        "affected_symbols": [
+          "GHSERFE"
+        ],
+        "thermodynamic_status": "not_checked"
+      }
+    ]
+  },
+  "acknowledge_shared_symbols": false,
+  "not_checked": [
+    "scientific acceptance",
+    "alloy/interphase behavior",
+    "shared-symbol consumers' thermodynamic changes"
+  ],
+  "role": "scope_limited_direct_transfer_preview_not_integration_bundle",
+  "full_database_XML_preservation": {
+    "status": "passed",
+    "comparison": "representation_normalized",
+    "relative_tolerance": 1e-08,
+    "absolute_tolerance": 0,
+    "parameter_count": 17,
+    "symbol_count": 6,
+    "metadata_preserved": true
+  },
+  "saved_corrected_vs_preview_max_absolute_differences": {
+    "CPM": 0,
+    "GM": 0,
+    "HM": 0,
+    "SM": 0
+  },
+  "known_source_boundary_checks": [
+    {
+      "temperature_K": 1042.2863244400023,
+      "fitted_Cp": 64.60831583025475,
+      "before_XML": 64.6085087582754,
+      "after_XML": 64.60850875827587,
+      "after_XML_minus_fitted": 0.00019292802112147456
+    },
+    {
+      "temperature_K": 1042.2873244400023,
+      "fitted_Cp": 64.60854585429117,
+      "before_XML": 64.60873878305534,
+      "after_XML": 62.329373764644565,
+      "after_XML_minus_fitted": -2.2791720896466003
+    },
+    {
+      "temperature_K": 1042.2883244400023,
+      "fitted_Cp": 62.32871356113115,
+      "before_XML": 62.328898812250536,
+      "after_XML": 62.32889881224939,
+      "after_XML_minus_fitted": 0.0001852511182391936
+    },
+    {
+      "temperature_K": 1810.999,
+      "fitted_Cp": 43.64502095900755,
+      "before_XML": 43.64510604591258,
+      "after_XML": 43.6451060459126,
+      "after_XML_minus_fitted": 8.508690504527294e-05
+    },
+    {
+      "temperature_K": 1811.0,
+      "fitted_Cp": 43.645041296460334,
+      "before_XML": 42.933553432486626,
+      "after_XML": 42.93355343248661,
+      "after_XML_minus_fitted": -0.7114878639737228
+    },
+    {
+      "temperature_K": 1811.001,
+      "fitted_Cp": 42.93351584920892,
+      "before_XML": 42.933600936104575,
+      "after_XML": 42.933600936104526,
+      "after_XML_minus_fitted": 8.508689560215998e-05
+    }
+  ],
+  "source_manifests": {
+    "fe-bcc-003": "5248ff3b61bc16b7af93a833e330fee792b61441ebb415a758ae2276d8094f4e",
+    "fe-bcc-baseline-002": "34f56f6326eda80a195807fe045521fa6d0d7faf353cd3f11e0e260ed6224e42",
+    "fe-bcc-thermo-004": "5118ad2bf1bfa5405456dd21319274d3dbed514e2d826bf4958f7ece4a40660c",
+    "fe-bcc-context-002": "b949c9c42768529b360d3d490fdd74ac17bcacd75291e1f6a5f83e23c35dad5f"
+  },
+  "context_scope": [
+    "BCC_A2",
+    "FCC_A1",
+    "GAS",
+    "LIQUID"
+  ],
+  "context_coverage": {
+    "status": "partial",
+    "active_dataset_count": 76,
+    "mapped_dataset_count": 61,
+    "unavailable_consumer_count": 0
+  },
+  "experimental_rows": 1454,
+  "limitations": [
+    "Descriptive before/after review, not fitting or acceptance.",
+    "Signs/references/bases are declared, not independently verified.",
+    "Missing mappings, formation conventions, and T=0 stay not_checked.",
+    "Endpoint sampling is not validation of alloy interactions.",
+    "Before means current assessment seed; after means reloaded detached preview. Neither is live-updated.",
+    "Hultgren BCC GM uses G(T)\u2212H(298.15 K) on both copies; raw GM is still available in endpoint curves.",
+    "Unmapped absolute Gibbs/enthalpy and GAS formation tables are inventoried, not interpreted from labels.",
+    "Reused explicitly declared interphase signs are exploratory; BCC\u2192liquid DH remains unmapped.",
+    "This preview transfers records from the verified LCRefState-generated corrected stage; it is not a standard unary producer/integration bundle."
+  ]
+}

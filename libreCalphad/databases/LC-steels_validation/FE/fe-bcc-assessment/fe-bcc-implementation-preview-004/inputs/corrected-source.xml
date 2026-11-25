@@ -1,0 +1,210 @@
+<?xml version="1.0"?>
+<?xml-model href="database.rng" schematypens="http://relaxng.org/ns/structure/1.0" type="application/xml"?>
+<Database version="0">
+  <metadata>
+    <writer>pycalphad 0.11.2</writer>
+  </metadata>
+  <ChemicalElement id="FE" mass="55.847" reference_phase="BCC_A2" H298="3734.3729233192507" S298="13.886708522020232"/>
+  <ChemicalElement id="VA" mass="0.0" reference_phase="VACUUM" H298="0.0" S298="0.0"/>
+  <Expr id="GBCCFE">
+    <Interval in="T" lower="0.0" upper="10000.0">GHSERFE</Interval>
+  </Expr>
+  <Expr id="GFCCFE">
+    <Interval in="T" lower="0.0" upper="1811.0">197.05171082127 + 111.176645220473*T - 1.0*T*(0.00544465084964879*T + 5.00000000000015e-14*T**4.0) + 0.0027223254248244*T**2.0 + 4.00000000000012e-14*T**5.0</Interval>
+    <Interval in="T" lower="1811.0" upper="10000.0">234660.853270724 + 113.528*T + 21.056584*T*(1.0 - 1.0*ln(T)) + 145.751140885327*(-1811.0 + T) + 6.39725928141672e+37*T**(-11.0) - 1.66666666666667e+17*T**(-5.0)</Interval>
+  </Expr>
+  <Expr id="GHSERFE">
+    <Interval in="T" lower="0.0" upper="1811.0">1422.56353397937 - 9.11518742885679*T - T*(0.00628593694501823*T + 1.62576069946825e-13*T**4) + 0.00314296847250912*T**2 + 1.3006085595746e-13*T**5</Interval>
+    <Interval in="T" lower="1811.0" upper="10000.0">-3816.16586636637 + 124.818*T + 21.056584*T*(1 - ln(T)) + 10.5103044824323*(-1811.0 + T) + 1.07213635352697e+38*T**(-11) - 9.38623412522098e+18*T**(-5)</Interval>
+  </Expr>
+  <Expr id="GHSERVA">0</Expr>
+  <Expr id="GLIQFE">0</Expr>
+  <Expr id="VV0000">320243.0</Expr>
+  <Phase id="BCC_A2">
+    <Model type="CEF">
+      <ConstituentArray>
+        <Site id="0" ratio="1.0">
+          <Constituent refid="FE"/>
+        </Site>
+        <Site id="1" ratio="3.0">
+          <Constituent refid="VA"/>
+        </Site>
+      </ConstituentArray>
+      <MagneticOrdering type="IHJ" structure_factor="0.37" afm_factor="0.0"/>
+    </Model>
+    <Parameter type="BMAGN">
+      <Order>0</Order>
+      <ConstituentArray>
+        <Site refid="0">
+          <Constituent refid="FE"/>
+        </Site>
+        <Site refid="1">
+          <Constituent refid="VA"/>
+        </Site>
+      </ConstituentArray>
+      <Interval in="T" lower="0.0" upper="10000.0">2.59634392274598</Interval>
+    </Parameter>
+    <Parameter type="TC">
+      <Order>0</Order>
+      <ConstituentArray>
+        <Site refid="0">
+          <Constituent refid="FE"/>
+        </Site>
+        <Site refid="1">
+          <Constituent refid="VA"/>
+        </Site>
+      </ConstituentArray>
+      <Interval in="T" lower="0.0" upper="10000.0">1042.28732444</Interval>
+    </Parameter>
+    <Parameter type="THETA">
+      <Order>0</Order>
+      <ConstituentArray>
+        <Site refid="0">
+          <Constituent refid="FE"/>
+        </Site>
+        <Site refid="1">
+          <Constituent refid="VA"/>
+        </Site>
+      </ConstituentArray>
+      <Interval in="T" lower="0.0" upper="10000.0">5.68200170111515</Interval>
+    </Parameter>
+    <Parameter type="G">1.0*GBCCFE<Order>0</Order><ConstituentArray><Site refid="0"><Constituent refid="FE"/></Site><Site refid="1"><Constituent refid="VA"/></Site></ConstituentArray></Parameter>
+  </Phase>
+  <Phase id="FCC_A1">
+    <Model type="CEF">
+      <ConstituentArray>
+        <Site id="0" ratio="1.0">
+          <Constituent refid="FE"/>
+        </Site>
+        <Site id="1" ratio="1.0">
+          <Constituent refid="VA"/>
+        </Site>
+      </ConstituentArray>
+      <MagneticOrdering type="IHJ" structure_factor="0.28" afm_factor="0.0"/>
+    </Model>
+    <Parameter type="BMAGN">
+      <Order>0</Order>
+      <ConstituentArray>
+        <Site refid="0">
+          <Constituent refid="FE"/>
+        </Site>
+        <Site refid="1">
+          <Constituent refid="VA"/>
+        </Site>
+      </ConstituentArray>
+      <Interval in="T" lower="0.0" upper="10000.0">0.7</Interval>
+    </Parameter>
+    <Parameter type="NT">
+      <Order>0</Order>
+      <ConstituentArray>
+        <Site refid="0">
+          <Constituent refid="FE"/>
+        </Site>
+        <Site refid="1">
+          <Constituent refid="VA"/>
+        </Site>
+      </ConstituentArray>
+      <Interval in="T" lower="0.0" upper="10000.0">67.0</Interval>
+    </Parameter>
+    <Parameter type="THETA">
+      <Order>0</Order>
+      <ConstituentArray>
+        <Site refid="0">
+          <Constituent refid="FE"/>
+        </Site>
+        <Site refid="1">
+          <Constituent refid="VA"/>
+        </Site>
+      </ConstituentArray>
+      <Interval in="T" lower="0.0" upper="10000.0">5.73334127689775</Interval>
+    </Parameter>
+    <Parameter type="GD">
+      <Order>0</Order>
+      <ConstituentArray>
+        <Site refid="0">
+          <Constituent refid="FE"/>
+        </Site>
+        <Site refid="1">
+          <Constituent refid="VA"/>
+        </Site>
+      </ConstituentArray>
+      <Interval in="T" lower="0.0" upper="10000.0">10119.1417965603 - 3.19148627072986*T</Interval>
+    </Parameter>
+    <Parameter type="G">1.0*GFCCFE<Order>0</Order><ConstituentArray><Site refid="0"><Constituent refid="FE"/></Site><Site refid="1"><Constituent refid="VA"/></Site></ConstituentArray></Parameter>
+  </Phase>
+  <Phase id="GAS">
+    <Model type="CEF">
+      <ConstituentArray>
+        <Site id="0" ratio="1.0">
+          <Constituent refid="FE"/>
+        </Site>
+      </ConstituentArray>
+    </Model>
+    <Parameter type="THETA">
+      <Order>0</Order>
+      <ConstituentArray>
+        <Site refid="0">
+          <Constituent refid="FE"/>
+        </Site>
+      </ConstituentArray>
+      <Interval in="T" lower="0.0" upper="10000.0">7.3132203870903</Interval>
+    </Parameter>
+    <Parameter type="GD">
+      <Order>0</Order>
+      <ConstituentArray>
+        <Site refid="0">
+          <Constituent refid="FE"/>
+        </Site>
+      </ConstituentArray>
+      <Interval in="T" lower="0.0" upper="10000.0">10561.0837727495 - 22.1078581555136*T</Interval>
+    </Parameter>
+    <Parameter type="G">1.0*GHSERFE + VV0000<Order>0</Order><ConstituentArray><Site refid="0"><Constituent refid="FE"/></Site></ConstituentArray></Parameter>
+  </Phase>
+  <Phase id="LIQUID">
+    <Model type="CEF">
+      <ConstituentArray>
+        <Site id="0" ratio="1.0">
+          <Constituent refid="FE"/>
+        </Site>
+      </ConstituentArray>
+      <MagneticOrdering type="IHJ" structure_factor="0.28" afm_factor="0.0"/>
+    </Model>
+    <Parameter type="BMAGN">
+      <Order>0</Order>
+      <ConstituentArray>
+        <Site refid="0">
+          <Constituent refid="FE"/>
+        </Site>
+      </ConstituentArray>
+      <Interval in="T" lower="0.0" upper="10000.0">1.7</Interval>
+    </Parameter>
+    <Parameter type="GD">
+      <Order>0</Order>
+      <ConstituentArray>
+        <Site refid="0">
+          <Constituent refid="FE"/>
+        </Site>
+      </ConstituentArray>
+      <Interval in="T" lower="0.0" upper="10000.0">35147.9842200648 - 10.8683219791964*T - 0.485230049969997*T*ln(T)</Interval>
+    </Parameter>
+    <Parameter type="TC">
+      <Order>0</Order>
+      <ConstituentArray>
+        <Site refid="0">
+          <Constituent refid="FE"/>
+        </Site>
+      </ConstituentArray>
+      <Interval in="T" lower="0.0" upper="10000.0">200.0</Interval>
+    </Parameter>
+    <Parameter type="THETA">
+      <Order>0</Order>
+      <ConstituentArray>
+        <Site refid="0">
+          <Constituent refid="FE"/>
+        </Site>
+      </ConstituentArray>
+      <Interval in="T" lower="0.0" upper="10000.0">5.50125821054473</Interval>
+    </Parameter>
+    <Parameter type="G">1.0*GLIQFE<Order>0</Order><ConstituentArray><Site refid="0"><Constituent refid="FE"/></Site></ConstituentArray></Parameter>
+  </Phase>
+</Database>

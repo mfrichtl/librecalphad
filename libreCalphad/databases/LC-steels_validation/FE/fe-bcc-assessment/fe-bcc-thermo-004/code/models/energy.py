@@ -1,0 +1,1040 @@
+"""
+Functions to calculate enthalpy, entropy, and Gibbs energies derived from models for the heat capacity.
+"""
+
+from collections import OrderedDict
+from collections.abc import Mapping
+import json
+import math
+from numbers import Real
+from libreCalphad.models._twostate import _bind_twostate_expression
+from libreCalphad.atomic_io import write_json_atomic
+from libreCalphad.databases.db_utils import load_database
+import matplotlib.pyplot as plt
+import numpy as np
+import os
+import pandas as pd
+from pycalphad import calculate, variables as v
+from scipy.integrate import quad
+from scipy.optimize import curve_fit, minimize
+import symengine as se
+import sympy as sp
+from tinydb import where
+import warnings
+import yaml
+
+R = 8.314472  # J/mol/K
+N = 6.02214076e23
+P, T = se.symbols("P T")
+
+
+def calculate_offset(xdata, ydata, order=0):
+    def _calc_constant_offset(xdata, offset):
+        return offset
+
+    def _calc_linear_offset(xdata, m, b):
+        return np.array([m * x + b for x in xdata])
+
+    def _calc_quadratic_offset(xdata, a, b, c):
+        return np.array([a * x**2 + b * x + c for x in xdata])
+
+    def _calc_cubic_offset(xdata, a, b, c, d):
+        return np.array([a * x**3 + b * x**2 + c * x + d for x in xdata])
+
+    fits = None
+    if order == 0:
+        fits = curve_fit(_calc_constant_offset, xdata=xdata, ydata=ydata)
+    elif order == 1:
+        fits = curve_fit(_calc_linear_offset, xdata=xdata, ydata=ydata)
+    elif order == 2:
+        fits = curve_fit(_calc_quadratic_offset, xdata=xdata, ydata=ydata)
+    elif order == 3:
+        fits = curve_fit(_calc_cubic_offset, xdata=xdata, ydata=ydata)
+    else:
+        raise ValueError(
+            f"Order {order} not implemented for calculating offset energies."
+        )
+    return fits
+
+
+def calculate_transition_energies(
+    dbf, components, phase, transition_temperature, output
+):
+    """
+    Function to calculate the energies at a phase transition where the Cp fitting method
+    needs to change. Gibbs energy expressions may need to include enthalpy and entropy
+    terms carried over from the lower-temperature phase to the higher-temperature phase
+    for continuity.
+    """
+
+    def _min_energy_difference(offset, args):
+        dbf = args["dbf"]
+        components = args["components"]
+        phase = args["phase"]
+        temp = args["transition_temperature"]
+        output = args["output"]
+        phase_1_calc = calculate(
+            dbf, components, phase, T=temp - 0.001, P=101325, N=1, output=output
+        )
+        phase_2_calc = calculate(
+            dbf, components, phase, T=temp + 0.001, P=101325, N=1, output=output
+        )
+        energy_1 = getattr(phase_1_calc, output).squeeze().values
+        energy_2 = getattr(phase_2_calc, output).squeeze().values
+        return np.abs(energy_1 - (energy_2 + offset))
+
+    min_args = {
+        "dbf": dbf,
+        "components": components,
+        "phase": phase,
+        "transition_temperature": transition_temperature,
+        "output": output,
+    }
+    min_fits = minimize(_min_energy_difference, x0=100, args=min_args)
+    return min_fits
+
+
+def _offset_gibbs(T_arr=0, HM=0, SM=0, ret_expr=False):
+    # This handles the constants lost during integration
+    ret_arr = 0
+    if isinstance(HM, str):
+        HM = sp.parse_expr(HM).subs("T", v.T)
+    if isinstance(SM, str):
+        SM = sp.parse_expr(SM).subs("T", v.T)
+    if isinstance(T_arr, (int, float)) and not ret_expr:
+        ret_arr = HM - SM * T_arr
+    elif not ret_expr:
+        ret_arr = np.array([])
+        for temp in T_arr:
+            gibbs = HM - SM * temp
+            ret_arr = np.append(ret_arr, gibbs)
+    else:
+        ret_arr = HM - SM * v.T
+
+    return ret_arr
+
+
+def _symbolic_gibbs_expression(expression):
+    """Prepare trusted Cp for integration with one canonical temperature symbol."""
+    if expression is None:
+        raise ValueError("Symbolic Gibbs evaluation requires a Cp expression.")
+    expression = sp.sympify(expression)
+    if any(str(symbol) == "P" for symbol in expression.free_symbols):
+        raise ValueError("Symbolic Gibbs does not support pressure-dependent Cp.")
+    symbols = [symbol for symbol in expression.free_symbols if str(symbol) != "T"]
+    if len({str(symbol) for symbol in symbols}) != len(symbols):
+        raise ValueError(
+            "Symbolic Gibbs coefficient names must identify unique symbols."
+        )
+    # A T with assumptions is still the temperature, not a fitted coefficient.
+    expression = expression.xreplace({
+        symbol: sp.Symbol("T") for symbol in expression.free_symbols
+        if str(symbol) == "T"
+    })
+    return expression, symbols
+
+
+def _symbolic_gibbs_bindings(symbols, variable_values, coefficients):
+    """Resolve finite coefficient values without relying on positional alignment."""
+    if coefficients is not None:
+        if variable_values is not None:
+            raise ValueError("Supply coefficients or variable_values, not both.")
+        if not isinstance(coefficients, Mapping):
+            raise TypeError("Symbolic Gibbs coefficients must be a named mapping.")
+        missing = [str(symbol) for symbol in symbols if str(symbol) not in coefficients]
+        if missing:
+            raise ValueError(f"Missing symbolic Gibbs coefficients: {sorted(missing)}.")
+        values = [coefficients[str(symbol)] for symbol in symbols]
+    else:
+        values = [] if variable_values is None else variable_values
+        if len(values) != len(symbols):
+            raise ValueError(
+                "variable_values must match the symbolic Gibbs coefficient count."
+            )
+    bindings = {}
+    for symbol, value in zip(symbols, values):
+        if isinstance(value, (bool, np.bool_)) or not isinstance(value, Real):
+            raise TypeError(
+                f"Symbolic Gibbs coefficient {symbol} must be scalar numeric."
+            )
+        try:
+            finite = math.isfinite(value)
+        except OverflowError:
+            finite = False
+        if not finite:
+            raise ValueError(f"Symbolic Gibbs coefficient {symbol} must be finite.")
+        bindings[se.sympify(symbol)] = value
+    return bindings
+
+
+def _symbolic_gibbs(
+    T_arr, variable_values=None, Cp_expression=None, temp_bounds=None, ret_expr=False,
+    *, coefficients=None,
+):
+    """Integrate Cp as H-T*S using named finite coefficients, without H/S offsets.
+
+    The original positional vector is compatibility-only and follows the input's
+    SymPy free-symbol order excluding T. Bounds remain lower-exclusive and
+    upper-inclusive. With ret_expr=True, T_arr is a scalar branch selector, not a
+    substitution temperature; outside the selected interval return zero.
+    """
+    Cp_expression, symbols = _symbolic_gibbs_expression(Cp_expression)
+    bindings = _symbolic_gibbs_bindings(symbols, variable_values, coefficients)
+    if temp_bounds is None or len(temp_bounds) != 2:
+        raise ValueError("Symbolic Gibbs evaluation requires two temperature bounds.")
+    enthalpy = Cp_expression.integrate(sp.Symbol("T"))
+    enthalpy = se.sympify(enthalpy)
+    entropy = (Cp_expression / sp.Symbol("T")).integrate(sp.Symbol("T"))
+    entropy = se.sympify(entropy)
+    # Substitute after integration to retain the existing antiderivative convention.
+    gibbs = (enthalpy - T * entropy).subs(bindings)
+
+    def active(temp):
+        return temp > temp_bounds[0] and temp <= temp_bounds[1]
+
+    temperatures = np.asarray(T_arr, dtype=float)
+    if ret_expr:
+        if temperatures.ndim != 0:
+            raise ValueError(
+                "ret_expr=True requires a scalar temperature branch selector."
+            )
+        return gibbs if active(temperatures.item()) else 0
+    result = np.array([
+        float(gibbs.subs({T: float(temp)})) if active(temp) else 0.
+        for temp in temperatures.flat
+    ]).reshape(temperatures.shape)
+    return result.item() if temperatures.ndim == 0 else result
+
+
+def _twostate_gibbs(
+    T_arr, expression=None, symbols=None, ret_expr=False, *, coefficients=None,
+    **kwargs,
+):
+    """Return two-state Gibbs energy (J/mol) for states of equal degeneracy.
+
+    Supply delta_G(T) as expression, with a scalar coefficients mapping or legacy
+    named keyword sequences such as a=[15000, "fix"], matching _twostate_Cp.
+    symbols is retained as compatibility metadata, not coefficient authority.
+    With no binding inputs or symbols, unresolved symbolic output remains supported.
+    ret_expr=True ignores T_arr; otherwise evaluate a scalar or array.
+    """
+    expression = _bind_twostate_expression(
+        expression, coefficients=coefficients, parameters=kwargs,
+        allow_unbound=coefficients is None and not kwargs and symbols is None,
+    )
+    gibbs = -R * T * se.log(1 + se.exp(-expression / (R * T)))
+    return _evaluate_twostate_energy(T_arr, gibbs, ret_expr)
+
+
+def _evaluate_twostate_energy(T_arr, expression, ret_expr):
+    """Share symbolic dispatch and shape-preserving evaluation across G, S, and H."""
+    if ret_expr:
+        return expression
+    unresolved = expression.free_symbols - {T}
+    if unresolved:
+        names = ", ".join(sorted(str(symbol) for symbol in unresolved))
+        raise ValueError(
+            f"Unresolved two-state parameters: {names}. Supply symbols and parameter "
+            "values, or use ret_expr=True for symbolic evaluation."
+        )
+    temperatures = np.asarray(T_arr, dtype=float)
+    result = np.array(
+        [float(expression.subs(T, float(temp))) for temp in temperatures.flat]
+    ).reshape(temperatures.shape)
+    return result.item() if temperatures.ndim == 0 else result
+
+
+def _twostate_gibbs_from_terms(dE, coef_list):
+    """Convert the legacy weighted-term input into one Gibbs-difference expression."""
+    if isinstance(dE, list):
+        if (
+            not isinstance(coef_list, (list, tuple, np.ndarray))
+            or (isinstance(coef_list, np.ndarray) and coef_list.ndim != 1)
+            or len(dE) != len(coef_list)
+        ):
+            raise ValueError("coef_list must contain one coefficient per term in dE.")
+        dE = sum(
+            se.sympify(term) * se.sympify(coefficient)
+            for term, coefficient in zip(dE, coef_list)
+        )
+    return _twostate_gibbs(None, expression=dE, ret_expr=True)
+
+
+def _twostate_entropy(T_arr, dE, coef_list, ret_expr=False):
+    """Return S=-dG/dT (J/mol/K) for a two-state Gibbs difference dE(T).
+
+    dE may be a string, symbolic expression, or number. A list instead means
+    sum(dE[i]*coef_list[i]); include T explicitly for temperature-dependent terms.
+    Otherwise coef_list is unused. ret_expr=True ignores T_arr.
+    """
+    gibbs = _twostate_gibbs_from_terms(dE, coef_list)
+    return _evaluate_twostate_energy(T_arr, -gibbs.diff(T), ret_expr)
+
+
+def _twostate_enthalpy(T_arr, dE, coef_list, ret_expr=False):
+    """Return H=G-T*dG/dT (J/mol), using the same inputs as _twostate_entropy."""
+    gibbs = _twostate_gibbs_from_terms(dE, coef_list)
+    return _evaluate_twostate_energy(T_arr, gibbs - T * gibbs.diff(T), ret_expr)
+
+
+def _holzapfel_enthalpy(T_arr, thetaD, ret_expr=False):
+    def _calc_holzapfel_enthalpy(x, thetaD):
+        term0 = 3 / 8
+        term1 = x / aD * x**3 / (1 + x**3 / (aD * w0))
+        term2 = w1 * f1 * np.exp(-f2 / x) / (1 - np.exp(-f1 / x))
+        term3 = w2 * f2 * np.exp(-f2 / x) / (1 - np.exp(-f1 / x))
+        return thetaD * np.sum([term0, term1, term2, term3])
+
+    def _sympy_holzapfel_enthalpy(x, thetaD):
+        term0 = 3 / 8
+        term1 = x / aD * x**3 / (1 + x**3 / (aD * w0))
+        term2 = w1 * f1 * se.exp(-f2 / x) / (1 - se.exp(-f1 / x))
+        term3 = w2 * f2 * se.exp(-f2 / x) / (1 - se.exp(-f1 / x))
+        return thetaD * np.sum([term0, term1, term2, term3])
+
+    if T_arr is not None:
+        if isinstance(T_arr, (int, float)):
+            x = T_arr / thetaD
+            ret_arr = _calc_holzapfel_enthalpy(x, thetaD)
+        else:
+            ret_arr = np.array([])
+            for temp in T_arr:
+                x = temp / thetaD
+                H_holzapfel = _calc_holzapfel_enthalpy(x, thetaD)
+                ret_arr = np.append(ret_arr, H_holzapfel)
+    elif ret_expr:
+        x = v.T / thetaD
+        ret_arr = _sympy_holzapfel_enthalpy(x, thetaD)
+    return ret_arr
+
+
+def _holzapfel_entropy(T_arr, thetaD, ret_expr=False):
+    def _calc_holzapfel_entropy(x, thetaD):
+        term1 = w0 / 3 * np.log(1 + x**3 / (aD * w0))
+        term2 = 1 / aD * x**3 / (1 + x**3 / (aD * w0))
+        term3 = -w1 * np.log(1 - np.exp(-f1 / x))
+        term4 = w1 * f1 / x * np.exp(-f1 / x) / (1 - np.exp(-f1 / x))
+        term5 = -w2 * np.log(1 - np.exp(-f2 / x))
+        term6 = w2 * f2 / x * np.exp(-f2 / x) / (1 - np.exp(-f2 / x))
+        return np.sum([term1, term2, term3, term4, term5, term6])
+
+    def _sympy_holzapfel_entropy(x, thetaD):
+        term1 = w0 / 3 * se.log(1 + x**3 / (aD * w0))
+        term2 = 1 / aD * x**3 / (1 + x**3 / (aD * w0))
+        term3 = -w1 * se.log(1 - se.exp(-f1 / x))
+        term4 = w1 * f1 / x * se.exp(-f1 / x) / (1 - se.exp(-f1 / x))
+        term5 = -w2 * se.log(1 - se.exp(-f2 / x))
+        term6 = w2 * f2 / x * se.exp(-f2 / x) / (1 - se.exp(-f2 / x))
+        return np.sum([term1, term2, term3, term4, term5, term6])
+
+    if T_arr is not None:
+        if isinstance(T_arr, (int, float)):
+            x = T_arr / thetaD
+            ret_arr = _calc_holzapfel_entropy(x, thetaD)
+        else:
+            ret_arr = np.array([])
+            for temp in T_arr:
+                x = temp / thetaD
+                S_holzapfel = _calc_holzapfel_entropy(x, thetaD)
+                ret_arr = np.append(ret_arr, S_holzapfel)
+    elif ret_expr:
+        x = v.T / thetaD
+        ret_arr = _sympy_holzapfel_entropy(x, thetaD)
+    return ret_arr
+
+
+def _holzapfel_gibbs(T_arr, thetaD, ret_expr=False):
+    if not ret_expr:
+        return (
+            3
+            * R
+            * (
+                _holzapfel_enthalpy(T_arr, thetaD, ret_expr)
+                - T_arr * _holzapfel_entropy(T_arr, thetaD, ret_expr)
+            )
+        )
+    else:
+        return (
+            3
+            * v.R
+            * (
+                _holzapfel_enthalpy(T_arr, thetaD, ret_expr)
+                - v.T * _holzapfel_entropy(T_arr, thetaD, ret_expr)
+            )
+        )
+
+
+def _melt_gibbs(
+    T_arr=0,
+    T_melt=0,
+    a=0,
+    b=0,
+    c=0,
+    solid_enthalpy=0,
+    solid_entropy=0,
+    ret_expr=False,
+    **kwargs,
+):
+    if isinstance(T_arr, (int, float)) and not ret_expr:
+        if T_arr <= T_melt:
+            ret_arr = 0
+        else:
+            ret_arr = (
+                solid_enthalpy
+                - solid_entropy * T_arr
+                + a * T_arr * (1 - np.log(T_arr))
+                - b / 30 * T_arr**-5
+                - c / 132 * T_arr**-11
+            )
+    elif not ret_expr:
+        ret_arr = np.array([])
+        for temp in T_arr:
+            if temp <= T_melt:
+                gibbs = 0
+            else:
+                gibbs = (
+                    solid_enthalpy
+                    - solid_entropy * temp
+                    + a * temp * (1 - np.log(temp))
+                    - b / 30 * temp**-5
+                    - c / 132 * temp**-11
+                )
+            ret_arr = np.append(ret_arr, gibbs)
+    else:
+        if T_arr <= T_melt:
+            ret_arr = 0
+        else:
+            ret_arr = (
+                solid_enthalpy
+                - solid_entropy * v.T
+                + a * v.T * (1 - se.log(v.T))
+                - b / 30 * v.T**-5
+                - c / 132 * v.T**-11
+            )
+    return ret_arr
+
+
+def _linear_enthalpy(T_arr, alpha, T_melt, ret_expr):
+    ah = alpha / 2
+    if isinstance(T_arr, (int, float)) and not ret_expr:
+        if T_arr <= T_melt:
+            ret_arr = ah * T_arr**2
+        else:
+            ret_arr = 0
+    elif not ret_expr:
+        ret_arr = np.array([])
+        for temp in T_arr:
+            if temp <= T_melt:
+                enthalpy = aH * temp**2
+            else:
+                enthalpy = 0
+            ret_arr = np.append(ret_arr, enthalpy)
+    else:  # want symengine expression
+        if T_arr <= T_melt:
+            return ah * v.T**2
+        else:
+            return 0
+
+    return ret_arr
+
+
+def _linear_entropy(T_arr, alpha, T_melt, ret_expr):
+    if isinstance(T_arr, (int, float)) and not ret_expr:
+        if T_arr <= T_melt:
+            ret_arr = alpha * T_arr
+        else:
+            ret_arr = 0
+    elif not ret_expr:
+        ret_arr = np.array([])
+        for temp in T_arr:
+            if temp <= T_melt:
+                entropy = alpha * temp
+            else:
+                entropy = 0
+            ret_arr = np.append(ret_arr, entropy)
+    else:  # symengine expression
+        if T_arr <= T_melt:
+            return alpha * v.T
+        else:
+            return 0
+    return ret_arr
+
+
+def _linear_gibbs(T_arr=0, alpha=0, T_melt=0, ret_expr=False):
+    if isinstance(T_arr, (int, float)) and not ret_expr:
+        ret_arr = _linear_enthalpy(
+            T_arr, alpha, T_melt, ret_expr
+        ) - T_arr * _linear_entropy(T_arr, alpha, T_melt, ret_expr)
+    elif not ret_expr:
+        ret_arr = np.array([])
+        for temp in T_arr:
+            gibbs = _linear_enthalpy(
+                temp, alpha, T_melt, ret_expr
+            ) - temp * _linear_entropy(temp, alpha, T_melt, ret_expr)
+            ret_arr = np.append(ret_arr, gibbs)
+    else:  # want symengine expression
+        return _linear_enthalpy(T_arr, alpha, T_melt, ret_expr) - v.T * _linear_entropy(
+            T_arr, alpha, T_melt, ret_expr
+        )
+    return ret_arr
+
+
+def _bent_cable_enthalpy(T_arr, beta_1, beta_2, tau, gamma, T_melt, ret_expr=False):
+    a2h = -beta_2 / (12 * gamma) * (tau - gamma) ** 3
+    a3h = beta_2 / 2 * (gamma**2 / 3 + tau**2)
+    c1h = beta_1 / 2
+    c2h = beta_1 / 2 - beta_2 / (4 * gamma) * (tau - gamma)
+    c3h = (beta_1 + beta_2) / 2
+    b2h = beta_2 / (4 * gamma) * (tau - gamma) ** 2
+    b3h = -beta_2 * tau
+    d2h = beta_2 / (12 * gamma)
+
+    def _calc_bcm_enthalpy(temp, c1h, a2h, b2h, c2h, d2h, a3h, b3h, c3h):
+        if temp < tau - gamma:
+            return c1h * temp**2
+        elif all([temp >= tau - gamma, temp <= tau + gamma]):
+            return a2h + b2h * temp + c2h * temp**2 + d2h * temp**3
+        else:
+            return a3h + b3h * temp + c3h * temp**2
+
+    def _sympy_bcm_enthalpy(temp, c1h, a2h, b2h, c2h, d2h, a3h, b3h, c3h):
+        if temp < tau - gamma:
+            return c1h * v.T**2
+        elif all([temp >= tau - gamma, temp <= tau + gamma]):
+            return a2h + b2h * v.T + c2h * v.T**2 + d2h * v.T**3
+        else:
+            return a3h + b3h * v.T + c3h * v.T**2
+
+    if isinstance(T_arr, (int, float)) and not ret_expr:
+        ret_arr = _calc_bcm_enthalpy(T_arr, c1h, a2h, b2h, c2h, d2h, a3h, b3h, c3h)
+    elif not ret_expr:
+        ret_arr = np.array([])
+        for temp in T_arr:
+            H_bcm = _calc_bcm_enthalpy(temp, c1h, a2h, b2h, c2h, d2h, a3h, b3h, c3h)
+            ret_arr = np.append(ret_arr, H_bcm)
+    elif isinstance(T_arr, (int, float)) and ret_expr:
+        ret_arr = _sympy_bcm_enthalpy(T_arr, c1h, a2h, b2h, c2h, d2h, a3h, b3h, c3h)
+    return ret_arr
+
+
+def _bent_cable_entropy(T_arr, beta_1, beta_2, tau, gamma, T_melt, ret_expr=False):
+    c1s = beta_1
+    b2s = (tau - gamma) ** 2 * (
+        3 / 8 * beta_2 / gamma - beta_2 / (4 * gamma) * np.log(tau - gamma)
+    )
+    b3s = -3 * beta_2 * tau / 2 - beta_2 / (4 * gamma) * (
+        (tau - gamma) ** 2 * np.log(tau - gamma)
+        - (tau + gamma) ** 2 * np.log(tau + gamma)
+    )
+    c2s = beta_1 - (beta_2 * (tau - gamma)) / (2 * gamma)
+    c3s = beta_1 + beta_2
+    d2s = beta_2 / (8 * gamma)
+    e2s = beta_2 / (4 * gamma) * (tau - gamma) ** 2
+    e3s = -beta_2 * tau
+
+    def _calc_bcm_entropy(temp, c1s, b2s, b3s, c2s, c3s, d2s, e2s, e3s, T_melt):
+        if temp < tau - gamma:
+            res = c1s * temp**2
+        elif all([temp >= tau - gamma, temp <= tau + gamma]):
+            res = b2s * temp + c2s * temp**2 + d2s * temp**3 + e2s * temp * np.log(temp)
+        elif all([temp > tau + gamma, temp < T_melt]):
+            res = b3s * temp + c3s * temp**2 + e3s * temp * np.log(temp)
+        else:
+            res = 0
+        return res / temp
+
+    def _sympy_bcm_entropy(temp, c1s, b2s, b3s, c2s, c3s, d2s, e2s, e3s, T_melt):
+        b2s = (tau - gamma) ** 2 * (
+            3 / 8 * beta_2 / gamma - beta_2 / (4 * gamma) * se.log(tau - gamma)
+        )
+        b3s = -3 * beta_2 * tau / 2 - beta_2 / (4 * gamma) * (
+            (tau - gamma) ** 2 * se.log(tau - gamma)
+            - (tau + gamma) ** 2 * se.log(tau + gamma)
+        )
+        if temp < tau - gamma:
+            res = c1s * v.T**2
+        elif all([temp >= tau - gamma, temp <= tau + gamma]):
+            res = b2s * v.T + c2s * v.T**2 + d2s * v.T**3 + e2s * v.T * se.log(v.T)
+        elif all([temp > tau + gamma, temp < T_melt]):
+            res = b3s * v.T + c3s * v.T**2 + e3s * v.T * se.log(v.T)
+        else:
+            res = 0
+        return res / v.T
+
+    if isinstance(T_arr, (int, float)) and not ret_expr:
+        ret_arr = _calc_bcm_entropy(
+            T_arr, c1s, b2s, b3s, c2s, c3s, d2s, e2s, e3s, T_melt
+        )
+    elif not ret_expr:
+        ret_arr = np.array([])
+        for temp in T_arr:
+            S_bcm = _calc_bcm_entropy(
+                temp, c1s, b2s, b3s, c2s, c3s, d2s, e2s, e3s, T_melt
+            )
+            ret_arr = np.append(ret_arr, S_bcm)
+    elif isinstance(T_arr, (int, float)) and ret_expr:
+        ret_arr = _sympy_bcm_entropy(
+            T_arr, c1s, b2s, b3s, c2s, c3s, d2s, e2s, e3s, T_melt
+        )
+    return ret_arr
+
+
+def _bent_cable_gibbs(
+    T_arr=0, beta_1=0, beta_2=0, tau=0, gamma=0, T_melt=0, ret_expr=False
+):
+    if not ret_expr:
+        res = _bent_cable_enthalpy(
+            T_arr, beta_1, beta_2, tau, gamma, T_melt, ret_expr
+        ) - T_arr * _bent_cable_entropy(
+            T_arr, beta_1, beta_2, tau, gamma, T_melt, ret_expr
+        )
+    else:
+        res = _bent_cable_enthalpy(
+            T_arr, beta_1, beta_2, tau, gamma, T_melt, ret_expr
+        ) - v.T * _bent_cable_entropy(
+            T_arr, beta_1, beta_2, tau, gamma, T_melt, ret_expr
+        )
+    return res
+
+
+def _einstein_entropy(temp, theta):
+    """Return molar Einstein entropy (J/mol/K), with S(0)=0.
+
+    Use decaying exponentials to avoid hyperbolic-function overflow at low T.
+    Temperatures may be a scalar or array; theta must be finite and positive.
+    """
+    theta = float(theta)
+    if not np.isfinite(theta) or theta <= 0:
+        raise ValueError("Einstein theta must be finite and positive.")
+    temperatures = np.asarray(temp, dtype=float)
+    if not np.all(np.isfinite(temperatures)) or np.any(temperatures < 0):
+        raise ValueError("Einstein temperatures must be finite and nonnegative.")
+    entropy = np.zeros_like(temperatures)
+    positive = temperatures > 0
+    ratio = theta / temperatures[positive]
+    decay = np.exp(-ratio)
+    denominator = -np.expm1(-ratio)
+    thermal_log = np.log(denominator)
+    # Preserve the exponentially small entropy when 1-exp(-ratio) rounds to 1.
+    cold = ratio > 1
+    thermal_log[cold] = np.log1p(-decay[cold])
+    entropy[positive] = 3 * R * (ratio * decay / denominator - thermal_log)
+    return entropy.item() if temperatures.ndim == 0 else entropy
+
+
+def _einstein_gibbs(temp, theta):
+    # Chen and Sundman
+    return 3 / 2 * R * theta + 3 * R * temp * np.log(1 - np.exp(-theta / temp))
+
+
+def _debye_thermodynamics(T_arr, theta, ret_expr):
+    """Return Debye enthalpy, entropy, and Gibbs energy with zero-point energy."""
+    if ret_expr:
+        theta = sp.sympify(theta)
+        if theta.is_positive is False or theta.is_finite is False or (
+            theta.is_number and theta.is_positive is not True
+        ):
+            raise ValueError("Debye theta must be finite and positive.")
+        temperature = sp.Symbol("T")
+        x = sp.Dummy("x")
+        ratio = theta / temperature
+        debye_function = 3 / ratio**3 * sp.Integral(
+            x**3 / (sp.exp(x) - 1), (x, 0, ratio)
+        )
+        gas_constant = sp.Float(R)
+        zero_point = sp.Rational(9, 8) * gas_constant * theta
+        thermal_log = sp.log(1 - sp.exp(-ratio))
+        enthalpy = zero_point + 3 * gas_constant * temperature * debye_function
+        entropy = gas_constant * (4 * debye_function - 3 * thermal_log)
+        gibbs = zero_point + gas_constant * temperature * (
+            3 * thermal_log - debye_function
+        )
+        return tuple(
+            sp.Piecewise(
+                (zero_limit, sp.Eq(temperature, 0)),
+                (expression, temperature > 0),
+                (sp.nan, True),
+            )
+            for expression, zero_limit in (
+                (enthalpy, zero_point),
+                (entropy, 0),
+                (gibbs, zero_point),
+            )
+        )
+
+    theta = float(theta)
+    if not np.isfinite(theta) or theta <= 0:
+        raise ValueError("Debye theta must be finite and positive.")
+    temperatures = np.asarray(T_arr, dtype=float)
+    if not np.all(np.isfinite(temperatures)) or np.any(temperatures < 0):
+        raise ValueError("Debye temperatures must be finite and nonnegative.")
+    zero_point = 9 * R * theta / 8
+
+    def _integrand(x):
+        if x == 0:
+            return 0
+        return x**3 * np.exp(-x) / -np.expm1(-x)
+
+    def _calculate(temp):
+        if temp == 0:
+            return zero_point, 0.0, zero_point
+        ratio = theta / temp
+        # Resolve the populated part of the spectrum even when theta/T is large.
+        points = [point for point in (1, 10, 100) if point < ratio]
+        integral = quad(_integrand, 0, ratio, points=points)[0]
+        debye_function = 3 * (temp / theta) ** 3 * integral
+        thermal_log = np.log(-np.expm1(-ratio))
+        enthalpy = zero_point + 3 * R * temp * debye_function
+        entropy = R * (4 * debye_function - 3 * thermal_log)
+        gibbs = zero_point + R * temp * (3 * thermal_log - debye_function)
+        return enthalpy, entropy, gibbs
+
+    values = [_calculate(float(temp)) for temp in temperatures.flat]
+    result = tuple(
+        np.array([row[index] for row in values]).reshape(temperatures.shape)
+        for index in range(3)
+    )
+    if temperatures.ndim == 0:
+        return tuple(value.item() for value in result)
+    return result
+
+
+def _debye_enthalpy(T_arr, theta, ret_expr=False):
+    """Return molar Debye enthalpy (J/mol), including 9*R*theta/8 at zero K.
+
+    With ret_expr=True, return an exact SymPy expression in T instead of evaluating
+    T_arr. Numeric theta must be positive; symbolic theta is assumed positive.
+    """
+    return _debye_thermodynamics(T_arr, theta, ret_expr)[0]
+
+
+def _debye_entropy(T_arr, theta, ret_expr=False):
+    """Return molar Debye entropy (J/mol/K), with S(0)=0.
+
+    With ret_expr=True, return an exact SymPy expression in T instead of evaluating
+    T_arr. Numeric theta must be positive; symbolic theta is assumed positive.
+    """
+    return _debye_thermodynamics(T_arr, theta, ret_expr)[1]
+
+
+def _debye_gibbs(T_arr, theta, ret_expr=False):
+    """Return molar Debye Gibbs energy (J/mol), including zero-point energy.
+
+    For y=theta/T and D3(y)=3/y**3*Integral(x**3/(exp(x)-1), (x, 0, y)),
+    G=9*R*theta/8 + R*T*(3*log(1-exp(-y))-D3(y)). This uses the same fixed-theta
+    lattice model as _debye_Cp; no thermal-expansion or Cp-Cv correction is added.
+
+    With ret_expr=True, return an exact SymPy integral expression in T, ignoring
+    T_arr. It is not compilable by the current pycalphad/SymEngine LLVM backend.
+    Enthalpy/entropy reference constants may be added separately as H0-T*S0.
+    """
+    return _debye_thermodynamics(T_arr, theta, ret_expr)[2]
+
+
+def _xiong_enthalpy(T_arr, beta, p, Tc):
+    """Return magnetic enthalpy (J/mol) relative to the magnetic ground state."""
+    return _xiong_gibbs(T_arr, beta, p, Tc) + T_arr * _xiong_entropy(T_arr, beta, p, Tc)
+
+
+def _xiong_entropy(T_arr, beta, p, Tc):
+    """Return magnetic entropy (J/mol/K), with S(0)=0 and S=-dG/dT.
+
+    Differentiate the ground-state-referenced Gibbs branches at fixed beta, p,
+    and Tc. The constant R*log(beta+1) contributes only above Tc.
+    """
+    tau = np.asarray(T_arr, dtype=float) / Tc
+    denominator = 0.33471979 + 0.49649686 * (1 / p - 1)
+    amplitude = R * np.log(beta + 1)
+    entropy = np.empty_like(tau)
+    low = tau <= 1
+    x = tau[low]
+    coefficient = 0.63570895 * (1 / p - 1)
+    entropy[low] = 2 * amplitude / denominator * (
+        coefficient * (x**3 / 3 + x**9 / 27 + x**15 / 75) + x**21 / 147
+    )
+    x = tau[~low]
+    entropy[~low] = amplitude * (
+        1
+        - 2 / denominator
+        * (x**-7 / 7 + x**-21 / 63 + x**-35 / 175 + x**-49 / 343)
+    )
+    return entropy.item() if tau.ndim == 0 else entropy
+
+
+def _xiong_gibbs(T_arr, beta, p, Tc, ret_expr=False):
+    """Return magnetic Gibbs energy (J/mol) relative to the magnetic ground state.
+
+    Use the installed pycalphad Xiong convention: the low-branch tau**21 term
+    is outside the 0.63570895*(1/p-1) multiplier, matching _xiong_Cp. Apply
+    G_ground=G_native-G_native(0)-T*G_native'(0), using positive-side limits.
+    The affine terms cancel below Tc; only the high-temperature branch needs
+    _gmdo. This gives G(0)=H(0)=S(0)=0 without changing branchwise Cp.
+    Preserve native branch mismatches at Tc; these are not solely rounding
+    errors. No continuity correction or transition latent heat is inferred.
+
+    With ret_expr=True, T_arr selects the branch of the expression in v.T.
+    """
+    def _D(p):
+        return 0.33471979 + 0.49649686 * (1 / p - 1)
+
+    def _g_int(temp, p, Tc):
+        tau = temp / Tc
+        if temp / Tc <= 1:
+            coef = 0.63570895 * (1 / p - 1)
+            term1 = tau**3 / 6
+            term2 = tau**9 / 135
+            term3 = tau**15 / 600
+            term4 = tau**21 / 1617
+        else:
+            coef = 1
+            term1 = tau**-7 / 21
+            term2 = tau**-21 / 630
+            term3 = tau**-35 / 2975
+            term4 = tau**-49 / 8232
+        # Native low-branch tau**21 is not multiplied by coef.
+        return coef * np.sum([term1, term2, term3]) + term4
+
+    def _sympy_g_int(temp, p, Tc):
+        tau = v.T / Tc
+        if temp / Tc <= 1:
+            coef = 0.63570895 * (1 / p - 1)
+            term1 = tau**3 / 6
+            term2 = tau**9 / 135
+            term3 = tau**15 / 600
+            term4 = tau**21 / 1617
+        else:
+            coef = 1
+            term1 = tau**-7 / 21
+            term2 = tau**-21 / 630
+            term3 = tau**-35 / 2975
+            term4 = tau**-49 / 8232
+        return coef * np.sum([term1, term2, term3]) + term4
+
+    def _gmdo(temp, beta, p, Tc):
+        if temp <= Tc:
+            return 0
+        return -R * np.log(beta + 1) * (temp - 0.38438376 * Tc / (p * _D(p)))
+
+    def _sympy_gmdo(temp, beta, p, Tc):
+        if temp <= Tc:
+            return 0
+        return -R * se.log(beta + 1) * (v.T - 0.38438376 * Tc / (p * _D(p)))
+
+    if isinstance(T_arr, (int, float)) and not ret_expr:
+        ret_arr = (
+            -R * T_arr / _D(p) * np.log(beta + 1) * _g_int(T_arr, p, Tc)
+            + _gmdo(T_arr, beta, p, Tc)
+        )
+    elif not ret_expr:
+        ret_arr = np.array([])
+        for temp in T_arr:
+            G_mag = (
+                -R * temp / _D(p) * np.log(beta + 1) * _g_int(temp, p, Tc)
+                + _gmdo(temp, beta, p, Tc)
+            )
+            ret_arr = np.append(ret_arr, G_mag)
+    elif isinstance(T_arr, (int, float)) and ret_expr:
+        ret_arr = -R * v.T / _D(p) * se.log(beta + 1) * _sympy_g_int(
+            T_arr, p, Tc
+        ) + _sympy_gmdo(T_arr, beta, p, Tc)
+    return ret_arr
+
+
+def create_espei_custom_refstate_stable(model_dict):
+    """
+    This function generates the endmember lattice stabilities based on the heat capacity fitting data.
+    Pycalphad currently implements the Einstein model, so using the Holzapfel approximation requires
+    incorporating it into the pycalphad base model. The Xiong model is also implemented in pycalphad
+    and does not need to be explicitly included in the expression.
+
+    Below melting, the custom reference state supplies the remaining Gibbs contributions.
+    Above melting, it retains the built-in solid terms and replaces the other solid
+    heat-capacity contributions with the melt expression, matching Gibbs energy and
+    entropy at T_melt.
+    Currently, for the best accuracy you should fit it using the Einstein model instead of Holzapfel.
+
+    Symbolic Cp terms use named coefficient sequence values, not optimizer indices
+    or symbols/variable_values caches. Expressions may be strings, SymPy, or
+    SymEngine objects. Explicit temperature bounds remain required.
+
+    TODO: Incorporate Holzapfel approximation into pycalphad.
+    """
+    if "debye" in model_dict:
+        raise NotImplementedError(
+            "Debye Gibbs reference-state export is not implemented for pycalphad. "
+            "Exact numerical and SymPy Debye energies are available, but their "
+            "integrals cannot be compiled by the current SymEngine LLVM backend."
+        )
+    critical_temperatures = [0]
+    if "bcm" in list(model_dict.keys()):
+        bcm_dict = model_dict["bcm"]
+        bcm_kwargs = {"ret_expr": True}
+        for kwarg, value in bcm_dict.items():
+            bcm_kwargs[kwarg] = value[0]
+        tau = bcm_dict["tau"][0]
+        gamma = bcm_dict["gamma"][0]
+        critical_temperatures.append(tau - gamma)
+        critical_temperatures.append(tau + gamma)
+    if "linear" in list(model_dict.keys()):
+        linear_kwargs = {"ret_expr": True}
+        for kwarg, value in model_dict["linear"].items():
+            linear_kwargs[kwarg] = value[0]
+        if "T_melt" in list(model_dict["linear"].keys()):
+            if model_dict["linear"]["T_melt"][0] not in critical_temperatures:
+                critical_temperatures.append(model_dict["linear"]["T_melt"][0])
+    if "melt" in list(model_dict.keys()):
+        melt_kwargs = {"ret_expr": True}
+        for kwarg, value in model_dict["melt"].items():
+            melt_kwargs[kwarg] = value[0]
+        T_melt = model_dict["melt"]["T_melt"][0]
+        for param in ["solid_enthalpy", "solid_entropy"]:
+            if param in list(model_dict["melt"].keys()):
+                melt_kwargs[param] = model_dict["melt"][param][0]
+        if T_melt not in critical_temperatures:
+            critical_temperatures.append(T_melt)
+    if "offset" in list(model_dict.keys()):
+        offset_kwargs = {"ret_expr": True}
+        for kwarg, value in model_dict["offset"].items():
+            if not isinstance(value, float):
+                offset_param = {"enthalpy": "HM", "entropy": "SM"}.get(kwarg, kwarg)
+                offset_kwargs[offset_param] = value[0]
+    symbolic_terms = []
+    for symbolic_model in [
+        model for model in list(model_dict.keys()) if "symbolic" in model
+    ]:
+        symbolic_dict = model_dict[symbolic_model]
+        expression, symbols = _symbolic_gibbs_expression(symbolic_dict["expression"])
+        coefficients = {}
+        for symbol in symbols:
+            name = str(symbol)
+            if name not in symbolic_dict:
+                raise ValueError(
+                    f"{symbolic_model}.{name} requires a named coefficient."
+                )
+            values = symbolic_dict[name]
+            if (not isinstance(values, (list, tuple, np.ndarray))
+                    or (isinstance(values, np.ndarray) and values.ndim != 1)
+                    or len(values) == 0):
+                raise ValueError(f"{symbolic_model}.{name} requires a value sequence.")
+            coefficients[name] = values[0]
+        _symbolic_gibbs_bindings(symbols, None, coefficients)
+        bounds = symbolic_dict.get("temp_bounds")
+        if bounds is None or len(bounds) != 2:
+            raise ValueError(
+                f"{symbolic_model} requires two explicit temperature bounds."
+            )
+        symbolic_terms.append((expression, coefficients, bounds))
+        for temp in bounds:
+            if temp not in critical_temperatures:
+                critical_temperatures.append(temp)
+
+    critical_temperatures.append(10000.00)
+
+    critical_temperatures.sort()
+
+    res = []
+    solid_expr = se.Integer(0)
+    for i in range(1, len(critical_temperatures)):
+        if "melt" in model_dict and critical_temperatures[i - 1] >= T_melt:
+            melt_kwargs["T_arr"] = T_melt + 1
+            melt_expr = _melt_gibbs(**melt_kwargs)
+            melt_correction = melt_expr - melt_expr.subs({v.T: T_melt})
+            melt_correction -= melt_expr.diff(v.T).subs({v.T: T_melt}) * (
+                v.T - T_melt
+            )
+            this_res = (
+                solid_expr.subs({v.T: T_melt})
+                + solid_expr.diff(v.T).subs({v.T: T_melt}) * (v.T - T_melt)
+                + melt_correction
+            )
+            res.append(
+                (
+                    this_res,
+                    se.And(
+                        v.T >= critical_temperatures[i - 1],
+                        v.T < critical_temperatures[i],
+                    ),
+                )
+            )
+            continue
+        # Don't need to include  Xiong parameters because pycalphad includes the Xiong model in its calculations
+        this_res = 0
+        if "bcm" in list(model_dict.keys()):
+            bcm_kwargs["T_arr"] = critical_temperatures[i] - 1.0
+            bcm_expr = _bent_cable_gibbs(**bcm_kwargs)
+            this_res = this_res + bcm_expr
+        if "linear" in list(model_dict.keys()):
+            linear_kwargs["T_arr"] = critical_temperatures[i] - 1.0
+            linear_expr = _linear_gibbs(**linear_kwargs)
+            this_res = this_res + linear_expr
+        if "melt" in list(model_dict.keys()):
+            melt_kwargs["T_arr"] = critical_temperatures[i] - 1.0
+            melt_expr = _melt_gibbs(**melt_kwargs)
+            this_res = this_res + melt_expr
+        if "offset" in list(model_dict.keys()):
+            offset_kwargs["T_arr"] = critical_temperatures[i] - 1.0
+            offset_expr = _offset_gibbs(**offset_kwargs)
+            this_res = this_res + offset_expr
+
+        for expression, coefficients, bounds in symbolic_terms:
+            symbolic_expr = _symbolic_gibbs(
+                critical_temperatures[i] - 1.0,
+                Cp_expression=expression,
+                coefficients=coefficients,
+                temp_bounds=bounds,
+                ret_expr=True,
+            )
+            this_res = this_res + symbolic_expr
+        if this_res != 0:
+            if "melt" in model_dict and critical_temperatures[i] == T_melt:
+                solid_expr = this_res
+            res.append(
+                tuple(
+                    (
+                        this_res,
+                        se.And(
+                            v.T >= critical_temperatures[i - 1],
+                            v.T < critical_temperatures[i],
+                        ),
+                    ),
+                )
+            )
+    res.append((0, True))
+
+    sympy_expr = se.Piecewise(*res)
+    return sympy_expr
+
+
+def upsert_custom_refstate_json(
+    refstate_file, element, Cp_fits, phase=None, model_dict=None
+):
+    if os.path.exists(refstate_file):
+        with open(refstate_file, "r") as f:
+            custom_refstate = json.load(f)
+    else:
+        custom_refstate = {}
+
+    if phase is not None:
+        element_key = f"{element}-{phase}"
+    else:
+        element_key = element
+
+    # Need to update the functions used to create the reference state
+    if not isinstance(Cp_fits, np.float64):
+        custom_refstate[element_key] = {
+            "Cp_fits.x": Cp_fits.x.tolist(),
+            "Cp_fits.RSE": float(Cp_fits.fun),
+        }
+    else:
+        custom_refstate[element_key] = {"Cp_fits.x": None, "Cp_fits.RSE": Cp_fits}
+    stringified_dict = {}
+    if model_dict is not None:
+        for key, value in model_dict.items():
+            if key in ["symbolic", "two-state"]:
+                for key1, value1 in value.items():
+                    if key1 == "expression":
+                        value[key1] = str(value1)
+
+            custom_refstate[element_key][key] = value
+    write_json_atomic(refstate_file, custom_refstate, indent=True)
+    return True

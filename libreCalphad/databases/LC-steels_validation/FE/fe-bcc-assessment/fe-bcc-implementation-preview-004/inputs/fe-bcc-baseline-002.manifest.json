@@ -1,0 +1,129 @@
+{
+  "completion_status": "complete",
+  "assessment_status": "unapproved",
+  "role": "stable_unary_baseline_only_not_a_fit_candidate",
+  "source_candidate_manifest_sha256": "5248ff3b61bc16b7af93a833e330fee792b61441ebb415a758ae2276d8094f4e",
+  "source_archived_trial_manifest_sha256": "a65b4e42d8e445864bb781413ce520a8d54516e4e6ef3cf04414bc966f3a8fc3",
+  "source_fit_inputs_manifest_sha256": "ff7bb705b2ba88b9faeec28c835fba446ad030ecf39373825686fb938a34b69f",
+  "software_versions": {
+    "python": "3.12.16",
+    "libreCalphad": "0.1.0",
+    "numpy": "2.4.6",
+    "scipy": "1.18.1",
+    "pandas": "3.1.0",
+    "sympy": "1.14.0",
+    "symengine": "0.13.0",
+    "matplotlib": "3.11.2",
+    "pycalphad": "0.11.2"
+  },
+  "code_revision": "190f335abdc7c672708afebcc34df471d40c9928",
+  "code_hashes": {
+    "fitting/unary_trial.py": "9116a6a32bae9c442e784fece10046d24e1397f3385bbde7d891940b2247bf2c",
+    "fitting/_unary_trial_worker.py": "dc0b84cee98a9fa9b567c0ad0b7a2e220920f123a3e5c4a06cd305237eba9bf8",
+    "fitting/thermochemical.py": "ba3ed56be21178174db9ef490055bc0002be835705f715f35c4ddeb568cda8b3",
+    "models/energy.py": "439e51df29db22ea054e667bcae5b08d8dc497bb5caac158f0bdb5ebfc4ff1c1",
+    "models/heat_capacity.py": "4bfd7ac89890eb132039e419c486fec0f1da5897e508022616a13ccbe2f3727a",
+    "databases/db_utils.py": "e2b77e064e9e3ad90879395d05da9f0be2f4127b2814a1777a3dbebb2c102af6"
+  },
+  "files": {
+    "Cp-comparison.json": {
+      "sha256": "96a242fb87525ad31e37792df1b58e8571445b8d3f8cad0a17bd5b154189ff1e"
+    },
+    "baseline/database.xml": {
+      "sha256": "d82b900b4708a72f08c9bb9de7728a8671ac80066249cadf581a402219977f69"
+    },
+    "baseline/evaluation.json": {
+      "sha256": "b0a81b52ba8ca8d6081ef82264ce86a58c6558d0e7a5393a270ad71e317ab52c"
+    },
+    "baseline/generation.log": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "baseline/models.json": {
+      "sha256": "05c0a768281c38bb1e40b6cdda1b0399401ea10606383e3ba1b1b1c1721b3eae"
+    },
+    "baseline/native-seed.xml": {
+      "sha256": "d2fa89f2b3892fb7474927eb9a9e31d59342b2d13b6e1f3582fefeda0324aecc"
+    },
+    "baseline/plugin/LCRefstates.json": {
+      "sha256": "e5c7238d7280e294bc222074bd95dde67831ce02e33e51580be50c6be9188922"
+    },
+    "baseline/plugin/LCSERparams.json": {
+      "sha256": "c1675e1abf246e7923aba5d9e6a356ddcd03eef2b280b4067c4cc27df4c8466a"
+    },
+    "baseline/plugin/librecalphad_trial_refstates-0.0.dist-info/METADATA": {
+      "sha256": "e405354ea7b06f163624eeeb1e0d21e53c539f1601c2796fe79a2979d8919f1b"
+    },
+    "baseline/plugin/librecalphad_trial_refstates-0.0.dist-info/entry_points.txt": {
+      "sha256": "aec01188063f4bb743b0f00fb18747f80be9925a959f3705e488d9d04095efdb"
+    },
+    "baseline/plugin/refstate.py": {
+      "sha256": "851000ae91e49b27fe321bff4beacd5252b10f76d79f2bc045d43eb73b9f26d6"
+    },
+    "baseline/specification.json": {
+      "sha256": "9ee8a7a5427c32a6064e307f57d34bf50448d05dc56f41355efa15b21fc23fad"
+    },
+    "baseline.json": {
+      "sha256": "bb7901bf6e242d45e71907085c74720b5023d2c5709f89b1f72137b1bc0c5456"
+    },
+    "driver.py": {
+      "sha256": "6e50e5a7571bfee5808baba0796b299715c355512ce8352fc4b266aa606df498"
+    },
+    "inputs/LCRefstates.json": {
+      "sha256": "740699032d2c0b13907120443b0d316d635172105205c3c3f6acdd9fb5ad2162"
+    },
+    "inputs/LCSERparams.json": {
+      "sha256": "c1675e1abf246e7923aba5d9e6a356ddcd03eef2b280b4067c4cc27df4c8466a"
+    },
+    "inputs/refstate.py": {
+      "sha256": "851000ae91e49b27fe321bff4beacd5252b10f76d79f2bc045d43eb73b9f26d6"
+    },
+    "inputs/seed.xml": {
+      "sha256": "95ed73ebcc275c8dd66a389a4edb1aee0518d19f3e1914e072010e780f43048e"
+    },
+    "inputs/source-archived-trial-manifest.json": {
+      "sha256": "a65b4e42d8e445864bb781413ce520a8d54516e4e6ef3cf04414bc966f3a8fc3"
+    },
+    "inputs/source-candidate-manifest.json": {
+      "sha256": "5248ff3b61bc16b7af93a833e330fee792b61441ebb415a758ae2276d8094f4e"
+    },
+    "inputs/source-candidate.json": {
+      "sha256": "f7d88e333784d19517106333c23f6aba5e09539d0884e7bf094f947849edc4e5"
+    },
+    "inputs/source-fit-input-manifest.json": {
+      "sha256": "ff7bb705b2ba88b9faeec28c835fba446ad030ecf39373825686fb938a34b69f"
+    },
+    "inputs/source-models.json": {
+      "sha256": "101308bca0b1cdd2dcff2ddfa2fb9c7c996221e2764fac5355db73afe41e9bc1"
+    },
+    "observations.json": {
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    "plots/CPM.png": {
+      "sha256": "9d69c32d960015a41aa55a016fbd7464fb904550c3c0ab21c50a80e36d99fe3e"
+    },
+    "plots/Cp_export_error.png": {
+      "sha256": "9edc20061921fbb5674b378bc07d472694948edbfc6cfb449a3550c8a07da301"
+    },
+    "plots/DH.png": {
+      "sha256": "8150ada0b2ff0fda425ea9629695846e4ad7c8c406b6e539a0f3d0473693f2ed"
+    },
+    "plots/DS.png": {
+      "sha256": "84205c47caf4f97cbf5773cf8a3a5ced58069100ad0089213efea689576abc7a"
+    },
+    "plots/GM.png": {
+      "sha256": "5a5a4159421fb3e20b540a1c97979a678aa6b855a46001fb55c656896a2f9921"
+    },
+    "plots/HM.png": {
+      "sha256": "19406e6ad774625951fd9a3d1bdf7072809657885fa3439c5054643750c95de0"
+    },
+    "plots/SM.png": {
+      "sha256": "20e16bff34d576dbc21f4e72ea06dcd3e05026e939e4642c6f77fa97e1f38092"
+    },
+    "report.html": {
+      "sha256": "1bacf1b60ee501510aa03b2eabbb03fa20ffd77c13dd9109a14f96e7cbdec674"
+    },
+    "report.md": {
+      "sha256": "8f2c089dc6e70293d114842705e2632cf8549784d844843e8a8bfa4b374839b0"
+    }
+  }
+}

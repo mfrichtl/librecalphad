@@ -1,0 +1,46 @@
+{
+  "active_promoted_pair": {
+    "Cp": "fe-bcc-003",
+    "Gibbs": "fe-bcc-thermo-004"
+  },
+  "moved": {
+    "candidate-results/fe-bcc-003": "fe-bcc-003",
+    "candidate-results/fe-bcc-baseline-002": "fe-bcc-baseline-002",
+    "candidate-results/fe-bcc-energy-review-001": "fe-bcc-energy-review-001",
+    "candidate-results/fe-bcc-thermo-004": "fe-bcc-thermo-004",
+    "candidate-results/fe-bcc-implementation-preview-004": "fe-bcc-implementation-preview-004",
+    "candidate-results/fe-bcc-003.selection.json": "fe-bcc-003.selection.json"
+  },
+  "compatibility_symlinks": {
+    "candidate-results/fe-bcc-003": "librecalphad/libreCalphad/databases/LC-steels_validation/FE/fe-bcc-assessment/fe-bcc-003",
+    "candidate-results/fe-bcc-baseline-002": "librecalphad/libreCalphad/databases/LC-steels_validation/FE/fe-bcc-assessment/fe-bcc-baseline-002",
+    "candidate-results/fe-bcc-energy-review-001": "librecalphad/libreCalphad/databases/LC-steels_validation/FE/fe-bcc-assessment/fe-bcc-energy-review-001",
+    "candidate-results/fe-bcc-thermo-004": "librecalphad/libreCalphad/databases/LC-steels_validation/FE/fe-bcc-assessment/fe-bcc-thermo-004",
+    "candidate-results/fe-bcc-implementation-preview-004": "librecalphad/libreCalphad/databases/LC-steels_validation/FE/fe-bcc-assessment/fe-bcc-implementation-preview-004",
+    "candidate-results/fe-bcc-003.selection.json": "librecalphad/libreCalphad/databases/LC-steels_validation/FE/fe-bcc-assessment/fe-bcc-003.selection.json"
+  },
+  "copied": {
+    "integration-results/fe-bcc-004-installation-001": "fe-bcc-004-installation-001",
+    "candidate-results/fe-bcc-reports-001/fe-bcc-003": "cp-report",
+    "fe-bcc-implementation-preview-004/report.html": "report.html"
+  },
+  "installed_source_manifests": {
+    "fe-bcc-003": "5248ff3b61bc16b7af93a833e330fee792b61441ebb415a758ae2276d8094f4e",
+    "fe-bcc-thermo-004": "5118ad2bf1bfa5405456dd21319274d3dbed514e2d826bf4958f7ece4a40660c",
+    "fe-bcc-implementation-preview-004": "60745d31b727e3c35de84e5f407cb79e3d198e1b869a992e0829b6bfdaf53071"
+  },
+  "retained_external_manifests": {
+    "candidate-results/fe-bcc-001": "88db85c7d05fb2d4b9f5976dd6e7f14bfee58bce7680556769a729c8febd09c5",
+    "candidate-results/fe-bcc-002": "32d876308341e4612b1e940c6c61af441f7a47148a64fc9bc87f7fa82e7a4c89",
+    "candidate-results/fe-bcc-thermo-001": "816876033a0ca1f17c75e1e4d5c2918e6b17b8874ec1c8a69176fdb736dbf9bd",
+    "candidate-results/fe-bcc-thermo-002": "256e0d685a5cf3fe2be7ce57cf2b94a1779bf78def3f8182eba68475689b08be",
+    "candidate-results/fe-bcc-thermo-003": "a65b4e42d8e445864bb781413ce520a8d54516e4e6ef3cf04414bc966f3a8fc3",
+    "candidate-results/fe-bcc-002-inputs": "ff7bb705b2ba88b9faeec28c835fba446ad030ecf39373825686fb938a34b69f",
+    "candidate-results/fe-bcc-context-002": "b949c9c42768529b360d3d490fdd74ac17bcacd75291e1f6a5f83e23c35dad5f",
+    "benchmark-results/fe-bcc-magnetic-refit-001": "d603b6a5a3d4cc5ab0283fc3360a0efba96e201aaff0b4fb2cc657e846b693b2",
+    "candidate-results/fe-bcc-reports-001": "6d9f389862ae96806e1def6bad04d922070faae18f5086d218f513671c0cf474",
+    "integration-results/fe-bcc-004-installation-001": "397dd916a3c7329e326b68c56fbb0aa7f1044bfcd645b637881f3798f07ec3a2"
+  },
+  "all_phase_report_sha256": "0fc557f1730c8bc3394feaa524937e6cc93864587ef8d47f997e286a39619ef5",
+  "all_phase_embedded_plots": 69
+}

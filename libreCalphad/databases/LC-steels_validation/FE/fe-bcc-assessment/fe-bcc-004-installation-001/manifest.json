@@ -1,0 +1,30 @@
+{
+  "completion_status": "complete",
+  "role": "live_installation_receipt",
+  "files": {
+    "LCRefstates-before.json": {
+      "sha256": "55d4165b8f2d914517e102bf999aec5d415e99bab59e57e67b65689bb26695eb"
+    },
+    "LCRefstates-installed.json": {
+      "sha256": "47620f1335b723f67335e7a842f2240a192632dc278357423cad88af8257a536"
+    },
+    "before.xml": {
+      "sha256": "dfce160c91a0be869b56c6ae36cac2338c71d36a361aebb34fdf340bd6518b73"
+    },
+    "installation.json": {
+      "sha256": "25afd01a96b0d002dc29566bb6905a4955e712c0d08e2465421ed5bdc28ae602"
+    },
+    "installed.xml": {
+      "sha256": "6e99c605c1e405e42464a643bbdce36f8a61b6c45b66af5c9bbefc01a88bec23"
+    },
+    "source-Cp-manifest.json": {
+      "sha256": "5248ff3b61bc16b7af93a833e330fee792b61441ebb415a758ae2276d8094f4e"
+    },
+    "source-Gibbs-manifest.json": {
+      "sha256": "5118ad2bf1bfa5405456dd21319274d3dbed514e2d826bf4958f7ece4a40660c"
+    },
+    "source-preview-manifest.json": {
+      "sha256": "60745d31b727e3c35de84e5f407cb79e3d198e1b869a992e0829b6bfdaf53071"
+    }
+  }
+}
