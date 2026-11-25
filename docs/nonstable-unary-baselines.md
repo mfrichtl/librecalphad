@@ -77,6 +77,12 @@ worker's ESPEI reference-state loading.
   two-state. Others, including Debye, are rejected rather than dropped. Explicit
   ordered symbolic bounds may have numeric signed-infinite endpoints; strings
   and strict-JSON bound tags are not decoded into configuration bounds.
+  If the original Cp recipe omitted symbolic bounds, explicitly set
+  `default_symbolic_export_window: [0, 10000]` to limit only those terms in
+  the staged Gibbs builder. The original fit uses its unchanged default Cp
+  range; the declared export window is recorded separately. Probe both sides
+  of its upper endpoint: this does not establish parity there or beyond it.
+  If candidate provenance declares site ratios, they must match the request.
 - Existing magnetic hints must match the selected Xiong model. Undeclared native
   contributions, duplicate/nonzero-order native parameters, and ambiguous target
   G records fail instead of being silently deleted or summed.

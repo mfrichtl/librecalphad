@@ -55,7 +55,8 @@ def run_nonstable_unary_baseline(config: dict, output_directory: str | Path) -> 
     from libreCalphad.fitting._thermochemical_report import PLOT_NAMES, render_trial_report
     from libreCalphad.fitting.persistence import _software_versions
     from libreCalphad.fitting.unary_trial import (
-        _candidate, _export_models, _hash, _plots, _read_json, _stage,
+        _candidate, _export_models, _hash, _plots, _read_json,
+        _require_candidate_target, _stage,
     )
     from libreCalphad.models import heat_capacity as hc
 
@@ -91,11 +92,7 @@ def run_nonstable_unary_baseline(config: dict, output_directory: str | Path) -> 
     raw = {name: path.read_bytes() for name, path in inputs.items()}
     snapshot = _candidate(candidate_directory)
     candidate_hash = _hash(candidate_directory / "manifest.json")
-    if snapshot["provenance"].get("caller", {}).get("target") != {
-        "phase": target["phase"],
-        "constituent_array": [[name] for name in target["configuration"]],
-    }:
-        raise ValueError("Candidate provenance must explicitly match the baseline target.")
+    _require_candidate_target(snapshot, target)
     if config["normalization_basis"] != snapshot["provenance"].get("normalization_basis"):
         raise ValueError("Declared baseline basis must match the candidate basis; no conversion is applied.")
     objective = dict(snapshot["objective"])
@@ -108,12 +105,28 @@ def run_nonstable_unary_baseline(config: dict, output_directory: str | Path) -> 
     # Numeric infinite configuration bounds are permitted here, never decoded
     # from the strict-JSON provenance tags in the candidate snapshot.
     source_models = json.loads(raw["models_file"])[target["phase"]]
-    _export_models(snapshot, source_models, allow_two_state=True)
+    export_window = config.get("default_symbolic_export_window")
+    missing_windows = {
+        key for key, model in source_models.items()
+        if key.startswith("symbolic") and "temp_bounds" not in model
+    }
+    if export_window is not None and (
+        not isinstance(export_window, list)
+        or any(type(value) not in (int, float) for value in export_window)
+        or export_window != [0, 10000] or not missing_windows
+    ):
+        raise ValueError("Declare [0, 10000] only for omitted symbolic bounds.")
+    _export_models(snapshot, source_models, allow_two_state=True,
+                   default_symbolic_export_window=export_window)
     prepared = prepare_fixed_energy_models(
         candidate, source_models, reset_offsets=config["reset_offsets"],
         acknowledge_nonconverged=config.get("acknowledge_nonconverged", False),
     )
     models = prepared["models"]
+    stage_models = deepcopy(models)
+    if export_window is not None:
+        for key in missing_windows:
+            stage_models[key]["temp_bounds"] = list(export_window)
     registry = json.loads(raw["registry_file"])
     element = target["element"]
     if (not isinstance(registry, dict) or not isinstance(registry.get(element), dict) or
@@ -152,7 +165,7 @@ def run_nonstable_unary_baseline(config: dict, output_directory: str | Path) -> 
         (saved_inputs / names[name]).write_bytes(value)
     write_json_atomic(directory / "candidate.json", snapshot, indent=2, allow_nan=False)
     write_json_atomic(directory / "observations.json", [], allow_nan=False)
-    before = _stage(directory / "baseline", models, registry, raw["ser_file"],
+    before = _stage(directory / "baseline", stage_models, registry, raw["ser_file"],
                     raw["plugin_source"], spec)
     cp_grid = [row for row in before["grid"] if row["output"] == "CPM"]
     temperatures = np.array([row["temperature"] for row in cp_grid])
@@ -172,6 +185,9 @@ def run_nonstable_unary_baseline(config: dict, output_directory: str | Path) -> 
         "candidate_manifest_sha256": candidate_hash, "target": target,
         "acknowledge_nonconverged": config.get("acknowledge_nonconverged", False),
         "reset_offsets": config["reset_offsets"], "offset_resets": prepared["offset_resets"],
+        **({"default_symbolic_export_windows": {
+            key: list(export_window) for key in sorted(missing_windows)
+        }} if export_window is not None else {}),
         **{name: config[name] for name in ("normalization_basis", "reference_convention", "review_reason")},
         "source_hashes": {name: hashlib.sha256(value).hexdigest() for name, value in raw.items()},
         "implementation_hashes": {path.relative_to(Path(__file__).parents[1]).as_posix(): _hash(path)

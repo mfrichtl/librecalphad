@@ -92,7 +92,8 @@ def _require_candidate_target(snapshot: dict, target: dict) -> None:
         )
 
 
-def _export_models(snapshot, source_models, *, allow_two_state=False):
+def _export_models(snapshot, source_models, *, allow_two_state=False,
+                   default_symbolic_export_window=None):
     from libreCalphad.fitting.heat_capacity import _model_snapshot, _named_coefficients
 
     if _model_snapshot(source_models) != snapshot["provenance"]["model_configuration"]:
@@ -123,13 +124,13 @@ def _export_models(snapshot, source_models, *, allow_two_state=False):
             _bind_twostate_expression(expression, coefficients=coefficients)
             result[model]["expression"] = deepcopy(expression)
         if model.startswith("symbolic"):
-            bounds = source_models[model].get("temp_bounds")
+            bounds = source_models[model].get("temp_bounds", default_symbolic_export_window)
             if (not isinstance(bounds, (list, tuple)) or len(bounds) != 2 or
                 any(type(value) not in (int, float) or math.isnan(value)
                     for value in bounds) or bounds[0] >= bounds[1]):
                 raise ValueError("Symbolic bounds must be ordered numeric endpoints.")
-            result[model].update({key: deepcopy(source_models[model][key])
-                                  for key in ("expression", "temp_bounds")})
+            result[model].update(expression=deepcopy(source_models[model]["expression"]),
+                                 temp_bounds=deepcopy(bounds))
     if "offset" in result and any(
         a in result["offset"] and b in result["offset"]
         for a, b in (("HM", "enthalpy"), ("SM", "entropy"))

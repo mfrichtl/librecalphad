@@ -928,7 +928,11 @@ def create_espei_custom_refstate_stable(model_dict):
             if temp not in critical_temperatures:
                 critical_temperatures.append(temp)
 
-    critical_temperatures.append(10000.00)
+    # A user-supplied 10000 K endpoint already closes the last interval.
+    # Adding another endpoint can leave an empty Piecewise branch when one is
+    # stored as an integer and the other as a float.
+    if 10000.0 not in critical_temperatures:
+        critical_temperatures.append(10000.0)
 
     critical_temperatures.sort()
 

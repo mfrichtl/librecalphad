@@ -23,12 +23,16 @@ from libreCalphad.tests.test_unary_thermochemical_trial import PLUGIN, _nonconve
 
 def save_models(config, models, name="candidate"):
     root = Path(config["models_file"]).parent.parent
-    Path(config["models_file"]).write_text(json.dumps({"FCC_A1": models}))
+    target = config["target"]
+    phase = target["phase"]
+    Path(config["models_file"]).write_text(json.dumps({phase: models}))
     selected = fit_heat_capacity_candidate(
         [{"output": "CPM", "reference": "synthetic fixture",
           "conditions": {"T": [300., 600., 1000.]}, "values": [20., 21., 22.]}],
         models, normalization_basis=config["normalization_basis"],
-        provenance={"target": {"phase": "FCC_A1", "constituent_array": [["FE"], ["VA"]]}},
+        provenance={"target": {"phase": phase,
+                               "constituent_array": [[s] for s in target["configuration"]],
+                               "site_ratios": target["site_ratios"]}},
     )
     path = root / name
     save_candidate(selected, path)
@@ -250,6 +254,37 @@ def test_explicit_no_reset_keeps_saved_offsets_without_fitting(baseline):
     expected = independent(t, float(v.R))["GM"] - 0.001*t*t + 10.-2.*t
     np.testing.assert_allclose([r["predicted"] for r in evaluation["grid"] if r["output"] == "GM"],
                                expected, rtol=1e-8, atol=1e-8)
+
+
+def test_liquid_export_window_does_not_rewrite_implicit_cp_bounds(baseline):
+    config, output, models, _ = baseline
+    path = Path(config["seed_database"])
+    db = Database(path)
+    db.add_phase("LIQUID", {}, [1])
+    db.add_phase_constituents("LIQUID", [["FE"]])
+    db.to_file(path, if_exists="overwrite")
+    config["target"].update(phase="LIQUID", phase_symbol="GLIQFE", registry_key="FE-LIQUID",
+                            configuration=["FE"], site_ratios=[1])
+    models["symbolic"].pop("temp_bounds")
+    save_models(config, models, "liquid-cp")
+    config["grid"] = [1000., 9999., 10000., 10001.]
+    with pytest.raises(ValueError, match="Symbolic bounds"):
+        run_nonstable_unary_baseline(config, output)
+    config["default_symbolic_export_window"] = [0, 5000]
+    with pytest.raises(ValueError, match="only for omitted symbolic bounds"):
+        run_nonstable_unary_baseline(config, output)
+    assert not output.exists()
+    config["default_symbolic_export_window"] = [0, 10000]
+    report = run_nonstable_unary_baseline(config, output)
+    assert report["default_symbolic_export_windows"] == {"symbolic": [0, 10000]}
+    original = json.loads((output / "inputs/source-models.json").read_text())
+    assert "temp_bounds" not in original["LIQUID"]["symbolic"]
+    staged = json.loads((output / "baseline/models.json").read_text())
+    assert staged["symbolic"]["temp_bounds"] == [0, 10000]
+    cp = json.loads((output / "Cp-comparison.json").read_text())
+    assert cp[0]["difference"] == pytest.approx(0., abs=1e-3)
+    db = Database(output / "baseline/database.xml")
+    assert float(db.symbols["GLIQFE"].subs({v.T: 10000.})) == 0.
 
 
 def test_inconsistent_named_predictions_are_refused_before_output(baseline):

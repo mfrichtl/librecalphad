@@ -183,8 +183,17 @@ The [fit-only candidate workflow](../../../../docs/candidate-fitting.md)
 saves the optimizer diagnostics and frozen inputs separately from the live
 model. The installed-XML curve is a comparison, not an export of the new
 candidate; its liquid phase hint is `p=0.28`. Do not change the phase-wide
-hint as part of fitting. Gibbs calibration and melting-equilibrium checks
-follow a separate combined pre-calibration review.
+hint as part of fitting.
+
+The liquid energy review is also local, at
+`fe-liquid/energy-baseline-001/report.html`. It uses `p=0.25` only in a
+disposable unary copy and checks native/LCRefState Cp parity before calibration.
+The provisional affine fit in `fe-liquid/gibbs-001/report.html` holds Cp
+and the installed BCC/FCC models fixed. Its anchors are the
+[NIST-JANAF Fe melting rows](https://janaf.nist.gov/tables/Fe-007.html):
+liquid–BCC Gibbs equality and a fusion enthalpy of 13.807 kJ/mol Fe at
+1809 K. The 1811 K solid-model cutoff is unchanged and is not an additional
+fit target. No corrected XML or live implementation was produced.
 
 ## Existing multi-phase fit-only helper
 
