@@ -229,9 +229,16 @@ assessment pressure is 101325 Pa; the JANAF 1 bar targets were used
 without conversion. After the GAS-only affine correction, LIQUID is
 lowest in Gibbs energy just below the target, and GAS is lowest just above.
 BCC, FCC, LIQUID and their earlier crossings are unchanged. This is a
-numerical fit, not a corrected XML export or a pressure-dependent
-boiling model. The old combined `FE-fit-gas.py` writes live files and
-was not used.
+fixed-pressure fit, not a pressure-dependent boiling model.
+
+The detached corrected export is in `fe-gas/implementation-review-001/`.
+It adds `GGASFE` and the companion `FE-GAS` entry, replaces the order-zero
+GAS Fe `G` and `GD` records, and removes the obsolete GAS Fe `THETA` record
+only in the copy. The two-state term remains solely in native `GD`.
+It reproduces the GAS–LIQUID crossing at 3133.345 K and 349.585 kJ/mol Fe
+vaporization enthalpy and leaves all condensed-phase G/H/S/Cp unchanged
+on 1,199 probes. The live XML, seed XML, and registry have not been changed.
+The old combined `FE-fit-gas.py` writes live files and was not used.
 
 ## Existing multi-phase fit-only helper
 
