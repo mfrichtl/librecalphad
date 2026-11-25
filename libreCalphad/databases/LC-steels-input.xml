@@ -65,7 +65,7 @@
           <Constituent refid="VA"/>
         </Site>
       </ConstituentArray>
-      <MagneticOrdering type="IHJ" structure_factor="0.28" afm_factor="0.0"/>
+      <MagneticOrdering type="IHJ" structure_factor="0.22" afm_factor="0.0"/>
     </Model>
     <Parameter type="BMAGN">
       <Order>0</Order>
