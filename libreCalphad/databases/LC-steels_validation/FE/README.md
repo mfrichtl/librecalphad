@@ -169,6 +169,23 @@ test case for an endmember-generic transfer API, not a live promotion command.
 The historical non-converged candidate and known Cp/reference discrepancies still
 require review; nothing in the staged trial grants installation approval.
 
+## Liquid Fe assessment
+
+Keep liquid Fe runs and their reviews together in the local `fe-liquid/`
+assessment folder, with a separate directory for each run. Start with
+`fe-liquid/index.md`, or open `fe-liquid/cp-001/report.html` for the initial
+Cp comparison. The first run uses the `LIQUID` recipe in `FE-params.json`
+with Xiong `p=0.25` fixed. It retains all 38 active unary liquid Fe Cp rows
+on the per-mole-of-Fe basis, including those below 1811 K, and adds no
+synthetic targets.
+
+The [fit-only candidate workflow](../../../../docs/candidate-fitting.md)
+saves the optimizer diagnostics and frozen inputs separately from the live
+model. The installed-XML curve is a comparison, not an export of the new
+candidate; its liquid phase hint is `p=0.28`. Do not change the phase-wide
+hint as part of fitting. Gibbs calibration and melting-equilibrium checks
+follow a separate combined pre-calibration review.
+
 ## Existing multi-phase fit-only helper
 
 The older `fit_cpm.py` interface is unchanged. With the package and ESPEI installed:
