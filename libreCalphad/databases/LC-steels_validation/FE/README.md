@@ -220,13 +220,18 @@ Cp at 6000 K by 5.86 J/(mol Fe·K); it is not a selected replacement.
 The combined pre-calibration report is `fe-gas/energy-baseline-002/report.html`.
 It checks the monatomic zero-offset export in a disposable copy, compares
 G/H/S shapes after removing affine reference terms, and keeps the
-formation rows unmapped. [JANAF Fe-003](https://janaf.nist.gov/tables/Fe-003.html)
-gives a GAS–LIQUID crossing at 3133.345 K and 1 bar with 349.585 kJ/mol Fe
-vaporization enthalpy. Those values are comparisons only. Neither the
-installed nor the staged GAS Gibbs model has pressure dependence; review
-the standard-state convention and Cp coverage before selecting H/S anchors.
-There is no Gibbs fit or live change. The old combined `FE-fit-gas.py`
-writes live files and was not used.
+formation rows unmapped. The provisional energy candidate in
+`fe-gas/gibbs-002/report.html` holds the monatomic `cp-002` coefficients
+and installed LIQUID model fixed. It uses GAS−LIQUID Gibbs equality and
+349.585 kJ/mol Fe vaporization enthalpy at 3133.345 K from
+[JANAF Fe-003](https://janaf.nist.gov/tables/Fe-003.html). The fixed
+assessment pressure is 101325 Pa; the JANAF 1 bar targets were used
+without conversion. After the GAS-only affine correction, LIQUID is
+lowest in Gibbs energy just below the target, and GAS is lowest just above.
+BCC, FCC, LIQUID and their earlier crossings are unchanged. This is a
+numerical fit, not a corrected XML export or a pressure-dependent
+boiling model. The old combined `FE-fit-gas.py` writes live files and
+was not used.
 
 ## Existing multi-phase fit-only helper
 
