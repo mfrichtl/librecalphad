@@ -18,7 +18,9 @@
     <Interval in="T" lower="1811.0" upper="10000.0">-3816.16586636637 + 124.818*T + 21.056584*T*(1.0 - 1.0*ln(T)) + 10.5103044824323*(-1811.0 + T) + 1.07213635352697e+38*T**(-11.0) - 9.38623412522098e+18*T**(-5.0)</Interval>
   </Expr>
   <Expr id="GHSERVA">0</Expr>
-  <Expr id="GLIQFE">0</Expr>
+  <Expr id="GLIQFE">
+    <Interval in="T" lower="0.0" upper="10000.0">-2236.84569492984 + 16.4079834828909*T - 0.000111096521516867*T**2.0</Interval>
+  </Expr>
   <Expr id="VV0000">320243.0</Expr>
   <Phase id="BCC_A2">
     <Model type="CEF">
@@ -167,7 +169,7 @@
           <Constituent refid="FE"/>
         </Site>
       </ConstituentArray>
-      <MagneticOrdering type="IHJ" structure_factor="0.28" afm_factor="0.0"/>
+      <MagneticOrdering type="IHJ" structure_factor="0.25" afm_factor="0.0"/>
     </Model>
     <Parameter type="BMAGN">
       <Order>0</Order>
@@ -185,7 +187,7 @@
           <Constituent refid="FE"/>
         </Site>
       </ConstituentArray>
-      <Interval in="T" lower="0.0" upper="10000.0">35147.9842200648 - 10.8683219791964*T - 0.485230049969997*T*ln(T)</Interval>
+      <Interval in="T" lower="0.0" upper="10000.0">-4929.04725242398 + 128.997233724075*T - 20.0875391409465*T*ln(T)</Interval>
     </Parameter>
     <Parameter type="TC">
       <Order>0</Order>

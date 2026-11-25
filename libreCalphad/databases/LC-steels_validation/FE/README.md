@@ -181,9 +181,8 @@ synthetic targets.
 
 The [fit-only candidate workflow](../../../../docs/candidate-fitting.md)
 saves the optimizer diagnostics and frozen inputs separately from the live
-model. The installed-XML curve is a comparison, not an export of the new
-candidate; its liquid phase hint is `p=0.28`. Do not change the phase-wide
-hint as part of fitting.
+model. The initial Cp comparison uses the pre-installation XML (`p=0.28`),
+not an export of the candidate.
 
 The liquid energy review is also local, at
 `fe-liquid/energy-baseline-001/report.html`. It uses `p=0.25` only in a
@@ -193,7 +192,17 @@ and the installed BCC/FCC models fixed. Its anchors are the
 [NIST-JANAF Fe melting rows](https://janaf.nist.gov/tables/Fe-007.html):
 liquid–BCC Gibbs equality and a fusion enthalpy of 13.807 kJ/mol Fe at
 1809 K. The 1811 K solid-model cutoff is unchanged and is not an additional
-fit target. No corrected XML or live implementation was produced.
+fit target.
+
+The selected `cp-001` and `gibbs-001` pair is installed in
+`LC-steels-thermo.xml`. The approved change replaces `GLIQFE` and native Fe
+`GD`, sets the LIQUID phase hint to `p=0.25`, and updates only `FE-LIQUID`
+in the companion registry. The two-state term stays solely in native `GD`.
+`LC-steels-input.xml`, SER metadata, and other phases are unchanged.
+Fresh ESPEI generation reproduced the 1809 K crossing and preserved the
+FCC–BCC crossings at 1184 K and 1665 K. Boiling and alloy behavior were not
+validated. The receipt and before/after copies are local in
+`fe-liquid/installation-001/`.
 
 ## Existing multi-phase fit-only helper
 
