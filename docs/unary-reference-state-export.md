@@ -27,6 +27,30 @@ plugin and resources for fresh-process discovery without changing the installed
 registry. It is deliberately narrow and does not provide live promotion or establish
 scientific acceptance, SER conventions, or thermodynamic parity automatically.
 
+### Weighted Einstein registry term
+
+The reference-state builder accepts an explicit
+`"weighted_einstein": {"theta": [...], "weights": [...]}` block. Temperatures
+in kelvin and dimensionless weights must be aligned, positive, and finite;
+the weights must already sum to one. The expression is
+\(3RT\sum_i w_i\log(1-\exp(-\theta_i/T))\), with no zero-point energy and
+no native `THETA` record. Optional symbolic Cp terms and affine offsets are
+assembled in the same reference; native Einstein, magnetic, two-state,
+and melting combinations are not supported by this path. An existing
+native `THETA` must not also contribute to a weighted Einstein endmember.
+
+This is a registry input representation, not a new Cp fitter or support
+for weighted modes in the existing Fe trial/transfer commands. Graphite's
+[review procedure](../libreCalphad/databases/LC-steels_validation/C/README.md#pre-calibration-energy-review)
+verifies and maps the saved named Cp coefficients and checks a fresh,
+isolated ESPEI run and XML round-trip. The weighted term is active for
+`0 < T < 10000 K`; the current XML serializer reloads its lower endpoint
+as inclusive. Do not evaluate it at exactly 0 K: use the explicitly declared
+analytic positive-side limits instead. Raw expression bounds do not establish
+the validity of extrapolated pycalphad predictions.
+
+## Scoped transfer and audits
+
 The subsequent [endmember implementation layer](endmember-implementation.md) now
 supports scoped transfer into a full-database review copy, with a stable-unary trial
 producer and an endmember-generic transfer contract. It regenerates through the

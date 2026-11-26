@@ -840,6 +840,33 @@ def _xiong_gibbs(T_arr, beta, p, Tc, ret_expr=False):
     return ret_arr
 
 
+def _weighted_einstein_reference(model):
+    """Build the thermal Gibbs term for explicitly weighted Einstein modes."""
+    if not isinstance(model, Mapping) or set(model) != {"theta", "weights"}:
+        raise ValueError("Weighted Einstein export requires theta and weights.")
+    theta, weights = model["theta"], model["weights"]
+    if (
+        not isinstance(theta, (list, tuple))
+        or not isinstance(weights, (list, tuple))
+        or not theta or len(theta) != len(weights)
+    ):
+        raise ValueError("Weighted Einstein theta and weights must be aligned sequences.")
+    if any(
+        isinstance(value, (bool, np.bool_)) or not isinstance(value, Real)
+        or not math.isfinite(value) or value <= 0
+        for value in (*theta, *weights)
+    ):
+        raise ValueError("Weighted Einstein theta and weights must be positive and finite.")
+    if any(weight > 1 for weight in weights) or not math.isclose(
+        math.fsum(weights), 1., rel_tol=0, abs_tol=1e-12
+    ):
+        raise ValueError("Weighted Einstein weights must sum to one without rescaling.")
+    return 3 * R * v.T * sum(
+        float(weight) * se.log(1 - se.exp(-float(mode) / v.T))
+        for mode, weight in zip(theta, weights)
+    )
+
+
 def create_espei_custom_refstate_stable(model_dict):
     """
     This function generates the endmember lattice stabilities based on the heat capacity fitting data.
@@ -857,6 +884,10 @@ def create_espei_custom_refstate_stable(model_dict):
     or symbols/variable_values caches. Expressions may be strings, SymPy, or
     SymEngine objects. Explicit temperature bounds remain required.
 
+    An explicit ``weighted_einstein`` registry block supplies positive mode
+    temperatures and normalized weights for a thermal-only registry term.
+    It creates no native THETA and adds no zero-point energy.
+
     TODO: Incorporate Holzapfel approximation into pycalphad.
     """
     if "debye" in model_dict:
@@ -865,6 +896,17 @@ def create_espei_custom_refstate_stable(model_dict):
             "Exact numerical and SymPy Debye energies are available, but their "
             "integrals cannot be compiled by the current SymEngine LLVM backend."
         )
+    weighted_einstein = None
+    if "weighted_einstein" in model_dict:
+        if any(
+            key not in ("weighted_einstein", "offset") and not key.startswith("symbolic")
+            for key in model_dict
+        ):
+            raise ValueError(
+                "Weighted Einstein export supports only symbolic and affine "
+                "companion terms, not a native Einstein or melting model."
+            )
+        weighted_einstein = _weighted_einstein_reference(model_dict["weighted_einstein"])
     critical_temperatures = [0]
     if "bcm" in list(model_dict.keys()):
         bcm_dict = model_dict["bcm"]
@@ -963,6 +1005,10 @@ def create_espei_custom_refstate_stable(model_dict):
             continue
         # Don't need to include  Xiong parameters because pycalphad includes the Xiong model in its calculations
         this_res = 0
+        lower = critical_temperatures[i - 1]
+        positive_weighted_branch = weighted_einstein is not None and 0 <= lower < 10000.
+        if positive_weighted_branch:
+            this_res += weighted_einstein
         if "bcm" in list(model_dict.keys()):
             bcm_kwargs["T_arr"] = critical_temperatures[i] - 1.0
             bcm_expr = _bent_cable_gibbs(**bcm_kwargs)
@@ -997,7 +1043,8 @@ def create_espei_custom_refstate_stable(model_dict):
                     (
                         this_res,
                         se.And(
-                            v.T >= critical_temperatures[i - 1],
+                            v.T > lower if positive_weighted_branch and lower == 0
+                            else v.T >= lower,
                             v.T < critical_temperatures[i],
                         ),
                     ),

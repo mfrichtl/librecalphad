@@ -41,6 +41,47 @@ and `scratch` is a new scratch directory. Bundle hashes and report links
 were verified; replay changed Cp by at most \(1.3\times10^{-5}\)
 J/(mol C·K) across all tabulated comparison and fit rows.
 
+## Pre-calibration energy review
+
+Open the generated, standalone `graphite-energy-baseline-003/report.html`.
+The graphite-only LCRefState export uses the five modes in
+[`weighted_einstein`](../../../../docs/unary-reference-state-export.md#weighted-einstein-registry-term)
+with the frozen \(aT+bT^4\) Cp terms. It generates `GHSERCC` and `GGRAC`
+through ESPEI, with no native `THETA`, zero-point energy, or fitted affine
+offsets. Positive-temperature Cp differs from the saved fit by at most
+\(1.8\times10^{-14}\) J/(mol C·K) on the original fit rows. The report
+separates observed table discrepancies from XML and analytic export parity,
+including the XML lower-bound change at exactly 0 K.
+
+- NBS `DH` is compared with same-phase \(H(T)-H(0^+)\). The RMSE is
+  0.061 J/mol C at 15–90 K and 1.70 J/mol C at 100–300 K. These increments
+  cannot constrain an affine offset.
+- JANAF and Cox H/G are compared after subtracting the model’s own
+  \(H(298.15\,\mathrm K)\) from its raw H/G for reporting only. JANAF
+  through 3000 K gives H RMSE 7.84 J/mol C and absolute S RMSE
+  0.0224 J/(mol C·K). The report retains Cox and above-3000-K discrepancies
+  separately; they are not calibration rows.
+- The thermal baseline gives \(H(298.15\,\mathrm K)=1052.66331\) J/mol C
+  with \(H(0^+)=0\), and \(S(298.15\,\mathrm K)=5.72123261\) J/(mol C·K).
+  Setting the room-temperature enthalpy zero and matching JANAF's
+  5.740 J/(mol C·K) would require an entropy shift that would also change
+  \(S(0^+)\). No calibration convention, SER record, full-database export,
+  or live change is established by this baseline.
+
+Replay with explicit paths from the repository root:
+
+```sh
+c=libreCalphad/databases/LC-steels_validation/C
+MPLBACKEND=Agg python3 -B "$c/C-review-graphite.py" \
+  --cp-candidate "$c/graphite-cp-005" \
+  --datasets ../ESPEI-datasets/datasets/1-unary/C/non-equilibrium-thermochemical/GRAPHITE_A9 \
+  --refstates ../librecalphad-refstates \
+  --output-dir "$scratch/graphite-energy-baseline" --trusted-inputs
+```
+
+`$scratch` is an existing scratch directory. The copied plugin is trusted
+Python code; no source inputs or companion checkout are changed.
+
 ## Five-Einstein graphite Cp trials
 
 Open the local standalone report at `graphite-five-einstein-001/report.html`.
