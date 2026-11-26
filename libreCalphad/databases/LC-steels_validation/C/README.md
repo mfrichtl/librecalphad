@@ -5,6 +5,42 @@ assessment pressure of 101325 Pa. This is fit-only work: neither
 `LC-steels-thermo.xml` nor the seed XML contains a graphite endmember to
 use as a live comparator. Diamond, gas, and Fe–C endmembers are out of scope.
 
+## Working candidate: fixed Einstein weights
+
+Open `graphite-cp-005/report.html` for the fit and residuals. This candidate
+retains all five normalized Bigdeli weights exactly as in `cp-003` and
+refits the five temperatures and the coefficients of \(aT+bT^4\).
+The previous JANAF-only fixed-weight run remains the comparator, not
+the selected working fit.
+
+The fit adds ten 15–90 K Cp values from Corruccini and Gniewek,
+[NBS Monograph 21](https://nvlpubs.nist.gov/nistpubs/Legacy/MONO/nbsmonograph21.pdf),
+Table 4, printed p. 16. `graphite-nbs21-cp.csv` transcribes the graphite
+Cp column in J/(g·K); the fit uses 12.011 g/mol C to convert to
+J/(mol C·K). The NBS table is a smoothed compilation based on Keesom
+and Pearlman (1955) and DeSorbo and Tyler (1953), not a set of raw
+measurements. There is no assumption of independence from JANAF.
+To avoid adding overlapping temperature coverage to the objective,
+NBS rows at 100–300 K are comparison only. Its 1–10 K rows are also
+comparison only, to inspect the lowest-temperature extrapolation
+without giving the smallest values dominant relative-residual weight.
+All original JANAF fit rows and the 0 K constraint are unchanged.
+
+The new temperatures are 69.65, 190.15, 449.87, 943.60 and 1956.02 K,
+all interior to the original bounds. The 15–90 K NBS RMSE drops from
+0.0621 to 0.00595 J/(mol C·K) relative to `cp-003`, while the JANAF
+100–3000 K RMSE changes from 0.0274 to 0.0277. Cp at 6000 K is still
+36.400 versus 29.946 J/(mol C·K) in JANAF. Below 15 K, the linear
+contribution still dominates as \(T\to0\); the comparison does not
+establish a physical cryogenic limit. The new fit is unapproved for
+Gibbs calibration, export, or installation.
+
+Replay with `MPLBACKEND=Agg python3 -B "$run/run.py" --output-dir "$scratch/cp-005"`,
+where `run` is `libreCalphad/databases/LC-steels_validation/C/graphite-cp-005`
+and `scratch` is a new scratch directory. Bundle hashes and report links
+were verified; replay changed Cp by at most \(1.3\times10^{-5}\)
+J/(mol C·K) across all tabulated comparison and fit rows.
+
 ## Five-Einstein graphite Cp trials
 
 Open the local standalone report at `graphite-five-einstein-001/report.html`.
