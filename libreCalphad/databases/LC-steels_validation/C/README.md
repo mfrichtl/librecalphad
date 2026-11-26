@@ -17,21 +17,48 @@ mass 12.011 g/mol C, `H298` = \(H(298.15\,\mathrm K)-H(0^+)\) =
 These are metadata, not extra offsets; the installed Gibbs model has
 \(H(298.15\,\mathrm K)=0\) and preserves \(S(0^+)=0\).
 
-Open `graphite-implementation-003/report.html` for the detached full-database
-review, and `graphite-installation-001/live-verification.json` for the
-post-install checks (both local). Fresh ESPEI reproduced the installed
+The local archive described below contains `graphite-implementation-003/report.html`
+for the detached full-database review and `graphite-installation-001/live-verification.json`
+for the post-install checks. Fresh ESPEI reproduced the installed
 graphite G/H/S/Cp exactly on 1,233 positive-temperature probes. The existing
 Fe phase predictions were unchanged on 1,021 temperatures per phase
 (liquid Cp was nonfinite at 1 K in both versions). The 1184 K and 1665 K
 FCC–BCC crossings, 1809 K fusion, and 3133.345 K vaporization were preserved.
 The cryogenic Cp shape and high-temperature overshoot were not corrected.
 
-The selected pair is the only active fit pair. The 003 pre-calibration
-baseline and both historical Cp comparison bundles are pinned in place:
-the accepted Gibbs candidate references the baseline, and the accepted Cp
-bundle records original source paths and hashes through both older Cp runs.
-Do not remove them without preserving that lineage. Other review and
-incomplete directories are not active fit candidates.
+### Local evidence archive
+
+`graphite-installed-fit.tar.xz` contains the installed Cp/Gibbs pair, its
+pre-calibration baseline and two historical Cp source bundles, the full-database
+implementation review, and the installation receipt. Bundle names, files,
+and manifests are unchanged inside the archive. The earlier failed or
+superseded runs are not part of this archive; a separate recovery copy
+preserves the incomplete evidence outside the checkout.
+
+From the repository root, list the local archive or open the standalone
+implementation report without unpacking the whole archive:
+
+```sh
+c=libreCalphad/databases/LC-steels_validation/C
+archive="$c/graphite-installed-fit.tar.xz"
+scratch=$(mktemp -d)
+tar -tJf "$archive"
+tar -xOJf "$archive" graphite-implementation-003/report.html > "$scratch/graphite-report.html"
+```
+
+Open `$scratch/graphite-report.html` in a browser. For any replay below,
+first extract the full archive into a fresh directory:
+
+```sh
+bundle="$scratch/bundles"
+mkdir "$bundle"
+tar -xJf "$archive" -C "$bundle"
+```
+
+Run replay commands from the repository root (the tracked driver and source
+inputs stay in `C/`). If necessary, to use the original recorded locations for
+lineage checks, extract at the original `C/` path only when the run directories
+do not already exist.
 
 ## Selected Cp fit: fixed Einstein weights
 
@@ -63,10 +90,8 @@ contribution still dominates as \(T\to0\); the comparison does not
 establish a physical cryogenic limit. This section describes the original
 Cp-only experiment; the accepted reference and installation are documented above.
 
-Replay with `MPLBACKEND=Agg python3 -B "$run/run.py" --output-dir "$scratch/cp-005"`,
-where `run` is `libreCalphad/databases/LC-steels_validation/C/graphite-cp-005`
-and `scratch` is a new scratch directory. Bundle hashes and report links
-were verified; replay changed Cp by at most \(1.3\times10^{-5}\)
+Replay with `MPLBACKEND=Agg python3 -B "$bundle/graphite-cp-005/run.py" --output-dir "$scratch/cp-005"`.
+Bundle hashes and report links were verified; replay changed Cp by at most \(1.3\times10^{-5}\)
 J/(mol C·K) across all tabulated comparison and fit rows.
 
 ## Pre-calibration energy review
@@ -101,14 +126,15 @@ Replay with explicit paths from the repository root:
 ```sh
 c=libreCalphad/databases/LC-steels_validation/C
 MPLBACKEND=Agg python3 -B "$c/C-review-graphite.py" \
-  --cp-candidate "$c/graphite-cp-005" \
+  --cp-candidate "$bundle/graphite-cp-005" \
   --datasets ../ESPEI-datasets/datasets/1-unary/C/non-equilibrium-thermochemical/GRAPHITE_A9 \
-  --refstates ../librecalphad-refstates \
+  --refstates "$bundle/graphite-energy-baseline-003/inputs" \
   --output-dir "$scratch/graphite-energy-baseline" --trusted-inputs
 ```
 
-`$scratch` is an existing scratch directory. The copied plugin is trusted
-Python code; no source inputs or companion checkout are changed.
+The archived inputs supply the pre-installation registry and trusted plugin
+code. Use them instead of the live companion registry, which now contains
+graphite. No source inputs or companion checkout are changed.
 
 ## Enthalpy-reference calibration
 
@@ -127,7 +153,7 @@ To replay the separate, enthalpy-only calculation from the verified baseline:
 ```sh
 c=libreCalphad/databases/LC-steels_validation/C
 MPLBACKEND=Agg python3 -B "$c/C-review-graphite.py" \
-  --calibrate-enthalpy-reference "$c/graphite-energy-baseline-003" \
+  --calibrate-enthalpy-reference "$bundle/graphite-energy-baseline-003" \
   --output-dir "$scratch/graphite-gibbs" --trusted-inputs
 ```
 
@@ -182,8 +208,7 @@ together to preserve the existing report and manifest.
 Replay from frozen inputs in a fresh directory:
 
 ```sh
-run=libreCalphad/databases/LC-steels_validation/C/graphite-five-einstein-001
-scratch=$(mktemp -d)
+run="$bundle/graphite-five-einstein-001"
 MPLBACKEND=Agg python3 -B "$run/run.py" \
   --inputs "$run/inputs" --output-dir "$scratch/graphite-five-einstein-replay"
 ```
@@ -228,8 +253,7 @@ did not fit Gibbs offsets or change any live inputs.
 Use the recorded software versions and a fresh scratch destination:
 
 ```sh
-run=libreCalphad/databases/LC-steels_validation/C/graphite-cp-initial-001
-scratch=$(mktemp -d)
+run="$bundle/graphite-cp-initial-001"
 MPLBACKEND=Agg python3 -B "$run/run.py" \
   --inputs "$run/inputs" --output-dir "$scratch/graphite-cp-replay"
 ```
