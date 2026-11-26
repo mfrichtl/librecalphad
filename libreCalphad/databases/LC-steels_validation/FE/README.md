@@ -207,20 +207,20 @@ validated. The receipt and before/after copies are local in
 ## Gas Fe assessment
 
 New GAS candidates and their frozen inputs are consolidated locally in
-`fe-gas/` (`index.md` lists the reports and replay commands). Both Cp fits
-use all 31 active Hultgren1973 atomic Fe GAS rows at 298.15–3200 K, per
-mole of Fe atoms with no synthetic targets. Neither recipe uses magnetism.
-The original Einstein recipe reached its 1500 K lower bound and gave
-0.688 J/(mol Fe·K) in-sample RMSE. The monatomic trial uses a fixed
-\(5R/2\) translational baseline plus fitted polynomial and native two-state
-contributions, giving 0.117 J/(mol Fe·K) RMSE. The monatomic trial fits
-better within the supplied interval but overshoots comparison-only JANAF
-Cp at 6000 K by 5.86 J/(mol Fe·K); it is not a selected replacement.
+`fe-gas/` (`index.md` lists the reports and replay commands). The installed
+pair is `cp-002` / `gibbs-002`. It uses all 31 active Hultgren1973 atomic Fe
+GAS Cp rows at 298.15–3200 K, per mole of Fe atoms, with no synthetic
+targets or magnetism. The fixed monatomic \(5R/2\) translational baseline
+plus fitted polynomial and native two-state terms gives 0.117 J/(mol Fe·K)
+in-sample RMSE, versus 0.688 for the superseded Einstein trial. The
+installed model overshoots comparison-only JANAF Cp at 6000 K by
+5.86 J/(mol Fe·K). The superseded trial and incomplete attempts are
+retained in `fe-gas/archive/`, outside the active fit history.
 
 The combined pre-calibration report is `fe-gas/energy-baseline-002/report.html`.
 It checks the monatomic zero-offset export in a disposable copy, compares
 G/H/S shapes after removing affine reference terms, and keeps the
-formation rows unmapped. The provisional energy candidate in
+formation rows unmapped. The energy fit in
 `fe-gas/gibbs-002/report.html` holds the monatomic `cp-002` coefficients
 and installed LIQUID model fixed. It uses GAS−LIQUID Gibbs equality and
 349.585 kJ/mol Fe vaporization enthalpy at 3133.345 K from
@@ -231,17 +231,15 @@ lowest in Gibbs energy just below the target, and GAS is lowest just above.
 BCC, FCC, LIQUID and their earlier crossings are unchanged. This is a
 fixed-pressure fit, not a pressure-dependent boiling model.
 
-The detached corrected export is in `fe-gas/implementation-review-001/`.
-Open `fe-gas/implementation-report-001/report.html` for the standalone
-review of the reloaded XML: boiling and phase stability, fit metrics by
-source and property, prediction and residual plots, and export fidelity.
-The proposal adds `GGASFE` and the companion `FE-GAS` entry, replaces the order-zero
-GAS Fe `G` and `GD` records, and removes the obsolete GAS Fe `THETA` record
-only in the copy. The two-state term remains solely in native `GD`.
-It reproduces the GAS–LIQUID crossing at 3133.345 K and 349.585 kJ/mol Fe
-vaporization enthalpy and leaves all condensed-phase G/H/S/Cp unchanged
-on 1,199 probes. The live XML, seed XML, and registry have not been changed.
-The old combined `FE-fit-gas.py` writes live files and was not used.
+`LC-steels-thermo.xml` installs `GGASFE` and the order-zero GAS Fe `G` and
+`GD` records, without the obsolete GAS Fe `THETA`. The companion registry
+adds only `FE-GAS`; the two-state term remains solely in native `GD`.
+Fresh ESPEI verification reproduced 3133.345 K and 349.585 kJ/mol Fe,
+and BCC, FCC, and LIQUID G/H/S/Cp were unchanged on 1,199 temperatures.
+The seed XML, phase hints, and SER metadata were not changed.
+Open `fe-gas/implementation-report-001/report.html` for the original
+standalone fit and export review; the before/after bytes and live verification
+are in `fe-gas/installation-001/`. The old combined `FE-fit-gas.py` was not used.
 
 ## Existing multi-phase fit-only helper
 
