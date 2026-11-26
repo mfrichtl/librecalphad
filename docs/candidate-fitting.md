@@ -707,7 +707,7 @@ dataset count, relative dataset filenames, selected-file SHA-256 hashes, and the
 settings filename/hash. Absolute input-root paths are not discovered or saved.
 The adapter additionally captures the selected numeric data and model configuration.
 
-### Exit status and migration
+### Exit status
 
 - **0:** converged candidate or valid all-fixed evaluation, with a completed review
   bundle. Neither outcome is scientific approval.
@@ -721,13 +721,9 @@ registries, SER metadata, and databases remain unchanged. The export-audit runne
 expects an explicitly selected model dictionary, not `candidate.json`; no automatic
 registry mapping or audit-plan rewrite is performed by a candidate run.
 
-The former combined script is preserved as `FE-fit-bcc-legacy.py`, with its known
-scientific and workflow issues intact. Its `--run-legacy-assessment` flag explicitly
-acknowledges writes before the old workflow can start; `--help`/missing acknowledgment
-stop before importing assessment dependencies. It is not an importable API, a
-candidate consumer, or an approved export path. The new driver never imports/calls
-it. Other combined FE phase scripts and the older multi-phase `fit_cpm.py` helper
-are unchanged. See the [FE assessment README](../libreCalphad/databases/LC-steels_validation/FE/README.md)
+The combined BCC and FCC assessment scripts have been retired. Use the fit-only
+drivers for candidate generation and invoke thermochemical review separately.
+See the [FE assessment README](../libreCalphad/databases/LC-steels_validation/FE/README.md)
 for assessment-specific usage and audit-input guidance.
 
 ## Separate thermochemical review trial

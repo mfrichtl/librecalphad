@@ -21,7 +21,6 @@ from scipy.optimize import OptimizeResult
 ROOT = Path(__file__).resolve().parents[2]
 FE_DIR = ROOT / "libreCalphad/databases/LC-steels_validation/FE"
 SCRIPT = FE_DIR / "FE-fit-bcc.py"
-LEGACY = FE_DIR / "FE-fit-bcc-legacy.py"
 
 
 @pytest.fixture
@@ -72,7 +71,7 @@ def workflow(tmp_path):
         "FE-BCC-CPM_fits.png": "preserve old plot",
         "LC-steels-input.xml": "preserve input database",
         "LC-steels-thermo.xml": "preserve generated database",
-        "run_param_gen.yaml": "system:\n  datasets: nonexistent-legacy-input\n",
+        "run_param_gen.yaml": "system:\n  datasets: nonexistent-implicit-input\n",
         "LCRefstates.json": '{"preserve": "registry"}',
         "LCSERparams.json": '{"preserve": "SER metadata"}',
     }.items():
@@ -427,12 +426,3 @@ def test_driver_import_help_and_execution_do_not_discover_plugins(workflow, mode
     if mode in ("import", "help"):
         assert not workflow.output.exists()
     assert input_hashes(workflow) == before
-
-
-def test_legacy_help_and_missing_acknowledgment_do_not_start_the_assessment(tmp_path):
-    for args, status in ((["--help"], 0), ([], 2)):
-        result = subprocess.run([sys.executable, "-B", str(LEGACY), *args],
-                                cwd=tmp_path, capture_output=True, text=True)
-        assert result.returncode == status
-        assert "run-legacy-assessment" in result.stdout + result.stderr
-    assert list(tmp_path.iterdir()) == []

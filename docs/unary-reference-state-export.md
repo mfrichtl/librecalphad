@@ -389,15 +389,11 @@ existing fits, dependencies, or phase definitions:
 - The plugin relies on the Gibbs builder in librecalphad, so changing that code
   can change generated references even if the JSON is unchanged. Record both
   repository revisions and the ESPEI/pycalphad versions with validation results.
-- The BCC `FE-fit-bcc.py` now fits/saves candidates only; see the
-  [candidate-fit guide](candidate-fitting.md#bcc-fe-driver). Its former combined
-  body is archived as `FE-fit-bcc-legacy.py` and requires explicit acknowledgment
-  before execution. That archive and the other combined FE phase scripts still
-  mix registry/database writes, validation, and offset adjustment. Their
-  `reload(espei)` calls and source overwrites are not the recommended workflow.
-  The separate trial command now supports narrow disposable exports. Scientific
-  acceptance and live promotion remain future work;
-  neither a candidate bundle nor the legacy acknowledgment flag approves export.
+- The BCC `FE-fit-bcc.py` fits/saves candidates only; see the
+  [candidate-fit guide](candidate-fitting.md#bcc-fe-driver). Use the separate
+  [trial workflow](thermochemical-trials.md) for supported disposable exports.
+  Neither a candidate bundle nor a disposable export constitutes scientific
+  acceptance or authorizes live promotion.
 
 ## Installation and read-only discovery check
 

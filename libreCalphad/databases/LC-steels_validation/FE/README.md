@@ -257,29 +257,12 @@ Choose `BCC_A2`, `FCC_A1`, `LIQUID`, or `GAS`. The command reads the phase setti
 For BCC review bundles and reliable optimizer exit status, prefer `FE-fit-bcc.py`.
 The older helper does not provide the new candidate bundle/diagnostics contract.
 
-## Archived combined BCC assessment workflow
-
-The former `FE-fit-bcc.py` body is preserved in `FE-fit-bcc-legacy.py` for reference.
-**It is not an approved exporter or a recommended way to promote a candidate.**
-Execution requires `--run-legacy-assessment` to acknowledge its assessment writes;
-`--help` or invocation without that flag cannot start the workflow. It is not an
-importable API and the new candidate driver never calls it.
-
-The archived body still uses script-relative model/shared-fit/plot paths and
-`run_param_gen.yaml` for datasets. It still saves shared fit artifacts before
-plotting, then writes companion registries/SER data and databases and adjusts
-four-phase offsets in `FE-params.json`. Known convergence-promotion, import caching,
-reference-convention, and underdetermined/mutable offset-solver issues remain
-uncorrected in this historical code. Its early Cp snapshot is not a final
-offset-calibrated assessment. Scientific acceptance and a separate, reviewed
-export/promotion workflow remain future work.
-
 ## Read-only export audit driver
 
 `audit_export.py` remains the FE-specific wrapper for the reusable audit runner.
 It supports explicitly selected BCC_A2, FCC_A1, LIQUID, and GAS FE endmembers,
 registering the existing LCRefState model builder and complete alias mask.
-It does not run the combined assessment script or modify assessment inputs.
+It does not fit models or modify assessment inputs.
 
 The example plan and maintained, human-readable usage instructions now live in
 [examples/endmember_export_audit](../../../examples/endmember_export_audit/README.md).
