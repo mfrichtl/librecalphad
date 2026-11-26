@@ -232,7 +232,10 @@ BCC, FCC, LIQUID and their earlier crossings are unchanged. This is a
 fixed-pressure fit, not a pressure-dependent boiling model.
 
 The detached corrected export is in `fe-gas/implementation-review-001/`.
-It adds `GGASFE` and the companion `FE-GAS` entry, replaces the order-zero
+Open `fe-gas/implementation-report-001/report.html` for the standalone
+review of the reloaded XML: boiling and phase stability, fit metrics by
+source and property, prediction and residual plots, and export fidelity.
+The proposal adds `GGASFE` and the companion `FE-GAS` entry, replaces the order-zero
 GAS Fe `G` and `GD` records, and removes the obsolete GAS Fe `THETA` record
 only in the copy. The two-state term remains solely in native `GD`.
 It reproduces the GAS–LIQUID crossing at 3133.345 K and 349.585 kJ/mol Fe
