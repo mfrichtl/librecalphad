@@ -82,6 +82,31 @@ MPLBACKEND=Agg python3 -B "$c/C-review-graphite.py" \
 `$scratch` is an existing scratch directory. The copied plugin is trusted
 Python code; no source inputs or companion checkout are changed.
 
+## Enthalpy-reference calibration
+
+Open `graphite-gibbs-001/report.html` for the calibrated unary candidate.
+The selected convention sets \(H(298.15\,\mathrm K)=0\) and preserves
+\(S(0^+)=0\). The exact affine correction is
+\(\Delta H=-1052.6633126530219\) J/mol C and \(\Delta S=0\).
+S at 298.15 K remains 5.72123261 J/(mol C·K), 0.01876739 below JANAF.
+NBS increments and the referenced H/G comparisons do not constrain the
+enthalpy zero and are unchanged by this correction. Cp and S are unchanged
+on all 1,233 positive-temperature probes before and after calibration.
+The selected zero does not determine the separate carbon SER metadata.
+
+To replay the separate, enthalpy-only calculation from the verified baseline:
+
+```sh
+c=libreCalphad/databases/LC-steels_validation/C
+MPLBACKEND=Agg python3 -B "$c/C-review-graphite.py" \
+  --calibrate-enthalpy-reference "$c/graphite-energy-baseline-003" \
+  --output-dir "$scratch/graphite-gibbs" --trusted-inputs
+```
+
+The calibrated trial is graphite-only and remains unapproved for
+full-database transfer or installation. Diamond and gas comparisons,
+shared-reference effects, and carbon SER handling require separate review.
+
 ## Five-Einstein graphite Cp trials
 
 Open the local standalone report at `graphite-five-einstein-001/report.html`.
