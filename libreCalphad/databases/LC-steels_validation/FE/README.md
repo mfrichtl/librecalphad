@@ -241,22 +241,6 @@ Open `fe-gas/implementation-report-001/report.html` for the original
 standalone fit and export review; the before/after bytes and live verification
 are in `fe-gas/installation-001/`. The old combined `FE-fit-gas.py` was not used.
 
-## Existing multi-phase fit-only helper
-
-The older `fit_cpm.py` interface is unchanged. With the package and ESPEI installed:
-
-```sh
-python libreCalphad/databases/LC-steels_validation/FE/fit_cpm.py \
-  --datasets /path/to/ESPEI-datasets/datasets \
-  --phase BCC_A2 \
-  --output-dir /path/to/fit-results
-```
-
-Choose `BCC_A2`, `FCC_A1`, `LIQUID`, or `GAS`. The command reads the phase settings from `FE-params.json` (override with `--params`) and selects matching Fe CPM datasets. It writes a fitted-parameters JSON file and a comparison plot to the output directory. Review the fit before using its parameters in the ESPEI workflow; the command does not update the database or reference states.
-
-For BCC review bundles and reliable optimizer exit status, prefer `FE-fit-bcc.py`.
-The older helper does not provide the new candidate bundle/diagnostics contract.
-
 ## Read-only export audit driver
 
 `audit_export.py` remains the FE-specific wrapper for the reusable audit runner.
