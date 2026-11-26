@@ -8,17 +8,17 @@ for overrides, promotion, and dependencies.
 
 ## Installed Fe evidence archives
 
-Each archive preserves the selected Cp/Gibbs pair, its supporting evidence,
-and the original standalone review and installation receipt. BCC and FCC
-replace the previously tracked evidence; liquid and gas remain local files.
-The following paths are relative to the root of each archive:
+Each Git-tracked archive preserves the selected Cp/Gibbs pair, its supporting
+evidence, and the original standalone review and installation receipt.
+Superseded and incomplete runs are not retained in these archives. The
+following paths are relative to the root of each archive:
 
 | Phase | Archive | Standalone review |
 | --- | --- | --- |
 | BCC | [`fe-bcc-installed-fit.tar.xz`](fe-bcc-installed-fit.tar.xz) | `fe-bcc-assessment/report.html` |
 | FCC | [`fe-fcc-installed-fit.tar.xz`](fe-fcc-installed-fit.tar.xz) | `fe-fcc-assessment/report.html` |
-| Liquid | `fe-liquid-installed-fit.tar.xz` | `fe-liquid/gibbs-001/report.html` |
-| Gas | `fe-gas-installed-fit.tar.xz` | `fe-gas/implementation-report-001/report.html` |
+| Liquid | [`fe-liquid-installed-fit.tar.xz`](fe-liquid-installed-fit.tar.xz) | `fe-liquid/gibbs-001/report.html` |
+| Gas | [`fe-gas-installed-fit.tar.xz`](fe-gas-installed-fit.tar.xz) | `fe-gas/implementation-report-001/report.html` |
 
 From the repository root, list an archive, extract its standalone review, or
 unpack all members into a fresh directory. For example, for BCC:
@@ -33,11 +33,9 @@ mkdir "$scratch/bundles"
 tar -xJf "$archive" -C "$scratch/bundles"
 ```
 
-Open the extracted HTML in a browser. For liquid and gas replays, use the
-extracted phase directory in place of the `fe-liquid/` or `fe-gas/` path
-in its `index.md` and write outputs to a separate scratch directory. The
-original reports and manifests were not updated; their historical status
-labels still refer to the stages they reviewed.
+Open the extracted HTML in a browser. The original reports and retained
+manifests were not rewritten; historical labels and references describe
+the stages as originally reviewed, not what is retained today.
 
 - **BCC:** `fe-bcc-assessment/index.md` maps the selected pair and receipt;
   `inventory.json` records the old `candidate-results/` paths and external
@@ -46,19 +44,23 @@ labels still refer to the stages they reviewed.
   workspace. Use the inventory's `compatibility_symlinks` map to recreate
   the `candidate-results/` aliases there. Existing local aliases in the
   live workspace do not resolve while the loose tree is archived.
-- **FCC:** The former `evidence.zip` members are directly in the tar archive
-  under their original workspace-relative paths, including the historical
-  and incomplete runs. Use `tar -xJf` rather than the `unzip` command in the
-  archived index. The outer `fe-fcc-assessment/manifest.json` and
-  `inventory.json` record the former ZIP's hash; that hash is historical,
-  not a checksum for the new tar archive. The original ZIP is recoverable
-  from commit `1e515de`.
-- **Liquid and gas:** A separate local recovery archive at
-  `~/.local/share/librecalphad/archive/fe-cleanup-001/fe-unselected-runs.tar.xz`
-  preserves the superseded gas Cp run, earlier incomplete gas and liquid
-  runs, and folder metadata. Unpack it alongside the corresponding phase
-  archives to restore those paths. The earlier failed liquid native export
-  remains with its baseline because the completed manifest hashes it.
+- **FCC:** The selected fit, detached preview, final review, and installation
+  receipt retain their workspace-relative paths. The retained members and
+  selected manifest paths are listed in `fe-fcc-assessment/installed-evidence.json`.
+  The selected fit still contains its frozen control manifests and comparison
+  results, but the old control runs themselves are gone, so the original refit
+  cannot be replayed from this archive alone.
+- **Liquid:** `fe-liquid/installed-evidence.json` lists retained member hashes
+  and the 17 omitted files from the failed native export. The original baseline
+  manifest is preserved byte-for-byte under `fe-liquid/provenance/`, not
+  presented as a complete baseline. The saved liquid Gibbs replay requires
+  that complete original baseline and will not run from the pruned archive.
+  The successful native export, installed Cp/Gibbs pair, reviews, and receipt
+  are intact.
+- **Gas:** To replay the installed candidate, use the extracted `fe-gas/`
+  directory in place of the path in `fe-gas/index.md` and write outputs to a
+  separate scratch directory. The index's superseded-run paths no longer
+  exist, and the Fe recovery archive was removed.
 
 ## Installed FCC Fe assessment
 
@@ -260,8 +262,8 @@ targets or magnetism. The fixed monatomic \(5R/2\) translational baseline
 plus fitted polynomial and native two-state terms gives 0.117 J/(mol Fe·K)
 in-sample RMSE, versus 0.688 for the superseded Einstein trial. The
 installed model overshoots comparison-only JANAF Cp at 6000 K by
-5.86 J/(mol Fe·K). The superseded trial and incomplete attempts are
-retained in the separate recovery archive, outside the active fit history.
+5.86 J/(mol Fe·K). The superseded trial and incomplete attempts were removed;
+the installed review still records the comparison.
 
 The combined pre-calibration report is `fe-gas/energy-baseline-002/report.html`.
 It checks the monatomic zero-offset export in a disposable copy, compares
