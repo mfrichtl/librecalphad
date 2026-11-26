@@ -1,2 +1,0 @@
-[espei.reference_states]
-LCRefState = refstate

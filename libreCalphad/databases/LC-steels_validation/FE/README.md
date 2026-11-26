@@ -6,6 +6,60 @@ bundles per phase and fit type; see the shared
 [candidate retention policy](../../../../docs/candidate-fitting.md#candidate-artifact-retention)
 for overrides, promotion, and dependencies.
 
+## Installed Fe evidence archives
+
+Each archive preserves the selected Cp/Gibbs pair, its supporting evidence,
+and the original standalone review and installation receipt. BCC and FCC
+replace the previously tracked evidence; liquid and gas remain local files.
+The following paths are relative to the root of each archive:
+
+| Phase | Archive | Standalone review |
+| --- | --- | --- |
+| BCC | [`fe-bcc-installed-fit.tar.xz`](fe-bcc-installed-fit.tar.xz) | `fe-bcc-assessment/report.html` |
+| FCC | [`fe-fcc-installed-fit.tar.xz`](fe-fcc-installed-fit.tar.xz) | `fe-fcc-assessment/report.html` |
+| Liquid | `fe-liquid-installed-fit.tar.xz` | `fe-liquid/gibbs-001/report.html` |
+| Gas | `fe-gas-installed-fit.tar.xz` | `fe-gas/implementation-report-001/report.html` |
+
+From the repository root, list an archive, extract its standalone review, or
+unpack all members into a fresh directory. For example, for BCC:
+
+```sh
+fe=libreCalphad/databases/LC-steels_validation/FE
+archive="$fe/fe-bcc-installed-fit.tar.xz"
+scratch=$(mktemp -d)
+tar -tJf "$archive"
+tar -xOJf "$archive" fe-bcc-assessment/report.html > "$scratch/fe-bcc-report.html"
+mkdir "$scratch/bundles"
+tar -xJf "$archive" -C "$scratch/bundles"
+```
+
+Open the extracted HTML in a browser. For liquid and gas replays, use the
+extracted phase directory in place of the `fe-liquid/` or `fe-gas/` path
+in its `index.md` and write outputs to a separate scratch directory. The
+original reports and manifests were not updated; their historical status
+labels still refer to the stages they reviewed.
+
+- **BCC:** `fe-bcc-assessment/index.md` maps the selected pair and receipt;
+  `inventory.json` records the old `candidate-results/` paths and external
+  dependencies, which were not moved. For a replay that expects the old
+  workspace layout, extract into `librecalphad/$fe` within a scratch
+  workspace. Use the inventory's `compatibility_symlinks` map to recreate
+  the `candidate-results/` aliases there. Existing local aliases in the
+  live workspace do not resolve while the loose tree is archived.
+- **FCC:** The former `evidence.zip` members are directly in the tar archive
+  under their original workspace-relative paths, including the historical
+  and incomplete runs. Use `tar -xJf` rather than the `unzip` command in the
+  archived index. The outer `fe-fcc-assessment/manifest.json` and
+  `inventory.json` record the former ZIP's hash; that hash is historical,
+  not a checksum for the new tar archive. The original ZIP is recoverable
+  from commit `1e515de`.
+- **Liquid and gas:** A separate local recovery archive at
+  `~/.local/share/librecalphad/archive/fe-cleanup-001/fe-unselected-runs.tar.xz`
+  preserves the superseded gas Cp run, earlier incomplete gas and liquid
+  runs, and folder metadata. Unpack it alongside the corresponding phase
+  archives to restore those paths. The earlier failed liquid native export
+  remains with its baseline because the completed manifest hashes it.
+
 ## Installed FCC Fe assessment
 
 The installed `FCC_A1` `FE:VA` fit is recorded in LC-steels commit `29db7dc`,
@@ -49,22 +103,15 @@ site-ratio conversion.
   separate from experimental residuals; it does not resolve melt continuity or
   establish alloy behavior.
 
-The single local assessment artifact is `fe-fcc-assessment/` (generated,
-not tracked). Open `fe-fcc-assessment/report.html` for the standalone review
-against the LC-steels seed. Its preview label describes the pre-installation
-review, not the current installation status. The artifact's `evidence.zip` preserves the
-installed Cp/Gibbs pair, the comparisons and incomplete attempts, the preview,
-and the installation receipt under their original relative paths. See
-`fe-fcc-assessment/index.md` for the evidence locations and how to restore the
-archived paths in a scratch workspace without disturbing the live checkout.
+See the FCC archive above for the standalone review against the LC-steels seed.
+Its preview label describes the pre-installation review, not the current
+installation status.
 
 ## BCC candidate-fit driver
 
-The latest installed BCC evidence is consolidated locally in
-`fe-bcc-assessment/`. Start with `fe-bcc-assessment/report.html` for the
-standalone all-phase review or `fe-bcc-assessment/index.md` for the Cp/Gibbs
+The BCC archive above contains the standalone all-phase review, selected
 pair, calibration reports, and installation receipt. Older BCC runs and the
-benchmark are not part of this consolidation.
+benchmark were not moved.
 
 From the repository root, with the package installed:
 
@@ -171,10 +218,9 @@ require review; nothing in the staged trial grants installation approval.
 
 ## Liquid Fe assessment
 
-Keep liquid Fe runs and their reviews together in the local `fe-liquid/`
-assessment folder, with a separate directory for each run. Start with
-`fe-liquid/index.md`, or open `fe-liquid/cp-001/report.html` for the initial
-Cp comparison. The first run uses the `LIQUID` recipe in `FE-params.json`
+In the liquid archive, start with `fe-liquid/index.md` or open
+`fe-liquid/cp-001/report.html` for the initial Cp comparison. The first run
+uses the `LIQUID` recipe in `FE-params.json`
 with Xiong `p=0.25` fixed. It retains all 38 active unary liquid Fe Cp rows
 on the per-mole-of-Fe basis, including those below 1811 K, and adds no
 synthetic targets.
@@ -184,7 +230,7 @@ saves the optimizer diagnostics and frozen inputs separately from the live
 model. The initial Cp comparison uses the pre-installation XML (`p=0.28`),
 not an export of the candidate.
 
-The liquid energy review is also local, at
+The archived liquid energy review is at
 `fe-liquid/energy-baseline-001/report.html`. It uses `p=0.25` only in a
 disposable unary copy and checks native/LCRefState Cp parity before calibration.
 The provisional affine fit in `fe-liquid/gibbs-001/report.html` holds Cp
@@ -201,13 +247,13 @@ in the companion registry. The two-state term stays solely in native `GD`.
 `LC-steels-input.xml`, SER metadata, and other phases are unchanged.
 Fresh ESPEI generation reproduced the 1809 K crossing and preserved the
 FCC–BCC crossings at 1184 K and 1665 K. Boiling and alloy behavior were not
-validated. The receipt and before/after copies are local in
+validated. The receipt and before/after copies are archived under
 `fe-liquid/installation-001/`.
 
 ## Gas Fe assessment
 
-New GAS candidates and their frozen inputs are consolidated locally in
-`fe-gas/` (`index.md` lists the reports and replay commands). The installed
+The gas archive includes `fe-gas/index.md`, which lists the reports and replay
+commands. The installed
 pair is `cp-002` / `gibbs-002`. It uses all 31 active Hultgren1973 atomic Fe
 GAS Cp rows at 298.15–3200 K, per mole of Fe atoms, with no synthetic
 targets or magnetism. The fixed monatomic \(5R/2\) translational baseline
@@ -215,7 +261,7 @@ plus fitted polynomial and native two-state terms gives 0.117 J/(mol Fe·K)
 in-sample RMSE, versus 0.688 for the superseded Einstein trial. The
 installed model overshoots comparison-only JANAF Cp at 6000 K by
 5.86 J/(mol Fe·K). The superseded trial and incomplete attempts are
-retained in `fe-gas/archive/`, outside the active fit history.
+retained in the separate recovery archive, outside the active fit history.
 
 The combined pre-calibration report is `fe-gas/energy-baseline-002/report.html`.
 It checks the monatomic zero-offset export in a disposable copy, compares
