@@ -1,0 +1,12 @@
+{
+  "source": "Bigdeli, Chen and Selleby (2018), Table 2, graphite",
+  "doi": "10.1007/s11669-018-0679-3",
+  "theta_K": [65, 193, 448, 947, 1953],
+  "published_weights": [0.00586348, 0.0387523, 0.121463, 0.349135, 0.484786],
+  "gibbs_T2_coefficient": -0.00029531332,
+  "gibbs_T5_coefficient": -3.3998492e-16,
+  "fit_theta_bounds_K": [[20, 115], [115, 300], [300, 650], [650, 1400], [1400, 3000]],
+  "fit_weight_ratio_bounds": [0.0001, 20],
+  "fit_linear_Cp_coefficient_bounds": [0, 0.005],
+  "fit_quartic_Cp_coefficient_bounds": [0, 1e-13]
+}
