@@ -4,8 +4,15 @@
   <metadata>
     <writer>pycalphad 0.11.2</writer>
   </metadata>
+  <ChemicalElement id="C" mass="12.011" reference_phase="GRAPHITE_A9" H298="1052.6633126530219" S298="5.721232611440682"/>
   <ChemicalElement id="FE" mass="55.847" reference_phase="BCC_A2" H298="3734.3729233192507" S298="13.886708522020232"/>
   <ChemicalElement id="VA" mass="0.0" reference_phase="VACUUM" H298="0.0" S298="0.0"/>
+  <Expr id="GGRAC">
+    <Interval in="T" lower="0.0" upper="10000.0">GHSERCC</Interval>
+  </Expr>
+  <Expr id="GHSERCC">
+    <Interval in="T" lower="0.0" upper="10000.0">-1052.66331265302 - T*(0.000566136925339227*T + 1.57906547265568e-15*T**4) + 24.943416*T*(0.484786106652943*ln(1 - exp(-1956.01623031149/T)) + 0.349135076809717*ln(1 - exp(-943.603300978196/T)) + 0.121463026721866*ln(1 - exp(-449.866975837128/T)) + 0.0387523085255079*ln(1 - exp(-190.148305098863/T)) + 0.00586348128996588*ln(1 - exp(-69.6462718674623/T))) + 0.000283068462669614*T**2 + 1.26325237812454e-15*T**5</Interval>
+  </Expr>
   <Expr id="GBCCFE">
     <Interval in="T" lower="0.0" upper="10000.0">GHSERFE</Interval>
   </Expr>
@@ -155,6 +162,16 @@
       <Interval in="T" lower="0.0" upper="10000.0">7252.30944286229 - 3.51597789537453*T</Interval>
     </Parameter>
     <Parameter type="G">1.0*GGASFE<Order>0</Order><ConstituentArray><Site refid="0"><Constituent refid="FE"/></Site></ConstituentArray></Parameter>
+  </Phase>
+  <Phase id="GRAPHITE_A9">
+    <Model type="CEF">
+      <ConstituentArray>
+        <Site id="0" ratio="1.0">
+          <Constituent refid="C"/>
+        </Site>
+      </ConstituentArray>
+    </Model>
+    <Parameter type="G">1.0*GGRAC<Order>0</Order><ConstituentArray><Site refid="0"><Constituent refid="C"/></Site></ConstituentArray></Parameter>
   </Phase>
   <Phase id="LIQUID">
     <Model type="CEF">

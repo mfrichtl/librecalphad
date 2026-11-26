@@ -1,7 +1,7 @@
 from libreCalphad.databases.db_utils import load_database, upsert_db_param_from_models
 import importlib.resources as impresources
 import numpy as np
-from pycalphad import Database
+from pycalphad import Database, Model, variables as v
 import pytest
 import symengine as se
 from tinydb import where
@@ -10,6 +10,30 @@ from tinydb import where
 def test_load_lc_steels_thermo_xml():
     dbf = load_database("LC-steels-thermo.xml")
     assert {"BCC_A2", "FCC_A1", "LIQUID"} <= set(dbf.phases)
+
+
+def test_installed_graphite_has_calibrated_reference_without_native_theta():
+    dbf = load_database("LC-steels-thermo.xml")
+    phase = dbf.phases["GRAPHITE_A9"]
+    assert tuple(phase.sublattices) == (1.,)
+    assert phase.constituents == (frozenset({v.Species("C")}),)
+    [record] = dbf.search(where("phase_name") == phase.name)
+    assert record["parameter_type"] == "G"
+    assert record["parameter_order"] == 0
+    assert record["constituent_array"] == ((v.Species("C"),),)
+    ser = dbf.refstates["C"]
+    assert ser["phase"] == phase.name
+    assert ser["mass"] == 12.011
+
+    graphite = Model(dbf, ["C"], phase.name)
+    assert v.P not in graphite.GM.free_symbols
+    carbon = v.SiteFraction(phase.name, 0, "C")
+    room = {v.T: 298.15, v.P: 101325., carbon: 1.}
+    near_zero = {**room, v.T: 1e-3}
+    h_room = float(graphite.HM.subs(room))
+    assert h_room == pytest.approx(0., abs=1e-8)
+    assert float(graphite.SM.subs(room)) == pytest.approx(ser["S298"], abs=1e-10)
+    assert h_room - float(graphite.HM.subs(near_zero)) == pytest.approx(ser["H298"], abs=1e-8)
 
 
 def test_upsert_db_param_from_einstein_model():

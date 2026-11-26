@@ -1,11 +1,39 @@
 # Unary carbon assessment
 
-Start with `GRAPHITE_A9`, the graphite reference phase at the nominal
-assessment pressure of 101325 Pa. This is fit-only work: neither
-`LC-steels-thermo.xml` nor the seed XML contains a graphite endmember to
-use as a live comparator. Diamond, gas, and Fe–C endmembers are out of scope.
+## Installed graphite reference
 
-## Working candidate: fixed Einstein weights
+`LC-steels-thermo.xml` now contains pure `GRAPHITE_A9` at the nominal
+assessment pressure of 101325 Pa. The installed pair is `graphite-cp-005`
+and `graphite-gibbs-001`. The weighted oscillators are solely in the
+LCRefState graphite reference (`C` / `C-GRAPHITE_A9: "GHSERCC"`); the XML
+adds `GHSERCC`, `GGRAC` and one unary `G` parameter, with no native `THETA`.
+The matching companion registry revision is `61259a1`.
+The separate seed `LC-steels-input.xml` was not changed. This does not add
+C constituents to Fe phases or model diamond, carbon gas, or Fe–C alloys.
+
+Carbon SER metadata is fit-derived in both the XML and `LCSERparams.json`:
+mass 12.011 g/mol C, `H298` = \(H(298.15\,\mathrm K)-H(0^+)\) =
+1052.6633126530219 J/mol C, and `S298` = 5.721232611440682 J/(mol C·K).
+These are metadata, not extra offsets; the installed Gibbs model has
+\(H(298.15\,\mathrm K)=0\) and preserves \(S(0^+)=0\).
+
+Open `graphite-implementation-003/report.html` for the detached full-database
+review, and `graphite-installation-001/live-verification.json` for the
+post-install checks (both local). Fresh ESPEI reproduced the installed
+graphite G/H/S/Cp exactly on 1,233 positive-temperature probes. The existing
+Fe phase predictions were unchanged on 1,021 temperatures per phase
+(liquid Cp was nonfinite at 1 K in both versions). The 1184 K and 1665 K
+FCC–BCC crossings, 1809 K fusion, and 3133.345 K vaporization were preserved.
+The cryogenic Cp shape and high-temperature overshoot were not corrected.
+
+The selected pair is the only active fit pair. The 003 pre-calibration
+baseline and both historical Cp comparison bundles are pinned in place:
+the accepted Gibbs candidate references the baseline, and the accepted Cp
+bundle records original source paths and hashes through both older Cp runs.
+Do not remove them without preserving that lineage. Other review and
+incomplete directories are not active fit candidates.
+
+## Selected Cp fit: fixed Einstein weights
 
 Open `graphite-cp-005/report.html` for the fit and residuals. This candidate
 retains all five normalized Bigdeli weights exactly as in `cp-003` and
@@ -32,8 +60,8 @@ all interior to the original bounds. The 15–90 K NBS RMSE drops from
 100–3000 K RMSE changes from 0.0274 to 0.0277. Cp at 6000 K is still
 36.400 versus 29.946 J/(mol C·K) in JANAF. Below 15 K, the linear
 contribution still dominates as \(T\to0\); the comparison does not
-establish a physical cryogenic limit. The new fit is unapproved for
-Gibbs calibration, export, or installation.
+establish a physical cryogenic limit. This section describes the original
+Cp-only experiment; the accepted reference and installation are documented above.
 
 Replay with `MPLBACKEND=Agg python3 -B "$run/run.py" --output-dir "$scratch/cp-005"`,
 where `run` is `libreCalphad/databases/LC-steels_validation/C/graphite-cp-005`
@@ -103,9 +131,9 @@ MPLBACKEND=Agg python3 -B "$c/C-review-graphite.py" \
   --output-dir "$scratch/graphite-gibbs" --trusted-inputs
 ```
 
-The calibrated trial is graphite-only and remains unapproved for
-full-database transfer or installation. Diamond and gas comparisons,
-shared-reference effects, and carbon SER handling require separate review.
+The calibrated trial is graphite-only. The full-database implementation
+and separate SER decision are recorded above; no diamond, gas, or alloy
+comparison was used to calibrate graphite.
 
 ## Five-Einstein graphite Cp trials
 
