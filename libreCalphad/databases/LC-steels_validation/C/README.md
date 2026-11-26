@@ -1,5 +1,32 @@
 # Unary carbon assessment
 
+## Diamond Cp candidate
+
+Run the fit-only `C-fit-diamond.py` driver from the repository root:
+
+```sh
+c=libreCalphad/databases/LC-steels_validation/C
+datasets=../ESPEI-datasets/datasets/1-unary/C/non-equilibrium-thermochemical/DIAMOND_A4
+MPLBACKEND=Agg python3 -B "$c/C-fit-diamond.py" \
+  --datasets "$datasets" --model acoustic-einstein --output-dir "$c/diamond-cp-001"
+```
+
+Use a new output directory for each run; choose `--model debye` for the
+single-Debye comparison. Both models use bounded, scaled TRF and the same
+pointwise relative Cp residuals. The driver reads only active `DIAMOND_A4`
+CPM rows for a single C endmember on a unit site at the nominal 101325 Pa.
+The current ESPEI-datasets sources are Corruccini and Gniewek (22 compiled
+values at 10–300 K) and Pankratz (11 at 298.15–1200 K). Both 300 K rows
+are retained as separate supplied values. Cp is already per mole of C;
+the driver does not convert it, add synthetic targets, or fit DH.
+
+The acoustic–Einstein recipe has a \(T^3\) low-temperature limit, two
+positive-temperature Einstein modes, and an empirical correction that
+is quartic at low temperatures and grows linearly at high temperatures.
+Use the standalone `report.html` in each candidate directory for the
+in-sample fit, residuals, and parity. The fit does not validate extrapolation,
+establish a Gibbs export, or modify databases or registries.
+
 ## Installed graphite reference
 
 `LC-steels-thermo.xml` now contains pure `GRAPHITE_A9` at the nominal
