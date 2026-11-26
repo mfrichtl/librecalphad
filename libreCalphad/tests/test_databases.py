@@ -24,6 +24,9 @@ def test_installed_graphite_has_calibrated_reference_without_native_theta():
     ser = dbf.refstates["C"]
     assert ser["phase"] == phase.name
     assert ser["mass"] == 12.011
+    # Retained reference metadata, not the thermal values of the crossover fit.
+    assert ser["H298"] == pytest.approx(1052.6633126530219)
+    assert ser["S298"] == pytest.approx(5.721232611440682)
 
     graphite = Model(dbf, ["C"], phase.name)
     assert v.P not in graphite.GM.free_symbols
@@ -32,8 +35,12 @@ def test_installed_graphite_has_calibrated_reference_without_native_theta():
     near_zero = {**room, v.T: 1e-3}
     h_room = float(graphite.HM.subs(room))
     assert h_room == pytest.approx(0., abs=1e-8)
-    assert float(graphite.SM.subs(room)) == pytest.approx(ser["S298"], abs=1e-10)
-    assert h_room - float(graphite.HM.subs(near_zero)) == pytest.approx(ser["H298"], abs=1e-8)
+    assert float(graphite.SM.subs(room)) == pytest.approx(5.721944206573336, abs=1e-10)
+    assert float(graphite.SM.subs(near_zero)) == pytest.approx(0., abs=1e-6)
+    assert h_room - float(graphite.HM.subs(near_zero)) == pytest.approx(1051.9904805591832, abs=1e-8)
+    assert float(graphite.heat_capacity.subs({**room, v.T: 6000.})) == pytest.approx(
+        29.853364970364883, abs=1e-10
+    )
 
 
 def test_upsert_db_param_from_einstein_model():

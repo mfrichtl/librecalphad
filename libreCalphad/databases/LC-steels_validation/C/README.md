@@ -1,85 +1,143 @@
 # Unary carbon assessment
 
-## Diamond Cp candidate
+## Installed graphite reference
 
-Run the fit-only `C-fit-diamond.py` driver from the repository root:
+The approved 4000 K crossover is installed for pure `GRAPHITE_A9` in
+[`LC-steels-thermo.xml`](../../LC-steels-thermo.xml) and the companion
+LCRefState registry (revision `7ff0ca5`). The assessment is per mole of C
+at a nominal 101325 Pa, with no site-ratio conversion or pressure model.
+The installed pair is
+`graphite-cp-crossover-001/ts-4000` and `graphite-gibbs-002`. The five
+Einstein weights remain fixed at the normalized Bigdeli values. The fitted
+temperatures and the coefficients of \(aT+bT^4/[1+(T/4000\,\mathrm K)^4]\)
+are in the companion `LCRefstates.json` graphite entry (`C`, with
+`C-GRAPHITE_A9: "GHSERCC"`). Only the `GHSERCC` expression changed in
+the live XML; the `GGRAC` alias, unary `G` record, and absence of native
+`THETA` are unchanged, as is the separate `LC-steels-input.xml` seed.
+The XML temperature window remains 0–10000 K; use analytic positive-side
+limits instead of evaluating the native expression at exactly 0 K.
+This does not assess diamond, carbon gas, carbon phase equilibria, or Fe–C alloys.
+
+The calibration shifts H and G by −1051.9904805591832 J/mol C with no
+entropy shift, so \(H(298.15\,\mathrm K)=0\) and \(S(0^+)=0\).
+The new model gives \(H(298.15\,\mathrm K)-H(0^+)=1051.9904805591832\) J/mol C
+and \(S(298.15\,\mathrm K)=5.721944206573336\) J/(mol C·K). The XML and
+`LCSERparams.json` deliberately retain the earlier carbon SER metadata
+instead: mass 12.011 g/mol C, `H298` = 1052.6633126530219 J/mol C, and
+`S298` = 5.721232611440682 J/(mol C·K). These values are not additional offsets.
+
+The fit uses 141 positive-temperature rows from DeSorbo–Tyler, Worthing
+(including the separate Weber series), McDonald Table II, and Cezairliyan–Righini,
+plus the tabulated exact 0 K constraint, with no synthetic targets. Positive
+JANAF and NBS Cp and DeSorbo–Tyler Table II Cp were comparison-only. The
+3000, 4000, and 5000 K crossover trials fit the same rows. The 4000 K choice
+retains a 1500–3000 K Cp RMSE of 0.6565 J/(mol C·K) and lowers the JANAF
+3100–6000 K RMSE from 3.257 (undamped `graphite-cp-006`) to 0.083 J/(mol C·K).
+At 6000 K it predicts 29.853 versus JANAF's 29.946 J/(mol C·K). This is
+agreement with a tabulated extension, not independent validation or evidence
+for a physical crossover temperature.
+
+On the shared enthalpy reference, measured McDonald Table I RMSE was
+50.1 J/mol C for the previous installed fit, 147.2 for the undamped refit,
+and 145.6 for the installed crossover. Most of the change came from
+refitting Cp, not from damping or resetting the enthalpy zero. Cox/CODATA
+enthalpies were comparison-only, not calibration anchors.
+
+Fresh ESPEI/LCRefState matched live graphite G/H/S/Cp on 816 positive probes
+to XML precision, with Cp within \(4.1\times10^{-14}\) J/(mol C·K) of the
+selected fit on its positive rows. No unselected records consume the
+graphite symbols. All checked Fe predictions were unchanged on 805
+temperatures per phase (liquid Cp at 1 K was excluded as nonfinite). The
+1184 K and 1665 K FCC–BCC crossings, 1809 K fusion, and 3133.345 K
+vaporization were preserved.
+
+### Graphite evidence archives
+
+The local, untracked `graphite-crossover-installed-fit.tar.xz` keeps the
+selected Cp and Gibbs pair with the pre-calibration and detached implementation
+reviews, installation receipt, and frozen undamped and crossover comparisons.
+The comparison candidates are retained together as provenance, not as
+additional installed pairs. `archive-index.json` lists the 206 verified
+evidence files and their hashes. The loose run folders were removed after
+verification; the incomplete attempt was saved separately in the local
+`graphite-cleanup-002/graphite-crossover-incomplete.tar.xz` recovery archive
+outside the checkout.
+The archive's SHA-256 is
+`acb7500872c17660068417b97e684e84d247ccb88e01c2818bece4e889477332`.
+To open the implementation report (including the McDonald enthalpy detail)
+without extracting the whole archive:
+
+```sh
+c=libreCalphad/databases/LC-steels_validation/C
+archive="$c/graphite-crossover-installed-fit.tar.xz"
+scratch=$(mktemp -d)
+tar -tJf "$archive"
+tar -xOJf "$archive" graphite-implementation-004/report.html > "$scratch/graphite-report.html"
+tar -xOJf "$archive" graphite-installation-002/live-verification.json
+```
+
+The unchanged `graphite-installed-fit.tar.xz` is the historical archive
+for the preceding `graphite-cp-005` / `graphite-gibbs-001` installation.
+It also supplies the frozen JANAF C-002 source used by the crossover baseline
+replay. To replay the selected crossover and its enthalpy calibration from
+the new archive, use fresh output directories:
+
+```sh
+current="$scratch/crossover"
+mkdir "$current"
+tar -xJf "$archive" -C "$current"
+MPLBACKEND=Agg PYTHONPATH=. python3 -B "$current/graphite-cp-crossover-001/run.py" \
+  --inputs "$current/graphite-cp-crossover-001/inputs" \
+  --output-dir "$scratch/replay-crossover"
+MPLBACKEND=Agg PYTHONPATH=. python3 -B "$current/graphite-gibbs-002/run.py" \
+  calibrate --source "$current/graphite-energy-crossover-002" \
+  --out "$scratch/replay-graphite-gibbs" --trusted-inputs
+```
+
+Two local replays reproduced the selected Cp predictions within
+\(2.6\times10^{-6}\) J/(mol C·K) on the tabulated fit and comparison rows and
+reproduced the enthalpy calibration exactly.
+
+## Diamond remains Cp-only
+
+The local `diamond-cp-001` and `diamond-cp-debye-001` reports cover the 33
+then-active Cp rows from Corruccini and Gniewek and Pankratz, retaining
+both 300 K observations. Acoustic–Einstein gave a Cp RMSE of 0.0410 versus
+0.849 J/(mol C·K) for single Debye. These candidates predate the addition of
+Weber data digitized from Worthing and Victor Table II derived Cp; neither
+candidate was refit, approved, calibrated in Gibbs energy, or installed.
+Victor Table I's measured enthalpy increments are `DH` relative to 273.15 K;
+Table II's smoothed `DH` is relative to 0 K and comparison-only. Converting
+either into graphite-referenced `HM` requires a separately selected
+graphite-to-diamond transition enthalpy.
+
+To run the fit-only driver on caller-selected active data, use a new output
+directory and choose `--model debye` for the single-Debye comparison:
 
 ```sh
 c=libreCalphad/databases/LC-steels_validation/C
 datasets=../ESPEI-datasets/datasets/1-unary/C/non-equilibrium-thermochemical/DIAMOND_A4
 MPLBACKEND=Agg python3 -B "$c/C-fit-diamond.py" \
-  --datasets "$datasets" --model acoustic-einstein --output-dir "$c/diamond-cp-001"
+  --datasets "$datasets" --model acoustic-einstein --output-dir "$c/diamond-cp-002"
 ```
 
-Use a new output directory for each run; choose `--model debye` for the
-single-Debye comparison. Both models use bounded, scaled TRF and the same
-pointwise relative Cp residuals. The driver reads only active `DIAMOND_A4`
-CPM rows for a single C endmember on a unit site at the nominal 101325 Pa.
-The current ESPEI-datasets sources are Corruccini and Gniewek (22 compiled
-values at 10–300 K) and Pankratz (11 at 298.15–1200 K). Both 300 K rows
-are retained as separate supplied values. Cp is already per mole of C;
-the driver does not convert it, add synthetic targets, or fit DH.
-
+Both models use bounded, scaled TRF and pointwise relative Cp residuals.
+The driver reads only active unary `DIAMOND_A4` CPM rows at nominal 101325 Pa
+and does not convert the per-mole-C values, add synthetic targets, or fit DH.
 The acoustic–Einstein recipe has a \(T^3\) low-temperature limit, two
-positive-temperature Einstein modes, and an empirical correction that
-is quartic at low temperatures and grows linearly at high temperatures.
-Use the standalone `report.html` in each candidate directory for the
-in-sample fit, residuals, and parity. The fit does not validate extrapolation,
-establish a Gibbs export, or modify databases or registries.
+Einstein modes, and an empirical term that is quartic at low temperatures
+and grows linearly at high temperatures. Each standalone `report.html`
+shows the in-sample predictions, residuals, and parity, not validation
+of extrapolation.
 
-## Installed graphite reference
+## Historical graphite replays
 
-`LC-steels-thermo.xml` now contains pure `GRAPHITE_A9` at the nominal
-assessment pressure of 101325 Pa. The installed pair is `graphite-cp-005`
-and `graphite-gibbs-001`. The weighted oscillators are solely in the
-LCRefState graphite reference (`C` / `C-GRAPHITE_A9: "GHSERCC"`); the XML
-adds `GHSERCC`, `GGRAC` and one unary `G` parameter, with no native `THETA`.
-The matching companion registry revision is `61259a1`.
-The separate seed `LC-steels-input.xml` was not changed. This does not add
-C constituents to Fe phases or model diamond, carbon gas, or Fe–C alloys.
-
-Carbon SER metadata is fit-derived in both the XML and `LCSERparams.json`:
-mass 12.011 g/mol C, `H298` = \(H(298.15\,\mathrm K)-H(0^+)\) =
-1052.6633126530219 J/mol C, and `S298` = 5.721232611440682 J/(mol C·K).
-These are metadata, not extra offsets; the installed Gibbs model has
-\(H(298.15\,\mathrm K)=0\) and preserves \(S(0^+)=0\).
-
-The local archive described below contains `graphite-implementation-003/report.html`
-for the detached full-database review and `graphite-installation-001/live-verification.json`
-for the post-install checks. Fresh ESPEI reproduced the installed
-graphite G/H/S/Cp exactly on 1,233 positive-temperature probes. The existing
-Fe phase predictions were unchanged on 1,021 temperatures per phase
-(liquid Cp was nonfinite at 1 K in both versions). The 1184 K and 1665 K
-FCC–BCC crossings, 1809 K fusion, and 3133.345 K vaporization were preserved.
-The cryogenic Cp shape and high-temperature overshoot were not corrected.
-
-### Local evidence archive
-
-`graphite-installed-fit.tar.xz` contains the installed Cp/Gibbs pair, its
-pre-calibration baseline and two historical Cp source bundles, the full-database
-implementation review, and the installation receipt. Bundle names, files,
-and manifests are unchanged inside the archive. The earlier failed or
-superseded runs are not part of this archive; a separate recovery copy
-preserves the incomplete evidence outside the checkout.
-
-From the repository root, list the local archive or open the standalone
-implementation report without unpacking the whole archive:
-
-```sh
-c=libreCalphad/databases/LC-steels_validation/C
-archive="$c/graphite-installed-fit.tar.xz"
-scratch=$(mktemp -d)
-tar -tJf "$archive"
-tar -xOJf "$archive" graphite-implementation-003/report.html > "$scratch/graphite-report.html"
-```
-
-Open `$scratch/graphite-report.html` in a browser. For any replay below,
-first extract the full archive into a fresh directory:
+For the superseded graphite runs below, extract the earlier archive separately:
 
 ```sh
 bundle="$scratch/bundles"
 mkdir "$bundle"
-tar -xJf "$archive" -C "$bundle"
+tar -xJf "$c/graphite-installed-fit.tar.xz" -C "$bundle"
 ```
 
 Run replay commands from the repository root (the tracked driver and source
@@ -87,7 +145,7 @@ inputs stay in `C/`). If necessary, to use the original recorded locations for
 lineage checks, extract at the original `C/` path only when the run directories
 do not already exist.
 
-## Selected Cp fit: fixed Einstein weights
+### Previous installed Cp fit: fixed Einstein weights
 
 Open `graphite-cp-005/report.html` for the fit and residuals. This candidate
 retains all five normalized Bigdeli weights exactly as in `cp-003` and
@@ -121,7 +179,7 @@ Replay with `MPLBACKEND=Agg python3 -B "$bundle/graphite-cp-005/run.py" --output
 Bundle hashes and report links were verified; replay changed Cp by at most \(1.3\times10^{-5}\)
 J/(mol C·K) across all tabulated comparison and fit rows.
 
-## Pre-calibration energy review
+### Pre-calibration energy review for the previous fit
 
 Open the generated, standalone `graphite-energy-baseline-003/report.html`.
 The graphite-only LCRefState export uses the five modes in
@@ -163,7 +221,7 @@ The archived inputs supply the pre-installation registry and trusted plugin
 code. Use them instead of the live companion registry, which now contains
 graphite. No source inputs or companion checkout are changed.
 
-## Enthalpy-reference calibration
+### Enthalpy-reference calibration for the previous fit
 
 Open `graphite-gibbs-001/report.html` for the calibrated unary candidate.
 The selected convention sets \(H(298.15\,\mathrm K)=0\) and preserves
@@ -188,7 +246,7 @@ The calibrated trial is graphite-only. The full-database implementation
 and separate SER decision are recorded above; no diamond, gas, or alloy
 comparison was used to calibrate graphite.
 
-## Five-Einstein graphite Cp trials
+### Five-Einstein graphite Cp trials
 
 Open the local standalone report at `graphite-five-einstein-001/report.html`.
 It compares the published curve with two refits, and includes oscillator
@@ -246,7 +304,7 @@ changed Cp by at most \(1.1\times10^{-7}\) for fixed weights and
 parameters and sub-100 K extrapolation changed more than the fit
 predictions, further evidence that these rows do not identify the modes.
 
-## Historical initial graphite Cp candidates
+### Initial graphite Cp candidates
 
 The combined, standalone report is `graphite-cp-initial-001/report.html`
 (local, generated). It shows both curves, row-level residuals, and fit
@@ -275,7 +333,7 @@ uncertainty or acceptance. The low residual of the empirical candidate
 does not establish a physical vibrational model. This initial bundle
 did not fit Gibbs offsets or change any live inputs.
 
-## Replay
+### Replay the initial Cp candidates
 
 Use the recorded software versions and a fresh scratch destination:
 
