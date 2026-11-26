@@ -49,6 +49,18 @@ as inclusive. Do not evaluate it at exactly 0 K: use the explicitly declared
 analytic positive-side limits instead. Raw expression bounds do not establish
 the validity of extrapolated pycalphad predictions.
 
+For a weighted-Einstein Cp fit with the smooth quartic crossover, supply
+`"quartic_crossover": {"a": ..., "b": ..., "Ts": ...}` instead of a symbolic
+Cp block. These are named scalars in J/(mol·K²), J/(mol·K⁵), and K,
+respectively, with `Ts > 0`. Only the weighted modes and an optional affine
+offset may accompany this block. It integrates
+\(aT+bT^4/(1+(T/T_s)^4)\) in real functions on the same window, with thermal
+\(H(0^+)=S(0^+)=0\) before offsets. `Ts` is a smooth crossover, not a
+Piecewise boundary or melting anchor. The generic symbolic integrator is
+unchanged; it does not handle this quartic's `RootSum` antiderivative.
+The registry block does not itself verify Cp lineage, set SER metadata, or
+authorize use of a fit as a live reference state.
+
 ## Scoped transfer and audits
 
 The subsequent [endmember implementation layer](endmember-implementation.md) now

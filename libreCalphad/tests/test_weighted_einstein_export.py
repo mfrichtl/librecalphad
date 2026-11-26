@@ -9,21 +9,27 @@ import symengine as se
 from libreCalphad.models.energy import R, create_espei_custom_refstate_stable
 
 
-def test_weighted_einstein_gibbs_matches_integrated_cp_after_xml(tmp_path):
+@pytest.mark.parametrize("crossover", [None, 4000., 6000.])
+def test_weighted_einstein_gibbs_matches_integrated_cp_after_xml(tmp_path, crossover):
     theta = np.array([65., 193., 448., 947., 1953.])
     weights = np.array([.01, .04, .12, .35, .48])
     a, b = 5.5e-4, 6.3e-15
     offset_h, offset_s = -1052., .02
     registry = {
         "weighted_einstein": {"theta": theta.tolist(), "weights": weights.tolist()},
-        "symbolic": {"expression": "a*T + b*T**4", "a": [a], "b": [b],
-                     "temp_bounds": [0., 10000.]},
         "offset": {"HM": [offset_h], "SM": [offset_s]},
     }
+    if crossover is None:
+        registry["symbolic"] = {"expression": "a*T + b*T**4", "a": [a], "b": [b],
+                                "temp_bounds": [0., 10000.]}
+    else:
+        registry["quartic_crossover"] = {"a": a, "b": b, "Ts": crossover}
 
     def cp(t):
         x = theta / t
-        return 3 * R * np.dot(weights, x*x*np.exp(-x) / np.expm1(-x)**2) + a*t + b*t**4
+        damping = 1. if crossover is None else 1 + (t/crossover)**4
+        return (3 * R * np.dot(weights, x*x*np.exp(-x) / np.expm1(-x)**2)
+                + a*t + b*t**4/damping)
 
     db = Database()
     db.elements.add("C")
@@ -36,6 +42,8 @@ def test_weighted_einstein_gibbs_matches_integrated_cp_after_xml(tmp_path):
     db.to_file(xml)
     assert float(db.symbols["GHSERCC"].subs({v.T: 0.})) == 0.
     temperatures = [0.001, 1., 20., 298.15, 3000., 6000., 9999.999]
+    if crossover is not None:
+        temperatures += [crossover - .001, crossover, crossover + .001]
     expected = []
     for t in temperatures:
         h = offset_h + quad(cp, 0., t, epsabs=1e-10)[0]
@@ -53,6 +61,33 @@ def test_weighted_einstein_gibbs_matches_integrated_cp_after_xml(tmp_path):
             for t in temperatures
         ]
         np.testing.assert_allclose(actual, expected, rtol=1e-11, atol=1e-8)
+
+
+@pytest.mark.parametrize("block, message", [
+    ({}, "named scalars"),
+    ({"a": 1., "b": 0., "Ts": 0.}, "positive finite"),
+    ({"a": 1., "b": np.inf, "Ts": 4000.}, "finite a and b"),
+    ({"a": 1., "b": [1.], "Ts": 4000.}, "finite a and b"),
+    ({"a": 1., "b": 1., "Ts": 1e100}, "representable"),
+    ({"a": 1., "b": 1., "Ts": 1e-100}, "representable"),
+])
+def test_quartic_crossover_rejects_invalid_scalars(block, message):
+    with pytest.raises(ValueError, match=message):
+        create_espei_custom_refstate_stable({
+            "weighted_einstein": {"theta": [100.], "weights": [1.]},
+            "quartic_crossover": block,
+        })
+
+
+def test_quartic_crossover_rejects_undeclared_companion_terms():
+    crossover = {"quartic_crossover": {"a": 1., "b": 0., "Ts": 4000.}}
+    with pytest.raises(ValueError, match="requires weighted Einstein"):
+        create_espei_custom_refstate_stable(crossover)
+    with pytest.raises(ValueError, match="allows only an optional affine offset"):
+        create_espei_custom_refstate_stable({
+            **crossover, "weighted_einstein": {"theta": [100.], "weights": [1.]},
+            "symbolic": {"expression": "T", "temp_bounds": [0., 10000.]},
+        })
 
 
 @pytest.mark.parametrize("block,message", [

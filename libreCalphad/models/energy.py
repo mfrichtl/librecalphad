@@ -867,6 +867,38 @@ def _weighted_einstein_reference(model):
     )
 
 
+def _quartic_crossover_reference(model):
+    """Integrate a*T + b*T**4/(1+(T/Ts)**4) with zero thermal H and S limits."""
+    if not isinstance(model, Mapping) or set(model) != {"a", "b", "Ts"}:
+        raise ValueError("Quartic crossover export requires named scalars a, b, and Ts.")
+    a, b, ts = (model[key] for key in ("a", "b", "Ts"))
+    if any(isinstance(value, (bool, np.bool_)) or not isinstance(value, Real)
+           or not math.isfinite(value) for value in (a, b, ts)) or ts <= 0:
+        raise ValueError("Quartic crossover requires finite a and b and positive finite Ts.")
+    a, b, ts = map(float, (a, b, ts))
+    try:
+        amplitude = b * ts**4 if b else 0.
+        enthalpy_scale = amplitude * ts
+        inverse_ts = 1 / ts
+    except OverflowError as exc:
+        raise ValueError("Quartic crossover scales must be representable.") from exc
+    if (not all(map(math.isfinite, (amplitude, enthalpy_scale, inverse_ts)))
+            or (b != 0 and (amplitude == 0 or enthalpy_scale == 0))):
+        raise ValueError("Quartic crossover scales must be representable.")
+    if not b:
+        return -a * v.T**2 / 2
+    x = v.T / ts
+    z = se.sqrt(2) * x
+    # The two positive quadratics and principal real arctangents give
+    # integral_0^x du/(1+u**4), without complex roots or branch corrections.
+    primitive = (
+        se.log((x*x + z + 1) / (x*x - z + 1)) / (4 * se.sqrt(2))
+        + (se.atan(z + 1) + se.atan(z - 1)) / (2 * se.sqrt(2))
+    )
+    return (-a * v.T**2 / 2 + enthalpy_scale * (x - primitive)
+            - v.T * (amplitude / 4) * se.log(1 + x**4))
+
+
 def create_espei_custom_refstate_stable(model_dict):
     """
     This function generates the endmember lattice stabilities based on the heat capacity fitting data.
@@ -887,6 +919,8 @@ def create_espei_custom_refstate_stable(model_dict):
     An explicit ``weighted_einstein`` registry block supplies positive mode
     temperatures and normalized weights for a thermal-only registry term.
     It creates no native THETA and adds no zero-point energy.
+    Its optional ``quartic_crossover`` block replaces symbolic Cp terms with
+    the real analytic crossover contribution over the same positive-T window.
 
     TODO: Incorporate Holzapfel approximation into pycalphad.
     """
@@ -897,9 +931,20 @@ def create_espei_custom_refstate_stable(model_dict):
             "integrals cannot be compiled by the current SymEngine LLVM backend."
         )
     weighted_einstein = None
+    crossover = None
+    if "quartic_crossover" in model_dict:
+        if "weighted_einstein" not in model_dict or set(model_dict) - {
+            "weighted_einstein", "quartic_crossover", "offset",
+        }:
+            raise ValueError(
+                "Quartic crossover export requires weighted Einstein modes and "
+                "allows only an optional affine offset as an additional term."
+            )
+        crossover = _quartic_crossover_reference(model_dict["quartic_crossover"])
     if "weighted_einstein" in model_dict:
         if any(
-            key not in ("weighted_einstein", "offset") and not key.startswith("symbolic")
+            key not in ("weighted_einstein", "quartic_crossover", "offset")
+            and not key.startswith("symbolic")
             for key in model_dict
         ):
             raise ValueError(
@@ -1009,6 +1054,8 @@ def create_espei_custom_refstate_stable(model_dict):
         positive_weighted_branch = weighted_einstein is not None and 0 <= lower < 10000.
         if positive_weighted_branch:
             this_res += weighted_einstein
+            if crossover is not None:
+                this_res += crossover
         if "bcm" in list(model_dict.keys()):
             bcm_kwargs["T_arr"] = critical_temperatures[i] - 1.0
             bcm_expr = _bent_cable_gibbs(**bcm_kwargs)
