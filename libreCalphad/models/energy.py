@@ -899,6 +899,59 @@ def _quartic_crossover_reference(model):
             - v.T * (amplitude / 4) * se.log(1 + x**4))
 
 
+def _acoustic_einstein_reference(block, offset):
+    """Integrate the fixed acoustic–Einstein Cp recipe on its positive-T branch."""
+    names = ("a", "b", "c", "k", "v", "w")
+    if not isinstance(block, Mapping) or set(block) != set(names):
+        raise ValueError("Acoustic–Einstein export requires named scalars a, b, c, k, v, w.")
+
+    def finite(value):
+        return (isinstance(value, Real) and not isinstance(value, (bool, np.bool_))
+                and math.isfinite(value))
+
+    if not all(finite(block[name]) for name in names):
+        raise ValueError("Acoustic–Einstein coefficients must be finite scalars.")
+    a, b, c, k, weight, w = (float(block[name]) for name in names)
+    b_k, c_k = 1000 * b, 1000 * c
+    if not (a > 0 and 0 < b_k < c_k and k >= 0 and 0 <= weight <= 1 and 0 <= w <= 1):
+        raise ValueError("Require positive ordered modes, nonnegative k, and weights in [0, 1].")
+    a2 = a * a
+    amplitude = 24.943416 * 1000
+    if not (a2 > 0 and all(map(math.isfinite, (a2, 1 / a, c_k, amplitude * k)))):
+        raise ValueError("Acoustic–Einstein scales must be representable.")
+    if not isinstance(offset, Mapping) or set(offset) - {"HM", "SM"}:
+        raise ValueError("Acoustic–Einstein offsets must be named HM and SM.")
+    for values in offset.values():
+        if not isinstance(values, (tuple, list)) or not values or not finite(values[0]):
+            raise ValueError("Acoustic–Einstein offsets require finite value sequences.")
+    h = float(offset.get("HM", [0.])[0])
+    s = float(offset.get("SM", [0.])[0])
+
+    # x = T / (1000 K). Integrate Cp and Cp/T from zero; do not add
+    # oscillator zero-point energy or native THETA terms.
+    x, x2 = 0.001 * v.T, 1e-6 * v.T**2.0
+    r = (x2 + a2)**0.5
+    acoustic = amplitude * w * (2.0*(r-a) - x*se.log((x+r)/a))
+    # XML serializes numeric coefficients inside the exponent to 15 decimal
+    # significant digits; use that representation to preserve exact exponent keys.
+    bt, ct = (float(format(-mode, ".15g")) for mode in (b_k, c_k))
+    e = se.RealDouble(math.e)
+    optical = 24.943416 * v.T * (1-w) * (
+        weight*se.log(1.0-1.0*e**(bt*v.T**(-1.0))) +
+        (1-weight)*se.log(1.0-1.0*e**(ct*v.T**(-1.0))))
+    logpart = (se.log(1.0+x) - se.log(x2-x+1.0)/2.0)/3.0
+    inv_sqrt3 = 1 / math.sqrt(3)
+    anglepart = (se.atan((2.0*x-1.0)*inv_sqrt3) + math.pi/6) * inv_sqrt3
+    # Primitives from zero of 1/(1+x³) and x/(1+x³), respectively.
+    first, moment = logpart + anglepart, -logpart + anglepart
+    empirical = amplitude * k * (-x2/2.0 - 1.0*moment + x*first)
+    return se.Piecewise(
+        (h - s*v.T + acoustic + optical + empirical,
+         se.And(v.T >= 0.0, v.T < 10000.0)),
+        (0, True),
+    )
+
+
 def create_espei_custom_refstate_stable(model_dict):
     """
     This function generates the endmember lattice stabilities based on the heat capacity fitting data.
@@ -921,6 +974,8 @@ def create_espei_custom_refstate_stable(model_dict):
     It creates no native THETA and adds no zero-point energy.
     Its optional ``quartic_crossover`` block replaces symbolic Cp terms with
     the real analytic crossover contribution over the same positive-T window.
+    ``acoustic_einstein`` integrates the fixed acoustic–Einstein Cp recipe
+    separately, with only an optional affine offset.
 
     TODO: Incorporate Holzapfel approximation into pycalphad.
     """
@@ -929,6 +984,12 @@ def create_espei_custom_refstate_stable(model_dict):
             "Debye Gibbs reference-state export is not implemented for pycalphad. "
             "Exact numerical and SymPy Debye energies are available, but their "
             "integrals cannot be compiled by the current SymEngine LLVM backend."
+        )
+    if "acoustic_einstein" in model_dict:
+        if set(model_dict) - {"acoustic_einstein", "offset"}:
+            raise ValueError("Acoustic–Einstein export allows only an optional affine offset.")
+        return _acoustic_einstein_reference(
+            model_dict["acoustic_einstein"], model_dict.get("offset", {}),
         )
     weighted_einstein = None
     crossover = None

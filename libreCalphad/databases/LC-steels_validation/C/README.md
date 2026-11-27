@@ -16,7 +16,8 @@ the live XML; the `GGRAC` alias, unary `G` record, and absence of native
 `THETA` are unchanged, as is the separate `LC-steels-input.xml` seed.
 The XML temperature window remains 0–10000 K; use analytic positive-side
 limits instead of evaluating the native expression at exactly 0 K.
-This does not assess diamond, carbon gas, carbon phase equilibria, or Fe–C alloys.
+This graphite installation does not assess carbon gas, carbon phase equilibria,
+or Fe–C alloys. The separate diamond installation is described below.
 
 The calibration shifts H and G by −1051.9904805591832 J/mol C with no
 entropy shift, so \(H(298.15\,\mathrm K)=0\) and \(S(0^+)=0\).
@@ -98,18 +99,50 @@ Two local replays reproduced the selected Cp predictions within
 \(2.6\times10^{-6}\) J/(mol C·K) on the tabulated fit and comparison rows and
 reproduced the enthalpy calibration exactly.
 
-## Diamond remains Cp-only
+## Installed diamond reference
 
-The local `diamond-cp-001` and `diamond-cp-debye-001` reports cover the 33
-then-active Cp rows from Corruccini and Gniewek and Pankratz, retaining
-both 300 K observations. Acoustic–Einstein gave a Cp RMSE of 0.0410 versus
-0.849 J/(mol C·K) for single Debye. These candidates predate the addition of
-Weber data digitized from Worthing and Victor Table II derived Cp; neither
-candidate was refit, approved, calibrated in Gibbs energy, or installed.
-Victor Table I's measured enthalpy increments are `DH` relative to 273.15 K;
-Table II's smoothed `DH` is relative to 0 K and comparison-only. Converting
-either into graphite-referenced `HM` requires a separately selected
-graphite-to-diamond transition enthalpy.
+The approved pair `diamond-cp-003` / `diamond-gibbs-001` is installed for
+pure `DIAMOND_A4` at nominal 101325 Pa, per mole of C. The live XML adds
+one C-only sublattice of ratio 1, a single order-zero `G` referencing `GDIAC`,
+and no native terms or phase hints. The companion registry adds only
+`C-DIAMOND_A4`, using the
+[analytic acoustic–Einstein registry term](../../../../docs/unary-reference-state-export.md#acousticeinstein-registry-term).
+The stable graphite reference, all SER entries, and the input XML seed
+are unchanged.
+
+The Cp fit used 54 points from Corruccini–Gniewek, Victor Table II,
+Weber/Worthing, and Wagman, from 10 to 1100 K. Pankratz was reserved for
+comparison (it cites Victor for Cp); its unverified 1200 K entry was excluded.
+The fit RMSE was 0.1768 J/(mol C·K). Corruccini’s separate `DH` column is
+disabled because its printed increments are inconsistent with its Cp
+(`ESPEI-datasets` revision `5301bff`); the Cp points remain in use.
+Victor Table I `DH` is relative to 273.15 K, while Table II and Wagman `DH`
+are relative to 0 K. None of those increments was used as an energy anchor.
+
+The only calibration anchor was Wagman’s graphite → diamond formation
+enthalpy, +1896.6072 J/mol C at 298.15 K. The installed model adds
+\(\Delta H=+1376.4411025409302\) J/mol C and no entropy offset, keeping
+\(S_\mathrm{diamond}(0^+)=0\). The room-temperature formation Gibbs energy
+is +2903.4484 J/mol C, 3.94 J/mol C above Wagman’s comparison value.
+
+Fresh, staged ESPEI/LCRefState generation and full-database XML reload
+matched the calibrated diamond G/H/S/Cp on 326 probes in the fit range;
+the maximum Cp difference was \(5.0\times10^{-14}\) J/(mol C·K).
+All existing XML content was preserved, there were no shared-symbol
+consumers, and graphite and Fe property checks and all four Fe transition
+temperatures were unchanged. The XML interval is `[0, 10000)` K; use
+analytic limits at exactly 0 K. The interval does not establish high-
+temperature, pressure-dependent, or alloy validity.
+
+Local standalone fit and calibration reports are in `diamond-cp-003/`
+and `diamond-gibbs-001/`. The preceding fixed-Cp energy review is in
+`diamond-energy-baseline-005/`; `diamond-implementation-001/verification.json`
+records the scoped transfer, hashes, and full-database checks. The local
+`diamond-installation-001/report.html` combines those checks with the
+calibration figures and residuals.
+The four superseded Cp bundles are preserved unchanged in the local
+`diamond-superseded-cp-001` recovery archive outside the checkout. The
+selected Cp/Gibbs pair and incomplete baseline attempts were retained.
 
 To run the fit-only driver on caller-selected active data, use a new output
 directory and choose `--model debye` for the single-Debye comparison:
@@ -118,12 +151,15 @@ directory and choose `--model debye` for the single-Debye comparison:
 c=libreCalphad/databases/LC-steels_validation/C
 datasets=../ESPEI-datasets/datasets/1-unary/C/non-equilibrium-thermochemical/DIAMOND_A4
 MPLBACKEND=Agg python3 -B "$c/C-fit-diamond.py" \
-  --datasets "$datasets" --model acoustic-einstein --output-dir "$c/diamond-cp-002"
+  --datasets "$datasets" --model acoustic-einstein --output-dir "$c/diamond-cp-example"
 ```
 
 Both models use bounded, scaled TRF and pointwise relative Cp residuals.
 The driver reads only active unary `DIAMOND_A4` CPM rows at nominal 101325 Pa
 and does not convert the per-mole-C values, add synthetic targets, or fit DH.
+For an exact installed-fit replay, supply only the four Cp sources named in
+the candidate provenance; passing the whole phase directory can include
+other active rows such as the Pankratz comparison table.
 The acoustic–Einstein recipe has a \(T^3\) low-temperature limit, two
 Einstein modes, and an empirical term that is quartic at low temperatures
 and grows linearly at high temperatures. Each standalone `report.html`

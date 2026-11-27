@@ -61,6 +61,25 @@ unchanged; it does not handle this quartic's `RootSum` antiderivative.
 The registry block does not itself verify Cp lineage, set SER metadata, or
 authorize use of a fit as a live reference state.
 
+### Acoustic–Einstein registry term
+
+`"acoustic_einstein": {"a": ..., "b": ..., "c": ..., "k": ..., "v": ..., "w": ...}`
+exports the fixed diamond Cp recipe via real analytic antiderivatives. With
+\(x=T/(1000\,\mathrm K)\) and \(E(z)=z^2 e^{-z}/(1-e^{-z})^2\), its Cp is
+\(24.943416 [w(x^2/(x^2+a^2))^{3/2}+
+(1-w)(vE(b/x)+(1-v)E(c/x))+kx^4/(1+x^3)]\) in J/(mol·K). The mode scales and
+weights are named directly, with \(a>0\), \(0<b<c\), \(k\ge0\), and both
+weights in \([0,1]\). Before the optional `offset` (`HM`, `SM`), the
+thermal limits \(H(0^+)\) and \(S(0^+)\) are both zero. There are no native
+terms or zero-point energy in this export. Only the optional affine offset
+may accompany the block.
+
+The XML interval is `[0, 10000)` K; use analytic limits at exactly 0 K.
+The export interval is not evidence of fit coverage or a melting boundary.
+The fitted mode temperatures are retained in the registry; exponent constants
+use XML precision in the generated expression. This registry representation
+does not add support to the generic symbolic integrator or Fe trial commands.
+
 ## Scoped transfer and audits
 
 The subsequent [endmember implementation layer](endmember-implementation.md) now

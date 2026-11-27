@@ -32,6 +32,9 @@
     <Interval in="T" lower="0.0" upper="10000.0">409487.820422594 - 39.231072433951*T - 1.0*T*(-0.000584467826886621*T + 3.94268823584991e-07*T**2.0 + 20.78618*ln(T)) - 0.000292233913443311*T**2.0 + 2.62845882389994e-07*T**3.0</Interval>
   </Expr>
   <Expr id="VV0000">320243.0</Expr>
+  <Expr id="GDIAC">
+    <Interval in="T" lower="0.0" upper="10000.0">1376.44110254093 + 15.3485051338642*T*(0.859955471660356*ln(1.0 - 1.0*2.71828182845905**(-1453.77576760648*T**(-1.0))) + 0.140044528339644*ln(1.0 - 1.0*2.71828182845905**(-728.965271480125*T**(-1.0)))) + 9594.91086613576*(-0.001*T*ln(2.70269378195708*(0.001*T + (0.136900903729531 + 1e-06*T**2.0)**0.5)) + 2.0*(-0.370001221254107 + (0.136900903729531 + 1e-06*T**2.0)**0.5)) + 1097.25540891097*(0.001*T*(0.577350269189626*(0.523598775598299 + atan(0.577350269189626*(-1.0 + 0.002*T))) + 0.333333333333333*(ln(1.0 + 0.001*T) - 0.5*ln(1.0 - 0.001*T + 1e-06*T**2.0))) - 1.0*(0.577350269189626*(0.523598775598299 + atan(0.577350269189626*(-1.0 + 0.002*T))) - 0.333333333333333*(ln(1.0 + 0.001*T) - 0.5*ln(1.0 - 0.001*T + 1e-06*T**2.0))) - 5e-07*T**2.0)</Interval>
+  </Expr>
   <Phase id="BCC_A2">
     <Model type="CEF">
       <ConstituentArray>
@@ -219,5 +222,15 @@
       <Interval in="T" lower="0.0" upper="10000.0">5.50125821054473</Interval>
     </Parameter>
     <Parameter type="G">1.0*GLIQFE<Order>0</Order><ConstituentArray><Site refid="0"><Constituent refid="FE"/></Site></ConstituentArray></Parameter>
+  </Phase>
+  <Phase id="DIAMOND_A4">
+    <Model type="CEF">
+      <ConstituentArray>
+        <Site id="0" ratio="1.0">
+          <Constituent refid="C"/>
+        </Site>
+      </ConstituentArray>
+    </Model>
+    <Parameter type="G">1.0*GDIAC<Order>0</Order><ConstituentArray><Site refid="0"><Constituent refid="C"/></Site></ConstituentArray></Parameter>
   </Phase>
 </Database>

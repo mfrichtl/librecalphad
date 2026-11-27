@@ -43,6 +43,34 @@ def test_installed_graphite_has_calibrated_reference_without_native_theta():
     )
 
 
+def test_installed_diamond_uses_wagman_formation_enthalpy():
+    dbf = load_database("LC-steels-thermo.xml")
+    phase = dbf.phases["DIAMOND_A4"]
+    assert tuple(phase.sublattices) == (1.,)
+    assert phase.constituents == (frozenset({v.Species("C")}),)
+    assert phase.model_hints == {}
+    [record] = dbf.search(where("phase_name") == phase.name)
+    assert record["parameter_type"] == "G"
+    assert record["parameter_order"] == 0
+    assert record["constituent_array"] == ((v.Species("C"),),)
+    assert record["parameter"].free_symbols == {se.Symbol("GDIAC")}
+    assert dbf.refstates["C"]["phase"] == "GRAPHITE_A9"
+
+    def room_properties(phase_name):
+        model = Model(dbf, ["C"], phase_name)
+        assert v.P not in model.GM.free_symbols
+        state = {v.T: 298.15, v.SiteFraction(phase_name, 0, "C"): 1.}
+        return np.array([float(expr.subs(state)) for expr in (
+            model.GM, model.HM, model.SM, model.heat_capacity,
+        )])
+
+    diamond = room_properties(phase.name)
+    graphite = room_properties("GRAPHITE_A9")
+    np.testing.assert_allclose((diamond-graphite)[:2], [2903.448363548712, 1896.6072],
+                               rtol=0, atol=1e-8)
+    assert diamond[3] == pytest.approx(6.1452554172539, abs=1e-10)
+
+
 def test_upsert_db_param_from_einstein_model():
     db_file = impresources.files("libreCalphad.tests.test_database_files") / "test.tdb"
     dbf = Database(db_file)
