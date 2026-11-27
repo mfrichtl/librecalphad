@@ -1,4 +1,6 @@
 import pytest
+
+from libreCalphad.models.martensite_start import calc_martensite_start
 from libreCalphad.models.martensite_start.martensite_start import get_lath_model_mf
 from libreCalphad.models.utilities import (
     convert_conditions,
@@ -46,3 +48,31 @@ def test_trim_conditions_raises_error_when_only_protected_conditions_remain():
             max_num_conditions=2,
             always_keep_list=["C"],
         )
+
+
+def test_martensite_cli_requires_explicit_database(monkeypatch):
+    def unexpected(*args):
+        pytest.fail("The CLI must not try a default database.")
+
+    monkeypatch.setattr(calc_martensite_start, "Database", unexpected)
+    with pytest.raises(SystemExit) as error:
+        calc_martensite_start._main(["DG"])
+    assert error.value.code == 2
+
+
+def test_martensite_cli_loads_caller_database(monkeypatch, tmp_path):
+    database_path = tmp_path / "selected.tdb"
+    monkeypatch.setattr(calc_martensite_start, "dbf", None)
+    monkeypatch.setattr(calc_martensite_start, "pandarallel", None)
+
+    class DatabaseOpened(Exception):
+        pass
+
+    def opened(path):
+        assert path == database_path
+        raise DatabaseOpened
+
+    monkeypatch.setattr(calc_martensite_start, "Database", opened)
+    with pytest.raises(DatabaseOpened):
+        calc_martensite_start._main(["--database", str(database_path), "DG"])
+    assert calc_martensite_start.dbf == "selected.tdb"

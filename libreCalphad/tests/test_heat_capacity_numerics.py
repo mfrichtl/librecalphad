@@ -198,7 +198,7 @@ def test_scaled_runner_maps_initial_bounds_results_and_simplex(
 
 def test_actual_scaled_fit_returns_physical_named_predictions(einstein_data, tmp_path):
     from libreCalphad.fitting import save_candidate
-    from libreCalphad.fitting.unary_trial import _candidate
+    from libreCalphad.fitting import load_candidate_snapshot
 
     models = {"einstein": {"theta": [250., "fit"]}}
     default = candidate(einstein_data, models)
@@ -214,7 +214,7 @@ def test_actual_scaled_fit_returns_physical_named_predictions(einstein_data, tmp
     )
     np.testing.assert_allclose(scaled.predictions, einstein_data["Cp"], rtol=1e-5)
     bundle = save_candidate(scaled, tmp_path / "scaled-review")
-    assert _candidate(bundle) == scaled.to_dict()
+    assert load_candidate_snapshot(bundle) == scaled.to_dict()
 
 
 def test_fixed_and_implicitly_fixed_coefficients_do_not_accept_scales(einstein_data):

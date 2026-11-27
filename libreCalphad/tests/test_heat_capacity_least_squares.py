@@ -55,9 +55,9 @@ def test_real_fits_preserve_objective_named_values_and_inputs(
     pd.testing.assert_frame_equal(data, before_data)
     assert models == before_models
     json.dumps(result.to_dict(), allow_nan=False)
-    from libreCalphad.fitting.unary_trial import _candidate
+    from libreCalphad.fitting import load_candidate_snapshot
 
-    assert _candidate(save_candidate(result, tmp_path / "review")) == result.to_dict()
+    assert load_candidate_snapshot(save_candidate(result, tmp_path / "review")) == result.to_dict()
 
 
 def test_real_bound_activity_is_retained(linear):

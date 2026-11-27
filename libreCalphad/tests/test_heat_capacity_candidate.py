@@ -443,7 +443,6 @@ def test_candidate_fit_never_calls_assessment_writers(
     data, monkeypatch, tmp_path, backend,
 ):
     from libreCalphad import atomic_io
-    from libreCalphad.databases import db_utils
     from libreCalphad.models import energy
 
     def forbidden(*args, **kwargs):
@@ -451,9 +450,7 @@ def test_candidate_fit_never_calls_assessment_writers(
 
     monkeypatch.setattr(atomic_io, "write_json_atomic", forbidden)
     monkeypatch.setattr(atomic_io, "write_xml_atomic", forbidden)
-    monkeypatch.setattr(db_utils, "upsert_db_param_from_models", forbidden)
-    monkeypatch.setattr(energy, "upsert_custom_refstate_json", forbidden)
-    monkeypatch.setattr(hc, "load_database", forbidden)
+    monkeypatch.setattr(energy, "create_espei_custom_refstate_stable", forbidden)
     monkeypatch.chdir(tmp_path)
     source = tmp_path / "assessment-input.json"
     source.write_text('{"preserve": true}')
@@ -467,7 +464,7 @@ def test_candidate_fit_never_calls_assessment_writers(
 
 @pytest.mark.parametrize("backend", ["nelder-mead", "least-squares"])
 @pytest.mark.parametrize("fixed", [False, True])
-def test_fitting_does_not_import_espei_or_discover_reference_plugins(
+def test_fitting_does_not_import_databases_or_discover_reference_plugins(
     tmp_path, backend, fixed,
 ):
     models = {"einstein": {"theta": [300, "fix" if fixed else "fit"]}}
@@ -478,8 +475,9 @@ def test_fitting_does_not_import_espei_or_discover_reference_plugins(
             "sys.path.insert(0, sys.argv[1])",
             "class NoPlugins:",
             "    def find_spec(self, fullname, *args):",
-            "        if fullname.split('.')[0] in ('espei', 'refstate'):",
-            "            raise AssertionError('Unexpected plugin/ESPEI import')",
+            "        if (fullname.split('.')[0] in ('espei', 'refstate', 'librecalphad_databases')",
+            "                or fullname.startswith('libreCalphad.databases')):",
+            "            raise AssertionError(f'Unexpected assessment import: {fullname}')",
             "sys.meta_path.insert(0, NoPlugins())",
             "from libreCalphad.fitting import fit_heat_capacity_candidate",
             "data = [{'conditions': {'T': [300., 600.]}, 'values': [20., 25.], "

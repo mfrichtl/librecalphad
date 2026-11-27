@@ -451,11 +451,8 @@ Extra caller metadata must be convertible to this snapshot format.
 ```python
 from libreCalphad.fitting import save_candidate
 
-# From the repository root, for the Fe assessment in LC-steels.
-# The validation folder must exist; the new run directory must not.
-run_directory = save_candidate(
-    candidate, "libreCalphad/databases/LC-steels_validation/FE/fe-bcc-001"
-)
+# The parent must exist; the new run directory must not.
+run_directory = save_candidate(candidate, "review-runs/cp-001")
 ```
 
 `save_candidate(candidate, output_directory, *, temperature_breaks=(100., 300.,
@@ -511,7 +508,7 @@ conventions are not inferred; supply assessment-specific provenance explicitly.
 Saving duplicates the supplied input evidence in candidate/provenance snapshots;
 do not supply credentials or private paths as metadata.
 
-The separate [fixed two-state energy baseline](thermochemical-trials.md#fixed-two-state-energy-baseline-in-memory)
+The separate [fixed two-state energy baseline](energy-baselines.md)
 prepares named candidate coefficients for energy work and evaluates the two-state
 G/H/S/Cp contribution without refitting Cp, enabling export, or approving results.
 
@@ -519,9 +516,8 @@ G/H/S/Cp contribution without refitting Cp, enabling export, or approving result
 
 This is a **workflow policy**, not automatic behavior of fitting, `save_candidate`,
 trial, or integration APIs. Save new candidate artifacts in the appropriate
-`libreCalphad/databases/<database>_validation/` folder, under the existing assessment
-subfolder where applicable. For example, save an Fe BCC Cp bundle under
-`libreCalphad/databases/LC-steels_validation/FE/fe-bcc-001/`. Use a new run directory
+`<database>_validation/` folder of the assessment repository, under the existing
+assessment subfolder where applicable. Use a new run directory
 for each bundle, separate from source inputs. Do not commit generated results
 unless explicitly requested. This policy does not by itself authorize moving or
 deleting existing artifacts.
@@ -563,8 +559,7 @@ deleting existing artifacts.
   candidate-history cleanup targets. Ask before cleanup if scope, dependencies, or
   archival safety cannot be established.
 
-See [thermochemical trials](thermochemical-trials.md) for Gibbs review and
-[staged integration](endmember-integration.md) for separately authorized transfer.
+The `librecalphad-databases` repository owns Gibbs trials and staged integration.
 Retention does not change numerical outcomes, scientific acceptance, immutable
 bundle contents, or existing API no-overwrite/failure-preservation contracts.
 
@@ -649,88 +644,14 @@ and any written evidence remain for inspection. A marker (when successfully writ
 or a missing completion manifest identifies an incomplete run. A failure removing
 the marker also leaves the bundle incomplete even if a manifest exists. The saver
 never deletes/reuses such directories; retry in a new directory. Publication is not
-an all-or-nothing directory transaction. No full model loader or manifest-verification
-API is provided yet; readers should check completion markers and file hashes.
+an all-or-nothing directory transaction. `load_candidate_snapshot(directory)` verifies completion, listed file hashes,
+and numerical validity and returns the JSON snapshot without fitting or approving
+it. It accepts both Markdown-only and HTML review bundles. A numerically valid
+non-converged candidate still requires a separate downstream acknowledgment.
 
-## BCC Fe driver
 
-The assessment-specific `FE-fit-bcc.py` is a thin CLI around the fit-only adapter
-and review-bundle saver. From the repository root:
+## Assessment workflows
 
-```sh
-python3 libreCalphad/databases/LC-steels_validation/FE/FE-fit-bcc.py \
-  --datasets /path/to/ESPEI-datasets/datasets \
-  --models libreCalphad/databases/LC-steels_validation/FE/FE-params.json \
-  --output-dir libreCalphad/databases/LC-steels_validation/FE/fe-bcc-001
-```
-
-All paths are explicit and relative paths use the working directory, not the
-script directory. The output must be new and its parent must exist. Importing
-the driver or requesting `--help` performs no fitting, source-data reads, scientific
-imports, plugin discovery, or assessment writes. `main()` owns CLI execution.
-
-The driver reads only the `BCC_A2` section of the selected settings file, preserves
-its values/instructions, and requires any configured Xiong `p` to be fixed at
-`0.37`. It rejects a conflicting setting rather than overriding it. No magnetic,
-melt, or other model is inserted when absent. Numerical models/optimizer defaults
-remain the reusable fitter's responsibility; no offsets are calibrated here.
-
-### Narrow dataset-reader contract
-
-- Recursively read `*.json` files in sorted path order and select exact
-  `phases: ["BCC_A2"]`, `components: ["FE", "VA"]`, `output: "CPM"` matches.
-  This preserves the former exact-list selection, including component order.
-  Non-dataset JSON and nonmatching records are ignored, not fitted.
-- `disabled` must be boolean on matching records; true records are skipped before
-  validating their numerical payload. No tags file is applied automatically.
-- Selected records must declare a manual solver with exactly one `FE:VA`
-  configuration, two positive finite site ratios, a nonempty reference, one
-  positive finite pressure, and finite nonnegative temperatures. CPM values have
-  shape `(1, number_of_temperatures, 1)`. A scalar temperature is converted to a
-  one-item sequence; numeric strings/numbers are converted to floats, like ESPEI
-  numeric cleaning. Nonfinite Cp observations are retained so the fitter can
-  classify/save an invalid candidate, not silently excluded.
-- Malformed JSON anywhere in the selected tree is an input error; malformed
-  selected records are errors, not silently dropped. This is a narrow unary CPM
-  reader, **not full ESPEI schema validation or a replacement dataset loader**.
-  It imports neither ESPEI nor the reference plugin and performs no unit,
-  site-ratio, molar-basis, reference-state, or pressure correction. Other supplied
-  fields are retained as metadata; Cp models depend on temperature only.
-
-The default `--normalization-basis` explicitly declares supplied experimental Cp
-without unit/site-ratio conversion or independent normalization verification.
-Override that declaration if a more specific basis has been established. A basis
-string is not validation or a conversion request.
-
-Caller provenance records the explicit phase/ordered target, selection,
-dataset count, relative dataset filenames, selected-file SHA-256 hashes, and the
-settings filename/hash. Absolute input-root paths are not discovered or saved.
-The adapter additionally captures the selected numeric data and model configuration.
-
-### Exit status
-
-- **0:** converged candidate or valid all-fixed evaluation, with a completed review
-  bundle. Neither outcome is scientific approval.
-- **1:** non-converged or invalid candidate, saved with diagnostics/plots first.
-- **2:** argument, selected-input, known backend, or output-writing error. No bundle
-  is claimed complete on failure; a failed save may retain partial marked evidence.
-
-There is no `--export` switch or fall-through into promotion. Shared
-`_fitted_params.json`, `_fit_diagnostics.json`, `FE-params.json`, existing plots,
-registries, SER metadata, and databases remain unchanged. The export-audit runner
-expects an explicitly selected model dictionary, not `candidate.json`; no automatic
-registry mapping or audit-plan rewrite is performed by a candidate run.
-
-The combined BCC and FCC assessment scripts have been retired. Use the fit-only
-drivers for candidate generation and invoke thermochemical review separately.
-See the [FE assessment README](../libreCalphad/databases/LC-steels_validation/FE/README.md)
-for assessment-specific usage and audit-input guidance.
-
-## Separate thermochemical review trial
-
-After Cp review, the explicitly invoked [unary thermochemical trial](thermochemical-trials.md)
-can generate disposable LCRefState/native databases, jointly calibrate affine H/S
-offsets using declared GM/HM/SM references, and evaluate DH/DS increments without
-changing the Cp candidate. It does not run as part of fitting/saving and does not
-promote results to live files. Non-convergence requires explicit acknowledgment,
-not an automatic override of the saved optimizer status.
+The Fe/C drivers and their narrow dataset readers live in `librecalphad-databases`.
+That repository also owns disposable LCRefState/native generation, review,
+and scoped integration. Those steps never run as part of fitting or saving.

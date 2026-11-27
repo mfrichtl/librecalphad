@@ -6,12 +6,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name='libreCalphad'
-version='0.1.0'
+version='0.2.0'
 authors=[
     {name = 'Matt Frichtl'},
 ]
 dependencies = [
-    "ESPEI",
     "pycalphad",
     "pycalphad-xml",
     "pymatgen",
@@ -27,7 +26,7 @@ dependencies = [
     "tinydb",
 ]
 requires-python = ">=3.11"
-description='Open-source Calphad databases and property models.'
+description='Open-source CALPHAD fitting tools and property models.'
 license={text = 'MIT'}
 #provides='libreCalphad'
 classifiers=[
@@ -52,20 +51,17 @@ classifiers=[
 ]
 [project.optional-dependencies]
 propertyModels = ['kaleido', 'odfpy', 'pandarallel', 'scikit-learn', 'seaborn']
+espei = ['ESPEI']
 test = ['pytest']
 
 [tool.setuptools.packages.find]
 namespaces = false
 include = ["libreCalphad*"]
+exclude = ["libreCalphad.tests*"]
 
 [tool.setuptools]
 include-package-data = false
 
 [tool.setuptools.package-data]
-"libreCalphad.databases" = ["*.tdb", "*.json", "LC-steels-thermo.xml"]
 "libreCalphad.models.martensite_start" = ["*.pkl"]
 "libreCalphad.models.martensite_start.model_params" = ["*.json"]
-"libreCalphad.tests.test_database_files" = ["*.tdb", "*.xml"]
-"libreCalphad.tests.test_datasets" = ["*.json"]
-"libreCalphad.tests.test_heat_capacity_files" = ["*.json"]
-"libreCalphad.tests" = ["*.csv"]

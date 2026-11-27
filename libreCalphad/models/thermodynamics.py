@@ -1,4 +1,3 @@
-from espei.datasets import load_datasets, recursive_glob
 import numpy as np
 import pandas as pd
 from scipy.optimize import curve_fit
@@ -13,6 +12,7 @@ def calculate_energy_from_activity(
     """
     Function to calculate energy from activity data
     """
+    from espei.datasets import load_datasets, recursive_glob
 
     datasets = load_datasets(recursive_glob(local_folder))
     datasets = datasets.search(

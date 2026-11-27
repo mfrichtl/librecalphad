@@ -103,6 +103,16 @@ def _named_coefficients(models):
     return result
 
 
+def snapshot_heat_capacity_models(models):
+    """Capture model definitions in the same JSON form used by fit candidates."""
+    return _model_snapshot(models)
+
+
+def named_heat_capacity_coefficients(models):
+    """Extract initial named scalars from a Cp model definition, ignoring caches."""
+    return _named_coefficients(models)
+
+
 def fit_heat_capacity_candidate(
     datasets: Sequence[dict[str, object]] | pd.DataFrame,
     models: dict[str, dict[str, object]],

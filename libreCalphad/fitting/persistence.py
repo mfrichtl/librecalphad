@@ -10,14 +10,15 @@ from pathlib import Path
 import platform
 
 from libreCalphad.atomic_io import write_json_atomic
-from libreCalphad.fitting.candidate import CandidateFit
+from libreCalphad.fitting.candidate import CandidateFit, FitObjective, OptimizerDiagnostics
 from libreCalphad.fitting.diagnostics import (
     DEFAULT_TEMPERATURE_BREAKS,
     build_fit_diagnostics,
 )
 
 
-def _software_versions():
+def fitting_software_versions():
+    """Record versions of the fitting tools and numerical libraries, if installed."""
     versions = {"python": platform.python_version()}
     for package in (
         "libreCalphad", "numpy", "scipy", "pandas", "sympy", "symengine",
@@ -28,6 +29,46 @@ def _software_versions():
         except PackageNotFoundError:
             versions[package] = None
     return versions
+
+
+def load_candidate_snapshot(directory: str | Path) -> dict:
+    """Read a complete, hash-verified, numerically valid candidate snapshot.
+
+    Older Markdown-only bundles are supported. This does not approve a fit or
+    require optimizer convergence; consumers must check its outcome themselves.
+    """
+    def read_json(path):
+        def reject(value):
+            raise ValueError(f"Nonfinite JSON literal {value!r} is unsupported here.")
+        return json.loads(path.read_bytes(), parse_constant=reject)
+
+    directory = Path(directory).resolve()
+    if (directory / ".incomplete").exists():
+        raise ValueError("Candidate bundle is incomplete.")
+    manifest = read_json(directory / "manifest.json")
+    required = {"candidate.json", "diagnostics.json", "provenance.json",
+                "residuals.csv", "report.md", "plots/cp_fit.png",
+                "plots/residuals.png", "plots/parity.png"}
+    if (manifest.get("completion_status") != "complete" or
+        not required.issubset(manifest.get("files", {}))):
+        raise ValueError("A complete candidate review bundle is required.")
+    for name, evidence in manifest["files"].items():
+        path = directory / name
+        if (not path.resolve().is_relative_to(directory) or path.is_symlink() or
+            not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != evidence.get("sha256")):
+            raise ValueError(f"Candidate bundle hash/path verification failed: {name}")
+    snapshot = read_json(directory / "candidate.json")
+    objective = dict(snapshot["objective"])
+    value = objective.pop("value")
+    candidate = CandidateFit(
+        coefficients=snapshot["coefficients"], objective=FitObjective(**objective),
+        objective_value=value, optimizer=OptimizerDiagnostics(**snapshot["optimizer"]),
+        predictions=snapshot["predictions"], provenance=snapshot["provenance"],
+    )
+    if (candidate.to_dict() != snapshot or not candidate.numerically_valid or
+        manifest.get("candidate_outcome") != candidate.outcome):
+        raise ValueError("Candidate snapshot is inconsistent or numerically invalid.")
+    return snapshot
 
 
 def _display(value):
@@ -277,7 +318,7 @@ def save_candidate(
     manifest = {
         "schema_version": "1.0", "completion_status": "complete",
         "assessment_status": "unapproved", "candidate_outcome": candidate.outcome,
-        "software_versions": _software_versions(),
+        "software_versions": fitting_software_versions(),
         "files": {
             name: {
                 "sha256": hashlib.sha256((directory / name).read_bytes()).hexdigest()

@@ -33,7 +33,6 @@ from libreCalphad.models._heat_capacity_numerics import (
     _prepare_parameter_scaling,
     _relative_residuals,
 )
-from libreCalphad.databases.db_utils import load_database
 import matplotlib.pyplot as plt
 import numpy as np
 import os
@@ -548,6 +547,16 @@ def _evaluate_heat_capacity(x, arg_dict):
             T_arr=temperature_array[melt_mask], **model_params
         )
     return model_Cp
+
+
+def evaluate_fixed_heat_capacity(temperatures, models):
+    """Evaluate fixed, named Cp models without fitting or writing artifacts."""
+    temperatures = np.asarray(temperatures, dtype=float)
+    return _evaluate_heat_capacity([], {
+        "temperature_array": temperatures,
+        "Cp_array": np.ones_like(temperatures),
+        "models": models,
+    })
 
 
 def _prepare_heat_capacity_data(datasets, models):

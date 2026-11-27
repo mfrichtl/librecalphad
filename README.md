@@ -1,11 +1,17 @@
-# About
-Welcome to the LibreCalphad project. The purpose is to create a set of open CALPHAD databases and property models for use with open-source modeling software, such as [pycalphad](https://pycalphad.org/docs/latest/#). It is currently (and probably always will be) a work in progress. User discretion is advised. I make no assertions as to the accuracy of the results and highly recommend you validate them versus other CALPHAD software or reliable references.  If you want to help make this software better, please do. See the contributing section below for more information.
+# LibreCalphad fitting tools
 
-# Steel Database
-- The steel database file (mf-steel.tdb) is decent, but there are too many opportunities for improvement to list. Known errors are documented in the frontmatter, though other issues probably exist.
-- The mobility and molar volume databases (mf-mobility.tdb and mf-volume.tdb) are designed to be used in conjunction with mf-steel.tdb. Therefore, things like phase definitions are not contained in these support databases, which will likely cause errors if you try to use them standalone.
+LibreCalphad provides CALPHAD fitting, reusable scientific helpers, and property
+models for use with tools such as [pycalphad](https://pycalphad.org/). Database
+files, validation, and assessment workflows now live in `librecalphad-databases`.
+This package does not install those databases or require that repository.
 
-The rest of the files don't really do much for now. More will be added to this at a later date.
+```sh
+python -m pip install .
+```
+
+Use `.[espei]` for the activity-data loader and `.[propertyModels]` for optional
+property-model dependencies. From a source checkout, use `.[test]` and run
+`python -m pytest -q libreCalphad/tests`.
 
 # Property Models
 A martensite-start temperature model for steels is currently available. It still needs much work, but is a good start for collaboration. See the README in it's folder or the notebook in the examples folder for more information.
@@ -33,9 +39,8 @@ Numerical Debye supports Cp fitting and plotting, plus the exact energy function
 below, but **not pycalphad Gibbs reference-state or database export**. Those export
 functions reject Debye models explicitly. For the existing pycalphad export
 workflow, fit an Einstein model separately rather than reusing a Debye temperature
-as an Einstein temperature. See the
-[Fe fitting workflow](libreCalphad/databases/LC-steels_validation/FE/README.md) for
-experimental-data selection and output review.
+as an Einstein temperature. Fe experimental-data selection and review are documented
+in the database repository.
 
 ## Candidate-fit results
 
@@ -48,11 +53,9 @@ returning those candidates without writing or exporting results. See the
 provenance, and synthetic examples. `save_candidate` explicitly writes a new review
 directory containing strict-JSON evidence, goodness-of-fit diagnostics, residuals,
 plots, and both Markdown and standalone HTML reports. Experimental observations
-and synthetic targets are summarized separately. Saved candidates remain unapproved. The
-[BCC Fe driver](libreCalphad/databases/LC-steels_validation/FE/README.md#bcc-candidate-fit-driver)
-now uses this fit-only workflow with explicit input/output paths. Its former
-combined workflow is archived separately; the other combined FE scripts remain
-unchanged.
+and synthetic targets are summarized separately. Saved candidates remain unapproved.
+`load_candidate_snapshot` explicitly verifies a completed, numerically valid bundle
+for downstream use without changing its approval status.
 
 The [candidate retention policy](docs/candidate-fitting.md#candidate-artifact-retention)
 keeps three Cp and three Gibbs candidates per target during fitting, reducing to
@@ -65,37 +68,18 @@ Symbolic Cp fitting, candidate predictions, and plotting use named coefficients,
 not expression/key ordering or cached vectors; see the
 [binding contract](docs/candidate-fitting.md#symbolic-cp-coefficient-binding).
 
-## Unary reference-state export
+## Database and reference-state workflows
 
-Fitted unary endmembers are exported through the companion
-[librecalphad-refstates](https://github.com/mfrichtl/librecalphad-refstates) ESPEI
-plugin, together with native pycalphad parameters in the input database. See the
-[unary export guide](docs/unary-reference-state-export.md) for registry key
-mapping, parameter ownership, SER conventions, import/seed refresh requirements,
-and the current Cp-export limitations. A saved fit or a loaded plugin alone is
-not a validated database export.
-Symbolic Cp-to-Gibbs integration and reference-state assembly also use named
-coefficients; see the
-[binding and reference conventions](docs/unary-reference-state-export.md#named-symbolic-cp-to-gibbs-binding).
+For callers migrating from the combined repository, replace
+`libreCalphad.databases.db_utils` imports with `librecalphad_databases.db_utils`.
+The database repository also owns unary generation/review, audit, XML/native
+transfer, scoped integration, and registry writes. No compatibility shim loads
+those workflows from this package. The former combined layout remains in Git history.
 
-## Endmember export audit reports
-
-The reusable `audit_endmember_export` API represents unary and compound
-endmembers by phase and sublattice configuration. It assembles structured reports
-from an explicit check plan and supplied findings. Separate read-only adapters
-compare selected fitted models, named coefficients/literals, and explicit symbol
-aliases against a supplied stored registry, then registry-derived expectations
-against supplied loaded reference dictionaries. Native seed adapters also compare
-direct `THETA`, magnetic, and `GD` records and explicitly selected phase hints.
-Mappings, bounds, builders/parsers, and normalization bases are explicit. These
-checks do not load/reload plugins, modify assessment files, generate databases,
-or validate thermodynamics. See the
-[audit report architecture](docs/endmember-export-audit.md) for the API, status
-semantics, strict JSON output, and planned comparison adapters.
-The [audit user guide and example](libreCalphad/examples/endmember_export_audit/README.md)
-explain setup, explicit plans, CLI/Python usage, report interpretation, and current
-limitations. The FE walkthrough uses no live assessment defaults; reusable
-orchestration also supports explicitly configured compound endmembers.
+The companion [librecalphad-refstates](https://github.com/mfrichtl/librecalphad-refstates)
+plugin still imports `libreCalphad.models.energy.create_espei_custom_refstate_stable`.
+See the [Gibbs expression guide](docs/unary-reference-state-export.md) and
+[fixed energy preparation](docs/energy-baselines.md) for the reusable tools here.
 
 ## Debye Gibbs energy, enthalpy, and entropy
 

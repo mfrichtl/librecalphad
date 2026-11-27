@@ -57,7 +57,7 @@ def candidate():
 def test_completed_bundles_load_with_or_without_measured_counts(
     candidate, tmp_path, model_evaluations, legacy_markdown_only,
 ):
-    from libreCalphad.fitting.unary_trial import _candidate
+    from libreCalphad.fitting import load_candidate_snapshot
 
     candidate = replace(candidate, optimizer=replace(
         candidate.optimizer, model_evaluations=model_evaluations,
@@ -79,7 +79,7 @@ def test_completed_bundles_load_with_or_without_measured_counts(
         assert not (bundle / "report.html").exists()
     before = {path.relative_to(bundle): path.read_bytes()
               for path in bundle.rglob("*") if path.is_file()}
-    snapshot = _candidate(bundle)
+    snapshot = load_candidate_snapshot(bundle)
     assert snapshot == candidate.to_dict()
     if model_evaluations is None:
         assert "model_evaluations" not in snapshot["optimizer"]
@@ -506,7 +506,7 @@ def test_version_collection_does_not_require_all_distributions(monkeypatch):
     def absent(name):
         raise persistence.PackageNotFoundError(name)
     monkeypatch.setattr(persistence, "version", absent)
-    versions = persistence._software_versions()
+    versions = persistence.fitting_software_versions()
     assert versions["numpy"] is None
     assert versions["python"]
 
@@ -548,15 +548,14 @@ def test_unbounded_temperature_scope_is_explicit(candidate):
 def test_save_preserves_inputs_and_builder_does_not_evaluate_models(
     candidate, tmp_path, monkeypatch
 ):
-    from libreCalphad.databases import db_utils
-    from libreCalphad.models import heat_capacity
+    from libreCalphad.models import energy, heat_capacity
 
     def forbidden(*args, **kwargs):
         pytest.fail("Review must not reevaluate, fit, or export models.")
 
     monkeypatch.setattr(heat_capacity, "fit_heat_capacity", forbidden)
     monkeypatch.setattr(heat_capacity, "_evaluate_heat_capacity", forbidden)
-    monkeypatch.setattr(db_utils, "upsert_db_param_from_models", forbidden)
+    monkeypatch.setattr(energy, "create_espei_custom_refstate_stable", forbidden)
     source = tmp_path / "source.json"
     source.write_text('{"keep": true}')
     before = candidate.to_dict()
@@ -625,7 +624,7 @@ def test_documented_bundle_example(candidate, tmp_path, monkeypatch):
     text = (root / "docs/candidate-fitting.md").read_text()
     section = text.split("## Save a candidate review bundle", 1)[1]
     example = section.split("```python\n", 1)[1].split("```", 1)[0]
-    validation_directory = Path("libreCalphad/databases/LC-steels_validation/FE")
+    validation_directory = Path("review-runs")
     (tmp_path / validation_directory).mkdir(parents=True)
     monkeypatch.chdir(tmp_path)
     namespace = {"candidate": candidate}

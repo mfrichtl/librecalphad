@@ -17,7 +17,6 @@ from libreCalphad.fitting import (
     fit_heat_capacity_candidate, prepare_fixed_energy_models,
 )
 from libreCalphad.fitting.heat_capacity import _model_snapshot
-from libreCalphad.fitting.unary_trial import _export_models
 from libreCalphad.models import heat_capacity as hc
 
 
@@ -314,9 +313,6 @@ def test_real_candidate_prediction_reconstruction_without_refitting(monkeypatch)
         normalization_basis=BASIS,
     )
     np.testing.assert_allclose(result["properties"]["CPM"], selected.predictions, rtol=1e-12)
-    # The existing export gate must remain closed until nonstable/native support.
-    with pytest.raises(NotImplementedError, match="two-state"):
-        _export_models(selected.to_dict(), models)
 
 
 @pytest.mark.parametrize("ts", [[], 300., [[300.]], [0.], [-1.], [float("nan")],
