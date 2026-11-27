@@ -134,15 +134,32 @@ temperatures were unchanged. The XML interval is `[0, 10000)` K; use
 analytic limits at exactly 0 K. The interval does not establish high-
 temperature, pressure-dependent, or alloy validity.
 
-Local standalone fit and calibration reports are in `diamond-cp-003/`
-and `diamond-gibbs-001/`. The preceding fixed-Cp energy review is in
-`diamond-energy-baseline-005/`; `diamond-implementation-001/verification.json`
-records the scoped transfer, hashes, and full-database checks. The local
-`diamond-installation-001/report.html` combines those checks with the
-calibration figures and residuals.
-The four superseded Cp bundles are preserved unchanged in the local
-`diamond-superseded-cp-001` recovery archive outside the checkout. The
-selected Cp/Gibbs pair and incomplete baseline attempts were retained.
+### Diamond evidence archive
+
+The tracked [diamond-installed-fit.tar.xz](diamond-installed-fit.tar.xz)
+contains the selected Cp and Gibbs pair, the fixed-Cp baseline
+(`diamond-energy-baseline-005`), the scoped implementation
+(`diamond-implementation-001`), and the installation report and receipt
+(`diamond-installation-001`). The archive preserves the original bundle
+files and their manifests; `archive-index.json` lists all 111 evidence files
+with their SHA-256 hashes. The loose bundles and four incomplete baseline
+attempts were removed from the checkout. The separate local recovery archive
+of superseded Cp fits was not changed.
+
+To open the standalone installation report without unpacking the bundles:
+
+```sh
+c=libreCalphad/databases/LC-steels_validation/C
+archive="$c/diamond-installed-fit.tar.xz"
+diamond_scratch=$(mktemp -d)
+tar -tJf "$archive"
+tar -xOJf "$archive" diamond-installation-001/report.html > "$diamond_scratch/diamond-report.html"
+tar -xOJf "$archive" diamond-implementation-001/verification.json
+```
+
+The report combines installation checks with the calibration figures and
+residuals. The archive SHA-256 is
+`37af35ecce6d8353f2f002577f9650472aedec7716a3812ad2b0959024d318db`.
 
 To run the fit-only driver on caller-selected active data, use a new output
 directory and choose `--model debye` for the single-Debye comparison:
