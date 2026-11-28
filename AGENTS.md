@@ -4,6 +4,7 @@
 
 - Keep generated fit plots, fitted parameters, and database outputs separate from source inputs. Review results before using them downstream, and do not commit generated results unless explicitly requested.
 - In all figures comparing models with experiments, show fits and other model predictions (including baseline, corrected, and exported predictions) as lines, and show experimental data as unconnected points. Break lines at known discontinuities and gaps in prediction coverage. Use points for observation-level residuals and parity comparisons, and distinguish synthetic targets from experiments. Do not regenerate completed reports just to apply this convention.
+- Include the equations used in every fitting or model-review report, in the report itself. Show the model equations for fitted, all-fixed, baseline, corrected, and exported curves where applicable. Define the symbols, units, applicable ranges, and fixed versus fitted parameters; give the objective and weights when used, and state when no optimization was performed. Do not rewrite completed reports to apply this requirement.
 - Make focused, minimal changes that directly address the requested task.
 - Preserve existing behavior unless the request explicitly requires changing it.
 - Follow the existing project structure, naming conventions, formatting, and coding style.

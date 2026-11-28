@@ -490,6 +490,14 @@ assembled from the same supplied diagnostics and saved plots, without fitting,
 reconstructing models, reevaluating predictions, or changing candidate status.
 Unavailable evidence retains explicit placeholders in either format.
 
+Every fitting or model-review report must show the equations used, not just
+parameter names, plots, or a link to code. Include the objective and weights
+when used, and identify which parameters were fitted or fixed. Define the
+symbols, units, and applicable ranges even for all-fixed evaluations, and state
+when no optimization was performed. If the generic bundle report does not show
+the model equations, include them in a separate assessment report rather than
+modifying the completed bundle.
+
 Completed older bundles are immutable: do not add HTML to them or rewrite their
 manifests. To review an existing candidate in HTML, create a separate report-only
 directory from its hash-verified saved diagnostics and plot bytes, retain/copy the
