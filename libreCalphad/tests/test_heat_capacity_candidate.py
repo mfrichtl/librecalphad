@@ -300,6 +300,7 @@ def test_bcc_like_magnetic_model_keeps_fixed_p_and_melt_mask():
     )
     np.testing.assert_array_equal(result.predictions, expected)
     assert result.coefficients["xiong"]["p"] == 0.37
+    assert result.provenance["xiong_convention"] == "xiong-2012-eq13"
     assert result.optimizer.performed is False
 
 

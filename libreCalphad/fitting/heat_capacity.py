@@ -223,6 +223,7 @@ def fit_heat_capacity_candidate(
             "caller": caller_metadata, "normalization_basis": normalization_basis,
             "backend": "libreCalphad.models.heat_capacity.fit_heat_capacity",
             "gas_constant_J_per_mol_K": hc.R,
+            **({"xiong_convention": hc._XIONG_CONVENTION} if "xiong" in fit_models else {}),
             "optimizer_backend": optimizer_backend,
             "model_configuration": model_configuration,
             "fitted_model_configuration": _model_snapshot(fitted),

@@ -739,13 +739,13 @@ def _xiong_entropy(T_arr, beta, p, Tc):
     """
     tau = np.asarray(T_arr, dtype=float) / Tc
     denominator = 0.33471979 + 0.49649686 * (1 / p - 1)
-    amplitude = R * np.log(beta + 1)
+    amplitude = R * np.log1p(np.maximum(beta, 0))
     entropy = np.empty_like(tau)
     low = tau <= 1
     x = tau[low]
     coefficient = 0.63570895 * (1 / p - 1)
-    entropy[low] = 2 * amplitude / denominator * (
-        coefficient * (x**3 / 3 + x**9 / 27 + x**15 / 75) + x**21 / 147
+    entropy[low] = 2 * amplitude * coefficient / denominator * (
+        x**3 / 3 + x**9 / 27 + x**15 / 75 + x**21 / 147
     )
     x = tau[~low]
     entropy[~low] = amplitude * (
@@ -759,80 +759,40 @@ def _xiong_entropy(T_arr, beta, p, Tc):
 def _xiong_gibbs(T_arr, beta, p, Tc, ret_expr=False):
     """Return magnetic Gibbs energy (J/mol) relative to the magnetic ground state.
 
-    Use the installed pycalphad Xiong convention: the low-branch tau**21 term
-    is outside the 0.63570895*(1/p-1) multiplier, matching _xiong_Cp. Apply
+    Use Xiong et al. (2012), Eq. 13, as corrected in pycalphad #752:
+    include tau**21 inside the low-temperature multiplier and give
+    non-positive magnetic moments zero contribution. Apply
     G_ground=G_native-G_native(0)-T*G_native'(0), using positive-side limits.
-    The affine terms cancel below Tc; only the high-temperature branch needs
-    _gmdo. This gives G(0)=H(0)=S(0)=0 without changing branchwise Cp.
+    The affine terms cancel below Tc; only the high-temperature branch keeps
+    the disordering term. This reference gives G(0)=H(0)=S(0)=0 and does not
+    affect branchwise Cp.
     Preserve native branch mismatches at Tc; these are not solely rounding
     errors. No continuity correction or transition latent heat is inferred.
 
     With ret_expr=True, T_arr selects the branch of the expression in v.T.
     """
-    def _D(p):
-        return 0.33471979 + 0.49649686 * (1 / p - 1)
+    denominator = 0.33471979 + 0.49649686 * (1 / p - 1)
+    coefficient = 0.63570895 * (1 / p - 1)
 
-    def _g_int(temp, p, Tc):
+    def gibbs(temp, low, amplitude):
         tau = temp / Tc
-        if temp / Tc <= 1:
-            coef = 0.63570895 * (1 / p - 1)
-            term1 = tau**3 / 6
-            term2 = tau**9 / 135
-            term3 = tau**15 / 600
-            term4 = tau**21 / 1617
-        else:
-            coef = 1
-            term1 = tau**-7 / 21
-            term2 = tau**-21 / 630
-            term3 = tau**-35 / 2975
-            term4 = tau**-49 / 8232
-        # Native low-branch tau**21 is not multiplied by coef.
-        return coef * np.sum([term1, term2, term3]) + term4
-
-    def _sympy_g_int(temp, p, Tc):
-        tau = v.T / Tc
-        if temp / Tc <= 1:
-            coef = 0.63570895 * (1 / p - 1)
-            term1 = tau**3 / 6
-            term2 = tau**9 / 135
-            term3 = tau**15 / 600
-            term4 = tau**21 / 1617
-        else:
-            coef = 1
-            term1 = tau**-7 / 21
-            term2 = tau**-21 / 630
-            term3 = tau**-35 / 2975
-            term4 = tau**-49 / 8232
-        return coef * np.sum([term1, term2, term3]) + term4
-
-    def _gmdo(temp, beta, p, Tc):
-        if temp <= Tc:
-            return 0
-        return -R * np.log(beta + 1) * (temp - 0.38438376 * Tc / (p * _D(p)))
-
-    def _sympy_gmdo(temp, beta, p, Tc):
-        if temp <= Tc:
-            return 0
-        return -R * se.log(beta + 1) * (v.T - 0.38438376 * Tc / (p * _D(p)))
-
-    if isinstance(T_arr, (int, float)) and not ret_expr:
-        ret_arr = (
-            -R * T_arr / _D(p) * np.log(beta + 1) * _g_int(T_arr, p, Tc)
-            + _gmdo(T_arr, beta, p, Tc)
-        )
-    elif not ret_expr:
-        ret_arr = np.array([])
-        for temp in T_arr:
-            G_mag = (
-                -R * temp / _D(p) * np.log(beta + 1) * _g_int(temp, p, Tc)
-                + _gmdo(temp, beta, p, Tc)
+        if low:
+            series = coefficient * (
+                tau**3 / 6 + tau**9 / 135 + tau**15 / 600 + tau**21 / 1617
             )
-            ret_arr = np.append(ret_arr, G_mag)
-    elif isinstance(T_arr, (int, float)) and ret_expr:
-        ret_arr = -R * v.T / _D(p) * se.log(beta + 1) * _sympy_g_int(
-            T_arr, p, Tc
-        ) + _sympy_gmdo(T_arr, beta, p, Tc)
-    return ret_arr
+            return -amplitude * temp / denominator * series
+        series = tau**-7 / 21 + tau**-21 / 630 + tau**-35 / 2975 + tau**-49 / 8232
+        return -amplitude * (
+            temp / denominator * series + temp - 0.38438376 * Tc / (p * denominator)
+        )
+
+    if ret_expr:
+        effective_beta = se.Piecewise((beta, beta > 0), (0, True))
+        return gibbs(v.T, T_arr <= Tc, R * se.log(1 + effective_beta))
+    amplitude = R * np.log1p(np.maximum(beta, 0))
+    if np.isscalar(T_arr):
+        return gibbs(T_arr, T_arr <= Tc, amplitude)
+    return np.array([gibbs(temp, temp <= Tc, amplitude) for temp in T_arr])
 
 
 def _weighted_einstein_reference(model):

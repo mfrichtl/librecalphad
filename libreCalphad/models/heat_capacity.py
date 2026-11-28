@@ -49,6 +49,7 @@ import yaml
 R = float(v.R)  # J/(mol K)
 N = 6.02214076e23
 P, T = se.symbols("P T")
+_XIONG_CONVENTION = "xiong-2012-eq13"
 # Holzapfel parameters
 w0 = 5.657e-2
 w1 = 3.911e-2
@@ -347,6 +348,8 @@ def _debye_Cp(T_arr=0, theta=0):
 
 
 def _xiong_Cp(T_arr=0, beta=0, p=0, Tc=0, Tn=0):
+    """Return branchwise magnetic Cp from the corrected Xiong Gibbs equation."""
+
     def _D(p):
         return 0.33471979 + 0.49649686 * (1 / p - 1)
 
@@ -358,8 +361,7 @@ def _xiong_Cp(T_arr=0, beta=0, p=0, Tc=0, Tn=0):
             return (
                 0.63570895
                 * (1 / p - 1)
-                * (2 * tau**3 + 2 / 3 * tau**9 + 2 / 5 * tau**15)
-                + 2 / 7 * tau**21
+                * (2 * tau**3 + 2 / 3 * tau**9 + 2 / 5 * tau**15 + 2 / 7 * tau**21)
             ) / _D(p)
         else:
             return (
@@ -372,11 +374,12 @@ def _xiong_Cp(T_arr=0, beta=0, p=0, Tc=0, Tn=0):
         T_crit = Tn
     else:
         T_crit = Tc
+    amplitude = R * np.log1p(np.maximum(beta, 0))
     if isinstance(T_arr, (int, float)):
         if T_arr == 0:
             return 0
         tau = T_arr / T_crit
-        return R * _g(tau, p) * np.log(beta + 1)
+        return amplitude * _g(tau, p)
     else:
         ret_arr = np.array([])
         for temp in T_arr:
@@ -384,7 +387,7 @@ def _xiong_Cp(T_arr=0, beta=0, p=0, Tc=0, Tn=0):
                 Cp = 0
             else:
                 tau = temp / T_crit
-                Cp = R * _g(tau, p) * np.log(beta + 1)
+                Cp = amplitude * _g(tau, p)
             ret_arr = np.append(ret_arr, Cp)
         return ret_arr
 

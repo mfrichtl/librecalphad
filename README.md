@@ -133,16 +133,21 @@ the magnetic contributions satisfy `G(0) = H(0) = S(0) = 0`. They convert the
 ordering energy in [Xiong et al. (2012), equations (12)–(14)](https://doi.org/10.1016/j.calphad.2012.07.002)
 using `G_ground(T) = G_Xiong(T) - G_Xiong(0) - T*G_Xiong'(0)`.
 
-With `F` denoting the appropriate `_g_int` series, Gibbs energy is
-`-R*T*log(beta+1)*F/D` below and at `Tc`. Only the branch above `Tc` adds the
-disordering term `-R*log(beta+1)*(T - 0.38438376*Tc/(p*D))`. Entropy is calculated
+New fits use the corrected [pycalphad #752](https://github.com/pycalphad/pycalphad/pull/752)
+convention. The low-temperature series includes \(\tau^{21}/1617\) inside the
+\(0.63570895(1/p-1)\) multiplier. The magnetic contribution is zero for
+`beta <= 0`. With `A = R*log(1 + max(beta, 0))` and `F` denoting the branch's series,
+Gibbs energy is `-A*T*F/D` below and at the critical temperature. Only the
+branch above it adds `-A*(T - 0.38438376*Tc/(p*D))`. Entropy is calculated
 from the full derivative `S = -dG/dT`, and enthalpy from `H = G + T*S`. Numerical
 and symbolic Gibbs evaluation use the same gas constant. For symbolic Gibbs,
 `ret_expr=True` returns the expression for the branch selected by `T_arr`, not
 a complete piecewise expression.
 
-This corrects the previous low-temperature Gibbs offset and constant entropy;
-it does not change the magnetic Cp expression or existing fitted parameters.
+The Cp fitter uses `Cp = -T*d²G/dT²` from the same corrected equation. There is
+no legacy fitting switch. Existing fitted parameters are not changed; replay
+historical fits with their recorded software, and check that the native engine
+includes #752 or an equivalent correction before comparing a new fit to an export.
 Published rounded coefficients leave very small residual mismatches at `Tc`
 (about `1.1e-4` J/mol in G and `1.6e-9` J/mol/K in S for beta=2, p=0.37,
 Tc=1000 K). The standalone ground-state reference must not be added to pycalphad's

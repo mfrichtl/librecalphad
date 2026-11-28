@@ -46,6 +46,12 @@
   model-derived prefactors, not a separate CODATA value. Keep scientific
   imports deferred at the package/fitting boundary. Do not rescale explicit
   caller coefficients or rewrite historical artifacts and installed references.
+- New Xiong fits use Eq. 13 as corrected in pycalphad #752: the low-branch
+  `tau**21` term is inside `0.63570895*(1/p-1)` and non-positive `beta`
+  contributes zero. Keep Cp and numeric/symbolic G/H/S consistent, preserve
+  the ground-state reference and exact low-branch boundary, and record the
+  convention in candidate provenance. No legacy fit switch, automatic refit,
+  or change to installed magnetic parameters is implied.
 - `librecalphad-refstates` imports `create_espei_custom_refstate_stable` from
   `libreCalphad.models.energy`. Preserve that import and its named coefficient,
   mask, native/Debye, and explicit infinite-bound conventions; see

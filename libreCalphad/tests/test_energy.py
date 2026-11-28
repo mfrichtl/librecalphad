@@ -87,7 +87,7 @@ def test_einstein_entropy_rejects_invalid_temperatures(temperature):
 
 
 @pytest.mark.parametrize(
-    "beta,p,Tc", [(2, 0.37, 1000), (0.7, 0.25, 67), (0, 0.37, 1000)]
+    "beta,p,Tc", [(2, 0.37, 1000), (0.7, 0.25, 67), (0, 0.37, 1000), (-2, 0.25, 67)]
 )
 @pytest.mark.parametrize("ratio", [0, 0.3, 1, 1.5])
 def test_xiong_gibbs_scalar_matches_symbolic(beta, p, Tc, ratio):
@@ -179,13 +179,13 @@ def _xiong_transition_jumps(beta, p, Tc):
     denominator = 0.33471979 + 0.49649686 * (1 / p - 1)
     coefficient = 0.63570895 * (1 / p - 1)
     low_enthalpy = amplitude * Tc / denominator * (
-        coefficient * (1 / 2 + 1 / 15 + 1 / 40) + 1 / 77
+        coefficient * (1 / 2 + 1 / 15 + 1 / 40 + 1 / 77)
     )
     high_enthalpy = amplitude * Tc / denominator * (
         0.38438376 / p - 1 / 3 - 1 / 30 - 1 / 85 - 1 / 168
     )
     low_entropy = 2 * amplitude / denominator * (
-        coefficient * (1 / 3 + 1 / 27 + 1 / 75) + 1 / 147
+        coefficient * (1 / 3 + 1 / 27 + 1 / 75 + 1 / 147)
     )
     high_entropy = amplitude * (
         1 - 2 / denominator * (1 / 7 + 1 / 63 + 1 / 175 + 1 / 343)
@@ -248,12 +248,18 @@ def test_xiong_transition_retains_explicit_native_branch_jumps(p):
     entropy_jump = float((low.diff(v.T) - high.diff(v.T)).subs({v.T: Tc}))
     assert entropy_jump == pytest.approx(delta_S, rel=0, abs=1e-12)
     assert delta_G == pytest.approx(delta_H - Tc * delta_S, rel=0, abs=1e-10)
-    # Do not replace native endpoint values with a continuity correction.
-    assert abs(delta_G) > 1e-3
-    assert abs(entropy_jump) > 1e-3
     assert en._xiong_gibbs(Tc, beta, p, Tc) == pytest.approx(
         float(low.subs({v.T: Tc})), rel=0, abs=1e-12
     )
+
+
+@pytest.mark.parametrize("beta", [0, -0.5, -1, -2])
+def test_xiong_nonpositive_magnetic_moment_has_no_energy_or_entropy(beta):
+    temperatures = np.array([0., 500., 1000., 1500.])
+    for function in (en._xiong_gibbs, en._xiong_enthalpy, en._xiong_entropy):
+        np.testing.assert_array_equal(function(temperatures, beta, 0.37, 1000.), 0.)
+    for temperature in temperatures:
+        assert en._xiong_gibbs(float(temperature), beta, 0.37, 1000., ret_expr=True) == 0
 
 
 @pytest.mark.parametrize("container", [list, np.array])

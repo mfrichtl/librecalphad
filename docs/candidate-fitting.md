@@ -44,6 +44,12 @@ software versions. Provenance must be supplied explicitly but its completeness
 is not validated; an empty mapping is not a claim of reproducibility. Do not include
 credentials or sensitive absolute paths.
 
+The Cp adapter records `xiong_convention: "xiong-2012-eq13"` when fitting or
+evaluating an `xiong` model. This denotes the correction in
+[pycalphad #752](https://github.com/pycalphad/pycalphad/pull/752); it is not a
+coefficient or a fit option. Preserve earlier bundles as historical evidence and
+use their recorded software for exact replay.
+
 ## Outcome rules
 
 | Supplied numerical evidence | Optimizer | Outcome |

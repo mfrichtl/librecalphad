@@ -390,7 +390,7 @@ def test_melt_replaces_solid_and_approaches_liquid_capacity(
 
 
 def _xiong_gibbs_heat_capacity(temperatures, beta, p, critical_temperature):
-    # Native pycalphad Xiong convention, not independent publication validation.
+    # Differentiate the corrected Xiong Gibbs branches independently of the fitter.
     temperature = se.Symbol("T")
     tau = temperature / critical_temperature
     denominator = 0.33471979 + 0.49649686 * (1 / p - 1)
@@ -398,15 +398,14 @@ def _xiong_gibbs_heat_capacity(temperatures, beta, p, critical_temperature):
         0.38438376 / (p * tau)
         + 0.63570895
         * (1 / p - 1)
-        * (tau**3 / 6 + tau**9 / 135 + tau**15 / 600)
-        + tau**21 / 1617
+        * (tau**3 / 6 + tau**9 / 135 + tau**15 / 600 + tau**21 / 1617)
     ) / denominator
     high_temperature_g = -(
         tau**-7 / 21 + tau**-21 / 630 + tau**-35 / 2975 + tau**-49 / 8232
     ) / denominator
     capacities = []
     for g in (low_temperature_g, high_temperature_g):
-        gibbs = hc.R * temperature * se.log(beta + 1) * g
+        gibbs = hc.R * temperature * se.log(1 + max(beta, 0)) * g
         capacities.append(-temperature * gibbs.diff(temperature, 2))
     return np.array(
         [
@@ -439,6 +438,8 @@ def xiong_data():
         ("Tn", 0.7, 0.25, 67),
         ("Tc", 0, 0.37, 1043),
         ("Tn", 0, 0.25, 67),
+        ("Tc", -0.5, 0.37, 1043),
+        ("Tn", -2, 0.25, 67),
     ],
 )
 def test_xiong_Cp_matches_gibbs_derivative(
