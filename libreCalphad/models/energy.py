@@ -18,7 +18,7 @@ import sympy as sp
 from tinydb import where
 import warnings
 
-R = 8.314472  # J/mol/K
+R = float(v.R)  # J/(mol K)
 N = 6.02214076e23
 P, T = se.symbols("P T")
 
@@ -351,7 +351,7 @@ def _holzapfel_gibbs(T_arr, thetaD, ret_expr=False):
     else:
         return (
             3
-            * v.R
+            * R
             * (
                 _holzapfel_enthalpy(T_arr, thetaD, ret_expr)
                 - v.T * _holzapfel_entropy(T_arr, thetaD, ret_expr)
@@ -911,7 +911,8 @@ def _acoustic_einstein_reference(block, offset):
     if not (a > 0 and 0 < b_k < c_k and k >= 0 and 0 <= weight <= 1 and 0 <= w <= 1):
         raise ValueError("Require positive ordered modes, nonnegative k, and weights in [0, 1].")
     a2 = a * a
-    amplitude = 24.943416 * 1000
+    three_r = 3 * R
+    amplitude = three_r * 1000
     if not (a2 > 0 and all(map(math.isfinite, (a2, 1 / a, c_k, amplitude * k)))):
         raise ValueError("Acoustic–Einstein scales must be representable.")
     if not isinstance(offset, Mapping) or set(offset) - {"HM", "SM"}:
@@ -931,7 +932,7 @@ def _acoustic_einstein_reference(block, offset):
     # significant digits; use that representation to preserve exact exponent keys.
     bt, ct = (float(format(-mode, ".15g")) for mode in (b_k, c_k))
     e = se.RealDouble(math.e)
-    optical = 24.943416 * v.T * (1-w) * (
+    optical = three_r * v.T * (1-w) * (
         weight*se.log(1.0-1.0*e**(bt*v.T**(-1.0))) +
         (1-weight)*se.log(1.0-1.0*e**(ct*v.T**(-1.0))))
     logpart = (se.log(1.0+x) - se.log(x2-x+1.0)/2.0)/3.0

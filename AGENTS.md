@@ -40,6 +40,10 @@
   Numerical models, expression builders, and fitting tests use explicit inputs.
   The `librecalphad-databases` repository owns live files, assessment drivers,
   native/registry writes, generation, integration, and their tests.
+- Use `float(pycalphad.variables.R)` for thermodynamic calculations and
+  model-derived prefactors, not a separate CODATA value. Keep scientific
+  imports deferred at the package/fitting boundary. Do not rescale explicit
+  caller coefficients or rewrite historical artifacts and installed references.
 - `librecalphad-refstates` imports `create_espei_custom_refstate_stable` from
   `libreCalphad.models.energy`. Preserve that import and its named coefficient,
   mask, native/Debye, and explicit infinite-bound conventions; see

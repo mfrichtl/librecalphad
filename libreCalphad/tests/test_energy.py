@@ -8,8 +8,11 @@ import symengine as se
 
 
 @pytest.mark.parametrize("scalar_type", [int, float, np.int64, np.float32, np.float64])
-@pytest.mark.parametrize("temperature,expected", [(0, 0), (300, 25.95741206200213)])
-def test_einstein_entropy_reference_value(scalar_type, temperature, expected):
+@pytest.mark.parametrize("temperature", [0, 300])
+def test_einstein_entropy_reference_value(scalar_type, temperature):
+    expected = 0 if temperature == 0 else (
+        3 * float(v.R) * (1 / np.expm1(1.) - np.log1p(-np.exp(-1.)))
+    )
     entropy = en._einstein_entropy(scalar_type(temperature), theta=300)
 
     assert np.isscalar(entropy)

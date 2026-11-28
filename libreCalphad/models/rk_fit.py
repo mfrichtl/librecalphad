@@ -10,7 +10,7 @@ from typing import List, Tuple, Dict, Optional, Union
 from pycalphad import Database, Model, equilibrium
 from pycalphad import variables as v
 
-R_J = 8.314462618  # J·mol‑1·K‑1
+R_J = float(v.R)  # J/(mol K)
 
 
 def ref_gibbs_energy(

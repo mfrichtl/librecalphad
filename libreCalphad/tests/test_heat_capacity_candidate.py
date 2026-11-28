@@ -10,6 +10,7 @@ from libreCalphad.fitting import fit_heat_capacity_candidate
 from libreCalphad.models import heat_capacity as hc
 import numpy as np
 import pandas as pd
+from pycalphad import variables as v
 import pytest
 from scipy.optimize import OptimizeResult
 
@@ -60,6 +61,7 @@ def test_candidate_matches_legacy_fit_and_preserves_inputs(data, fixed, espei_fo
     assert evaluation["status"] == "evaluated"
     assert result.provenance["caller"]["dataset_ids"] == ("synthetic",)
     assert result.provenance["normalization_basis"] == BASIS
+    assert result.provenance["gas_constant_J_per_mol_K"] == float(v.R)
     assert models == before_models
     if espei_format:
         assert data == before_data

@@ -222,6 +222,7 @@ def fit_heat_capacity_candidate(
         provenance={
             "caller": caller_metadata, "normalization_basis": normalization_basis,
             "backend": "libreCalphad.models.heat_capacity.fit_heat_capacity",
+            "gas_constant_J_per_mol_K": hc.R,
             "optimizer_backend": optimizer_backend,
             "model_configuration": model_configuration,
             "fitted_model_configuration": _model_snapshot(fitted),

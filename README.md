@@ -13,6 +13,15 @@ Use `.[espei]` for the activity-data loader and `.[propertyModels]` for optional
 property-model dependencies. From a source checkout, use `.[test]` and run
 `python -m pytest -q libreCalphad/tests`.
 
+## Gas constant
+
+Thermodynamic helpers use `pycalphad.variables.R` (8.3145 J/(mol·K)
+in pycalphad 0.11.2). New Cp candidates record the value used. This can
+change reevaluated curves or newly generated reference expressions compared
+with older LibreCalphad revisions. Numeric coefficients supplied by callers,
+saved candidates, installed databases, and registries are not rewritten;
+use the recorded software revisions to replay historical assessments.
+
 # Property Models
 A martensite-start temperature model for steels is currently available. It still needs much work, but is a good start for collaboration. See the README in it's folder or the notebook in the examples folder for more information.
 

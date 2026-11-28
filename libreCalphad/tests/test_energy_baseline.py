@@ -8,6 +8,7 @@ import sys
 
 import numpy as np
 import pandas as pd
+from pycalphad import variables as v
 import pytest
 import symengine as se
 import sympy as sp
@@ -173,7 +174,7 @@ def test_properties_against_independent_temperature_dependent_formula(expression
     if reverse:
         named = dict(reversed(list(named.items())))
     t = np.array([50., 300., 800., 1500., 2200.])
-    r = 8.314472
+    r = float(v.R)
     gap = 15000.-5.*t-t*np.log(t)+0.001*t*t
     population = np.exp(-np.logaddexp(0., gap/(r*t)))
     delta_h = 15000.+t-0.001*t*t
@@ -194,6 +195,7 @@ def test_properties_against_independent_temperature_dependent_formula(expression
                                    rtol=1e-11, atol=1e-12)
     assert result["temperature"] == t.tolist()
     assert result["coefficients"] == named
+    assert result["gas_constant"] == r
     assert result["scope"] == "two_state_contribution_only_not_total_phase_thermodynamics"
     json.dumps(result, allow_nan=False)
 
@@ -201,7 +203,7 @@ def test_properties_against_independent_temperature_dependent_formula(expression
 @pytest.mark.parametrize("gap", [0., 15000., -15000.])
 def test_constant_gap_and_zero_gap_entropy(gap):
     t = np.array([300., 1000.])
-    r = 8.314472
+    r = float(v.R)
     result = evaluate_twostate_baseline(t, expression=str(gap), coefficients={},
                                        normalization_basis=BASIS)["properties"]
     fraction = 1./(1.+np.exp(gap/(r*t)))

@@ -404,7 +404,8 @@ The adapter records:
 
 - `caller`: detached caller metadata, isolated so it cannot overwrite generated
   evidence. No completeness or privacy policy is inferred from this metadata.
-- `normalization_basis` and `backend` identification.
+- `normalization_basis`, `backend` identification, and
+  `gas_constant_J_per_mol_K` (sourced from `pycalphad.variables.R`).
 - `optimizer_backend`: the requested numerical routine, including all-fixed runs.
 - `model_configuration`: original model instructions, including initial values and
   bounds; `fitted_model_configuration`: the returned legacy configuration, with any

@@ -7,7 +7,7 @@ from pycalphad import Database, equilibrium, variables as v
 from scipy.optimize import curve_fit, minimize
 
 
-R = 8.314463  # J/mol K
+R = float(v.R)  # J/(mol K)
 
 
 def _convert_c_ratio(y_c: float) -> float:

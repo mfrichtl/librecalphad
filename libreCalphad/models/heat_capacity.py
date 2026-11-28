@@ -46,7 +46,7 @@ from tinydb import where
 import warnings
 import yaml
 
-R = 8.314472  # J/mol/K
+R = float(v.R)  # J/(mol K)
 N = 6.02214076e23
 P, T = se.symbols("P T")
 # Holzapfel parameters

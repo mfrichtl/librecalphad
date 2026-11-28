@@ -6,6 +6,12 @@ repository owns the broader unary reference-state export guide, registry/native
 split, and validation workflow. The LCRefState plugin still imports
 `create_espei_custom_refstate_stable` from this package.
 
+The builder uses `pycalphad.variables.R` for model-derived terms such as
+weighted and acoustic Einstein. It does not rescale caller-supplied
+symbolic Cp coefficients or affine offsets. Regenerating a registry model
+with current tools can differ from an expression generated with an older
+gas constant; use the recorded revision for historical replay.
+
 ## Named symbolic Cp-to-Gibbs binding
 
 `create_espei_custom_refstate_stable` passes symbolic Cp coefficients by name to

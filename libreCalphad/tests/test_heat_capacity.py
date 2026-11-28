@@ -4,6 +4,7 @@ from copy import deepcopy
 import libreCalphad.models.heat_capacity as hc
 import numpy as np
 import pandas as pd
+from pycalphad import variables as v
 import pytest
 import symengine as se
 
@@ -283,25 +284,27 @@ def test_fit_debye_rejects_invalid_parameters(debye_data, parameters, match):
         hc.fit_heat_capacity(debye_data, {"debye": parameters})
 
 
-def test_fit_einstein_Cp():
+def _synthetic_lattice_data(model):
     data_file = (
         impresources.files("libreCalphad.tests.test_heat_capacity_files")
-        / "test_einstein_data.json"
+        / f"test_{model}_data.json"
     )
-    with open(data_file, "r") as f:
-        test_data = [json.load(f)]
+    dataset = json.loads(data_file.read_text())
+    # The original synthetic lattice tables are proportional to R. Preserve
+    # the tabulated inputs and use their original normalization explicitly.
+    dataset["values"] = (np.asarray(dataset["values"]) * (float(v.R) / 8.314472)).tolist()
+    return [dataset]
+
+
+def test_fit_einstein_Cp():
+    test_data = _synthetic_lattice_data("einstein")
     model_dict = {"einstein": {"theta": [250, "fit"]}}
     fits, model_dict = hc.fit_heat_capacity(test_data, model_dict)
     assert np.isclose(model_dict["einstein"]["theta"][0], 300)
 
 
 def test_repeated_fit_does_not_change_input_models():
-    data_file = (
-        impresources.files("libreCalphad.tests.test_heat_capacity_files")
-        / "test_einstein_data.json"
-    )
-    with open(data_file, "r") as f:
-        test_data = [json.load(f)]
+    test_data = _synthetic_lattice_data("einstein")
     models = {"einstein": {"theta": [250, "fit"]}}
 
     _, first_fit = hc.fit_heat_capacity(test_data, models)
@@ -313,48 +316,28 @@ def test_repeated_fit_does_not_change_input_models():
 
 
 def test_fit_einstein_Cp_with_bounds():
-    data_file = (
-        impresources.files("libreCalphad.tests.test_heat_capacity_files")
-        / "test_einstein_data.json"
-    )
-    with open(data_file, "r") as f:
-        test_data = [json.load(f)]
+    test_data = _synthetic_lattice_data("einstein")
     model_dict = {"einstein": {"theta": [250, [200, 400], "fit"]}}
     fits, model_dict = hc.fit_heat_capacity(test_data, model_dict)
     assert np.isclose(model_dict["einstein"]["theta"][0], 300)
 
 
 def test_fix_einstein_Cp():
-    data_file = (
-        impresources.files("libreCalphad.tests.test_heat_capacity_files")
-        / "test_einstein_data.json"
-    )
-    with open(data_file, "r") as f:
-        test_data = [json.load(f)]
+    test_data = _synthetic_lattice_data("einstein")
     model_dict = {"einstein": {"theta": [300, "fix"]}}
     fits, model_dict = hc.fit_heat_capacity(test_data, model_dict)
     assert np.isclose(fits, 0, atol=1e-5)
 
 
 def test_fit_holzapfel_Cp():
-    data_file = (
-        impresources.files("libreCalphad.tests.test_heat_capacity_files")
-        / "test_holzapfel_data.json"
-    )
-    with open(data_file, "r") as f:
-        test_data = [json.load(f)]
+    test_data = _synthetic_lattice_data("holzapfel")
     model_dict = {"holzapfel": {"theta": [250, "fit"]}}
     fits, model_dict = hc.fit_heat_capacity(test_data, model_dict)
     assert np.isclose(model_dict["holzapfel"]["theta"][0], 300)
 
 
 def test_fix_holzapfel_Cp():
-    data_file = (
-        impresources.files("libreCalphad.tests.test_heat_capacity_files")
-        / "test_holzapfel_data.json"
-    )
-    with open(data_file, "r") as f:
-        test_data = [json.load(f)]
+    test_data = _synthetic_lattice_data("holzapfel")
     model_dict = {"holzapfel": {"theta": [300, "fix"]}}
     fits, model_dict = hc.fit_heat_capacity(test_data, model_dict)
     assert np.isclose(fits, 0, atol=1e-5)
@@ -570,12 +553,7 @@ def test_fit_symbolic_Cp_symengine_expression():
 
 
 def test_print_all_fixed_params():
-    data_file = (
-        impresources.files("libreCalphad.tests.test_heat_capacity_files")
-        / "test_einstein_data.json"
-    )
-    with open(data_file, "r") as f:
-        test_data = [json.load(f)]
+    test_data = _synthetic_lattice_data("einstein")
     model_dict = {"einstein": {"theta": [300, "fix"]}}
     fits, model_dict = hc.fit_heat_capacity(test_data, model_dict, verbose=True)
 
@@ -583,8 +561,8 @@ def test_print_all_fixed_params():
 def _twostate_gibbs_heat_capacity(temperatures, expression):
     # Independent reference: differentiate G=-R*T*log(1+exp(-delta_G/(R*T))).
     temperature = se.Symbol("T")
-    gibbs = -hc.R * temperature * se.log(
-        1 + se.exp(-expression / (hc.R * temperature))
+    gibbs = -v.R * temperature * se.log(
+        1 + se.exp(-expression / (v.R * temperature))
     )
     capacity = -temperature * gibbs.diff(temperature, 2)
     return np.array(
@@ -641,33 +619,22 @@ def test_twostate_Cp_parameter_substitution_matches_gibbs_derivative():
     np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-12)
 
 
-def test_twostate_fixture_matches_gibbs_derivative():
-    # Synthetic fixture: delta_G=15000-5*T-T*log(T), R=8.314472 J/mol/K.
-    # Values are -T*d2G/dT2 at the stored temperatures, not output from _twostate_Cp.
-    data_file = (
-        impresources.files("libreCalphad.tests.test_heat_capacity_files")
-        / "test_twostate_data.json"
-    )
-    with open(data_file, "r") as stream:
-        dataset = json.load(stream)
+@pytest.fixture
+def twostate_data():
+    # A synthetic Gibbs gap evaluated at the backend's gas constant,
+    # rather than tabulated Cp values tied to a previous constant.
+    temperatures = np.linspace(0., 1000., 50)
     T = se.Symbol("T")
-    expected = _twostate_gibbs_heat_capacity(
-        dataset["conditions"]["T"], 15000 - 5 * T - T * se.log(T)
+    cp = _twostate_gibbs_heat_capacity(
+        temperatures, 15000 - 5 * T - T * se.log(T)
     )
+    return [{
+        "output": "CPM", "conditions": {"T": temperatures.tolist()},
+        "values": [[cp.tolist()]], "reference": "synthetic two-state Gibbs derivative",
+    }]
 
-    np.testing.assert_allclose(
-        np.asarray(dataset["values"]).flatten(), expected, rtol=1e-12, atol=0
-    )
 
-
-def test_fix_twostate_Cp():
-    T = se.symbols("T")
-    data_file = (
-        impresources.files("libreCalphad.tests.test_heat_capacity_files")
-        / "test_twostate_data.json"
-    )
-    with open(data_file, "r") as f:
-        test_data = [json.load(f)]
+def test_fix_twostate_Cp(twostate_data):
     model_dict = {
         "two-state": {
             "expression": "a + b*T + c*T*log(T)",
@@ -676,18 +643,11 @@ def test_fix_twostate_Cp():
             "c": [-1, "fix"],
         }
     }
-    fits, model_dict = hc.fit_heat_capacity(test_data, model_dict)
+    fits, model_dict = hc.fit_heat_capacity(twostate_data, model_dict)
     assert np.isclose(fits, 0, atol=1e-7)
 
 
-def test_fit_twostate_Cp_no_bounds():
-    T = se.symbols("T")
-    data_file = (
-        impresources.files("libreCalphad.tests.test_heat_capacity_files")
-        / "test_twostate_data.json"
-    )
-    with open(data_file, "r") as f:
-        test_data = [json.load(f)]
+def test_fit_twostate_Cp_no_bounds(twostate_data):
     model_dict = {
         "two-state": {
             "expression": "a + b*T + c*T*log(T)",
@@ -696,21 +656,14 @@ def test_fit_twostate_Cp_no_bounds():
             "c": [-2, "fit"],
         }
     }
-    fits, model_dict = hc.fit_heat_capacity(test_data, model_dict)
+    fits, model_dict = hc.fit_heat_capacity(twostate_data, model_dict)
     assert np.isclose(model_dict["two-state"]["a"][0], 15000, atol=1e-4)
     assert np.isclose(model_dict["two-state"]["b"][0], -5, atol=1e-4)
     assert np.isclose(model_dict["two-state"]["c"][0], -1, atol=1e-4)
     assert np.isclose(fits.fun, 0, atol=1e-6)
 
 
-def test_fit_twostate_Cp_with_bounds():
-    T = se.symbols("T")
-    data_file = (
-        impresources.files("libreCalphad.tests.test_heat_capacity_files")
-        / "test_twostate_data.json"
-    )
-    with open(data_file, "r") as f:
-        test_data = [json.load(f)]
+def test_fit_twostate_Cp_with_bounds(twostate_data):
     model_dict = {
         "two-state": {
             "expression": "a + b*T + c*T*log(T)",
@@ -719,7 +672,7 @@ def test_fit_twostate_Cp_with_bounds():
             "c": [-2, [-5, 5], "fit"],
         }
     }
-    fits, model_dict = hc.fit_heat_capacity(test_data, model_dict)
+    fits, model_dict = hc.fit_heat_capacity(twostate_data, model_dict)
     assert np.isclose(model_dict["two-state"]["a"][0], 15000, atol=1e-4)
     assert np.isclose(model_dict["two-state"]["b"][0], -5, atol=1e-4)
     assert np.isclose(model_dict["two-state"]["c"][0], -1, atol=1e-4)

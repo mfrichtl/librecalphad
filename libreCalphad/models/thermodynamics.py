@@ -1,9 +1,10 @@
 import numpy as np
 import pandas as pd
+from pycalphad import variables as v
 from scipy.optimize import curve_fit
 from tinydb import Query
 
-R = 8.314462
+R = float(v.R)  # J/(mol K)
 
 
 def calculate_energy_from_activity(
