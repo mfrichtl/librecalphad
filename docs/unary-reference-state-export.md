@@ -12,6 +12,25 @@ symbolic Cp coefficients or affine offsets. Regenerating a registry model
 with current tools can differ from an expression generated with an older
 gas constant; use the recorded revision for historical replay.
 
+## Monatomic partition-function reference
+
+The `monatomic_partition` recipe accepts aligned `theta_K` (strictly increasing
+level temperatures starting at zero) and `degeneracy` (positive integers), plus
+positive `T_ref_K`. Its only optional companion block is `offset`, with named
+`HM` and `SM` coefficient sequences. It returns per-mole-of-atoms Gibbs energy:
+
+```text
+Z(T) = sum_i g_i exp(-theta_i/T)
+G(T) = (5R/2) T [1 - ln(T/T_ref)] - RT ln Z(T) + delta_H - T delta_S
+```
+
+Here `theta_i`, `T`, and `T_ref` are in K; `g_i` is dimensionless; `delta_H` is
+J/mol and `delta_S` is J/(mol·K). Use positive temperatures; the technical
+LCRefState XML window [0, 10000 K) does not establish validity outside the
+assessment's reviewed range. The builder uses fixed inputs, fits nothing,
+assigns no standard pressure, and adds no pressure dependence, native terms,
+or clusters. The assessment must declare the reference convention of its offsets.
+
 ## Named symbolic Cp-to-Gibbs binding
 
 `create_espei_custom_refstate_stable` passes symbolic Cp coefficients by name to

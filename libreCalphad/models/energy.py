@@ -948,6 +948,50 @@ def _acoustic_einstein_reference(block, offset):
     )
 
 
+def _monatomic_partition_reference(block, offset):
+    """Build ideal monatomic translational and discrete electronic Gibbs energy."""
+    if not isinstance(block, Mapping) or set(block) != {"theta_K", "degeneracy", "T_ref_K"}:
+        raise ValueError("Monatomic partition export requires theta_K, degeneracy, and T_ref_K.")
+
+    def finite(value):
+        return (isinstance(value, Real) and not isinstance(value, (bool, np.bool_))
+                and math.isfinite(value))
+
+    theta, g, tref = (block[key] for key in ("theta_K", "degeneracy", "T_ref_K"))
+    if (not isinstance(theta, (tuple, list)) or not isinstance(g, (tuple, list))
+            or not theta or len(theta) != len(g)):
+        raise ValueError("Monatomic partition levels and degeneracies must be aligned sequences.")
+    if (not all(finite(t) for t in theta) or theta[0] != 0
+            or any(left >= right for left, right in zip(theta, theta[1:]))):
+        raise ValueError("Monatomic partition levels must be finite and ordered from zero.")
+    if not all(finite(n) and n > 0 and n == int(n) for n in g):
+        raise ValueError("Monatomic partition degeneracies must be positive integers.")
+    if not finite(tref) or tref <= 0:
+        raise ValueError("Monatomic partition T_ref_K must be positive and finite.")
+    if not isinstance(offset, Mapping) or set(offset) - {"HM", "SM"}:
+        raise ValueError("Monatomic partition offsets must be named HM and SM.")
+    if any(not isinstance(values, (tuple, list)) or not values or not finite(values[0])
+           for values in offset.values()):
+        raise ValueError("Monatomic partition offsets require finite value sequences.")
+    h = float(offset.get("HM", [0.])[0])
+    s = float(offset.get("SM", [0.])[0])
+
+    # Use the numeric exponential base and exponent representation carried by XML.
+    e = se.RealDouble(math.e)
+    z = float(g[0]) + sum(
+        float(n) * e**(float(format(-level, ".15g")) * v.T**(-1.0))
+        for level, n in zip(theta[1:], g[1:])
+    )
+    gibbs = (
+        2.5 * R * v.T * (1.0 + math.log(tref) - se.log(v.T))
+        - R * v.T * se.log(z) + h - s * v.T
+    )
+    return se.Piecewise(
+        (gibbs, se.And(v.T >= 0.0, v.T < 10000.0)),
+        (0, True),
+    )
+
+
 def create_espei_custom_refstate_stable(model_dict):
     """
     This function generates the endmember lattice stabilities based on the heat capacity fitting data.
@@ -972,9 +1016,18 @@ def create_espei_custom_refstate_stable(model_dict):
     the real analytic crossover contribution over the same positive-T window.
     ``acoustic_einstein`` integrates the fixed acoustic–Einstein Cp recipe
     separately, with only an optional affine offset.
+    ``monatomic_partition`` builds ideal monatomic translational and electronic
+    Gibbs energy with an optional affine offset. It does not model pressure or
+    assemble a vapor with multiple species.
 
     TODO: Incorporate Holzapfel approximation into pycalphad.
     """
+    if "monatomic_partition" in model_dict:
+        if set(model_dict) - {"monatomic_partition", "offset"}:
+            raise ValueError("Monatomic partition export allows only an optional affine offset.")
+        return _monatomic_partition_reference(
+            model_dict["monatomic_partition"], model_dict.get("offset", {}),
+        )
     if "debye" in model_dict:
         raise NotImplementedError(
             "Debye Gibbs reference-state export is not implemented for pycalphad. "
