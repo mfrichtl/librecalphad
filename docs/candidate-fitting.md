@@ -463,11 +463,19 @@ run_directory = save_candidate(candidate, "review-runs/cp-001")
 ```
 
 `save_candidate(candidate, output_directory, *, temperature_breaks=(100., 300.,
-1000., 2000.), bound_proximity_fraction=0.01)` returns the directory as a `Path`.
+1000., 2000.), bound_proximity_fraction=0.01, prediction_breaks=())` returns the
+directory as a `Path`.
 It does **not** fit/re-fit, reconstruct expressions, reevaluate a model, discover
 plugins, update assessment inputs, or promote the candidate. It works for converged,
 non-converged, all-fixed, and invalid candidates. These controls affect reporting,
 not the fitting objective, parameters, or acceptance.
+
+For a known jump, pass its temperature in `prediction_breaks`, for example
+`prediction_breaks=(tc,)` for a fitted Xiong term. These finite, increasing
+breaks split only the plotted prediction line, leaving a row at the exact
+boundary on the lower-temperature branch. They are recorded in
+`diagnostics.json` and are separate from the residual bins in
+`temperature_breaks`. No temperatures or predictions are inferred.
 
 Each new directory contains:
 

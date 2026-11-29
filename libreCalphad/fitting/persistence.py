@@ -275,6 +275,7 @@ def save_candidate(
     *,
     temperature_breaks: tuple[float, ...] = DEFAULT_TEMPERATURE_BREAKS,
     bound_proximity_fraction: float = 0.01,
+    prediction_breaks: tuple[float, ...] = (),
 ) -> Path:
     """Save a candidate, diagnostics, Markdown/standalone HTML, and plots.
 
@@ -282,10 +283,13 @@ def save_candidate(
     and symlinks. Failures retain a .incomplete marker and any written evidence;
     never delete or overwrite a failed run to retry. A complete bundle requires
     manifest.json AND absence of .incomplete. This is not assessment promotion.
+    Supply prediction_breaks for known discontinuities; exact boundary rows
+    belong to the lower branch. Breaks do not affect metrics or optimization.
     """
     diagnostics = build_fit_diagnostics(
         candidate, temperature_breaks=temperature_breaks,
         bound_proximity_fraction=bound_proximity_fraction,
+        prediction_breaks=prediction_breaks,
     )
     snapshot = candidate.to_dict()
     # Validate snapshots before claiming a destination. Even invalid numerical fits

@@ -1,5 +1,7 @@
 """Headless plots of supplied fit evidence; no model reconstruction or evaluation."""
 
+from bisect import bisect_left
+from itertools import groupby
 from pathlib import Path
 
 from libreCalphad.fitting.diagnostics import _finite
@@ -37,14 +39,20 @@ def _scatter(ax, points, x, y, colors, *, relative_percent=False):
     ax.grid(alpha=0.2)
 
 
-def _prediction_line(ax, points):
+def _prediction_line(ax, points, breaks=()):
     usable = sorted(
         (p for p in points if _finite(p["temperature"]) and _finite(p["predicted"])),
         key=lambda p: p["temperature"],
     )
     if usable:
-        ax.plot([p["temperature"] for p in usable], [p["predicted"] for p in usable],
-                color="black", linewidth=1, label="Predictions at objective rows")
+        groups = groupby(usable, key=lambda p: bisect_left(breaks, p["temperature"]))
+        for index, (_, group) in enumerate(groups):
+            branch = list(group)
+            ax.plot(
+                [p["temperature"] for p in branch], [p["predicted"] for p in branch],
+                color="black", linewidth=1, marker="_" if len(branch) == 1 and breaks else None,
+                label="Predictions at objective rows" if index == 0 else None,
+            )
     else:
         ax.text(0.5, 0.85, "Predictions unavailable", ha="center",
                 transform=ax.transAxes)
@@ -93,7 +101,7 @@ def render_fit_plots(diagnostics: dict, directory: Path) -> list[str]:
              f"Low-temperature detail: T ≤ {cutoff:g} K"),
         ):
             _scatter(ax, selected, "temperature", "observed", colors)
-            _prediction_line(ax, selected)
+            _prediction_line(ax, selected, diagnostics.get("prediction_breaks", ()))
             ax.set(title=label, xlabel="Temperature (K)",
                    ylabel="Cp (declared measurement basis)")
             if ax.get_legend_handles_labels()[0]:

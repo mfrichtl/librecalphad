@@ -113,6 +113,33 @@ def test_goodness_of_fit_is_descriptive_and_separates_synthetic_data(candidate):
     json.dumps(report, allow_nan=False)
 
 
+def test_saved_prediction_break_splits_line_without_changing_metrics(
+    candidate, tmp_path, monkeypatch,
+):
+    from matplotlib.axes import Axes
+
+    branches = []
+    plot = Axes.plot
+
+    def record(axis, *args, **kwargs):
+        if kwargs.get("color") == "black" and kwargs.get("linewidth") == 1:
+            branches.append(tuple(args[0]))
+        return plot(axis, *args, **kwargs)
+
+    monkeypatch.setattr(Axes, "plot", record)
+    bundle = save_candidate(candidate, tmp_path / "jump", prediction_breaks=(100.,))
+    diagnostics = json.loads((bundle / "diagnostics.json").read_text())
+    assert diagnostics.pop("prediction_breaks") == [100.]
+    assert diagnostics == build_fit_diagnostics(candidate)
+    assert branches == [(0., 50., 100.), (500., 1900.), (0., 50., 100.)]
+
+
+@pytest.mark.parametrize("breaks", [(float("nan"),), (200., 100.), (100., 100.)])
+def test_prediction_breaks_require_finite_increasing_values(candidate, breaks):
+    with pytest.raises(ValueError, match="prediction_breaks"):
+        build_fit_diagnostics(candidate, prediction_breaks=breaks)
+
+
 def test_reference_and_temperature_contributions_expose_low_temperature_errors(
     candidate
 ):

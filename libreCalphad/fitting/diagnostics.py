@@ -229,16 +229,24 @@ def build_fit_diagnostics(
     *,
     temperature_breaks: Sequence[float] = DEFAULT_TEMPERATURE_BREAKS,
     bound_proximity_fraction: float = 0.01,
+    prediction_breaks: Sequence[float] = (),
 ) -> dict[str, object]:
     """Describe supplied Cp objective rows; do not fit, reevaluate, or approve.
 
     Errors use predicted minus observed. Relative errors exclude observed zeros;
     their hard-constraint contributions are reported separately. Statistics are
     unweighted in-sample descriptions, not uncertainty or independent validation.
+    Optional prediction-line breaks put an exact boundary row on the lower branch.
     """
     if not isinstance(candidate, CandidateFit):
         raise TypeError("candidate must be a CandidateFit.")
     _validate_options(temperature_breaks, bound_proximity_fraction)
+    if (
+        not isinstance(prediction_breaks, (list, tuple))
+        or any(not _finite(value) for value in prediction_breaks)
+        or any(a >= b for a, b in zip(prediction_breaks, prediction_breaks[1:]))
+    ):
+        raise ValueError("prediction_breaks must be a finite increasing list or tuple.")
     snapshot = candidate.to_dict()
     points, issue = _points(candidate, snapshot)
     experimental = [point for point in points if not point["synthetic"]]
@@ -343,6 +351,7 @@ def build_fit_diagnostics(
             "Exclude observed zeros; count hard constraints separately."
         ),
         "temperature_breaks": list(temperature_breaks),
+        **({"prediction_breaks": list(prediction_breaks)} if prediction_breaks else {}),
         "bound_proximity_fraction": bound_proximity_fraction,
         "scopes": scopes, "by_reference": by_reference,
         "by_temperature": by_temperature, "unbinned": unbinned,
