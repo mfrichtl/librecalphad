@@ -157,6 +157,23 @@ definitions are retained as expression text, not evaluated as coefficient values
 Expression-valued offsets and other nonnumeric coefficients are rejected explicitly.
 Expressions must be trusted inputs, as in the existing symbolic fitter.
 
+### Cp model selection
+
+Before fitting, record the physical basis for the selected model and for each
+contribution in the assessment's model-selection document. Name the
+phase/endmember, the mechanism each term represents, and the evidence that
+supports using that form over the intended temperature range. Distinguish
+physics-based terms from effective approximations and state the limits of the
+approximation. Explain why relevant alternatives were not selected.
+
+Lower residuals and optimizer convergence can help compare physically defensible
+models, but neither justifies a model or term on its own. Leave unsupported
+models or terms out by default. If the rationale or range of applicability is
+ambiguous, or an unsupported term seems necessary, ask the user before
+proceeding. This is an assessment requirement, not a check performed by the
+fitting adapter. The selection document does not replace the equation in the
+fit report.
+
 ### Symbolic Cp coefficient binding
 
 For models whose name contains `symbolic`, fitting, candidate predictions, and
@@ -504,13 +521,16 @@ assembled from the same supplied diagnostics and saved plots, without fitting,
 reconstructing models, reevaluating predictions, or changing candidate status.
 Unavailable evidence retains explicit placeholders in either format.
 
-Every fitting or model-review report must show the equations used, not just
-parameter names, plots, or a link to code. Include the objective and weights
-when used, and identify which parameters were fitted or fixed. Define the
-symbols, units, and applicable ranges even for all-fixed evaluations, and state
-when no optimization was performed. If the generic bundle report does not show
-the model equations, include them in a separate assessment report rather than
-modifying the completed bundle.
+Every fitting report must include the exact selected fitting equation in the
+report itself, including any piecewise branches or masks actually used. Fitting
+and model-review reports must also show the equations for all-fixed, baseline,
+corrected, and exported curves where applicable. Parameter names, plots, and
+links to code or to the selection document are not substitutes. Define the
+symbols, units, applicable ranges, and which parameters were fitted or fixed.
+Include the objective and weights when used, and state when no optimization was
+performed. If the generic bundle summaries do not show the model equations,
+provide a separate assessment report with the equations; do not treat the
+generic summaries alone as the fitting report or modify a completed bundle.
 
 Completed older bundles are immutable: do not add HTML to them or rewrite their
 manifests. To review an existing candidate in HTML, create a separate report-only
