@@ -73,6 +73,9 @@
 
 ## Testing Guidelines
 
+- Do not run LibreCalphad repository tests for work limited to data ingestion
+  in `ESPEI-datasets`. Validate the records in that independent repository
+  using its own workflow.
 - Create or update appropriate unit tests for each code change.
 - Tests should cover the requested behavior and relevant error cases.
 - Review affected tests whenever a workflow or API changes. Remove tests, fixtures, and one-off plans for explicitly retired behavior; consolidate genuinely duplicate coverage and update documentation/links in the same change. Record the retirement reason or the retained replacement coverage in the change summary.
