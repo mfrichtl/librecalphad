@@ -480,12 +480,17 @@ run_directory = save_candidate(candidate, "review-runs/cp-001")
 ```
 
 `save_candidate(candidate, output_directory, *, temperature_breaks=(100., 300.,
-1000., 2000.), bound_proximity_fraction=0.01, prediction_breaks=())` returns the
+1000., 2000.), bound_proximity_fraction=0.01, prediction_breaks=(),
+model_equations=None)` returns the
 directory as a `Path`.
 It does **not** fit/re-fit, reconstruct expressions, reevaluate a model, discover
 plugins, update assessment inputs, or promote the candidate. It works for converged,
 non-converged, all-fixed, and invalid candidates. These controls affect reporting,
 not the fitting objective, parameters, or acceptance.
+
+Pass the assessment equation and its symbols, units, fixed/fitted values,
+ranges, and objective as plain text in `model_equations` to include them in
+both reports. The candidate snapshot is unchanged.
 
 For a known jump, pass its temperature in `prediction_breaks`, for example
 `prediction_breaks=(tc,)` for a fitted Xiong term. These finite, increasing

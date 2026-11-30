@@ -79,13 +79,18 @@ def _display(value):
     return f"{value:.6g}" if isinstance(value, (int, float)) else str(value)
 
 
-def _report(diagnostics):
+def _report(diagnostics, model_equations=None):
     lines = [
         "# Unapproved candidate-fit report", "",
         f"Candidate outcome: **{diagnostics['outcome']}**.",
         f"Numerically valid: **{diagnostics['numerically_valid']}**.",
         "Bundle completion is not convergence, acceptance, or export approval.",
         "", f"Normalization declaration: {diagnostics['normalization_basis']}",
+    ]
+    if model_equations is not None:
+        lines += ["", "## Model equations", "",
+                  *("    " + line if line else "" for line in model_equations.splitlines())]
+    lines += [
         "", "## Optimizer", "",
         "```json", json.dumps(diagnostics["optimizer"], indent=2, allow_nan=False),
         "```",
@@ -146,7 +151,7 @@ def _report(diagnostics):
     return "\n".join(lines)
 
 
-def _report_html(diagnostics: dict, plot_bytes: dict[str, bytes]) -> str:
+def _report_html(diagnostics: dict, plot_bytes: dict[str, bytes], model_equations=None) -> str:
     """Render supplied diagnostics and PNGs only; no model evaluation or I/O."""
     def show(value):
         return html.escape(str(_display(value)))
@@ -179,6 +184,10 @@ def _report_html(diagnostics: dict, plot_bytes: dict[str, bytes]) -> str:
         f'<p>Candidate outcome: <strong>{show(diagnostics["outcome"])}</strong>.</p>',
         '<p>Numerically valid: ' + html.escape(str(diagnostics["numerically_valid"])) + '.</p>',
         f'<p>Normalization declaration: {show(diagnostics["normalization_basis"])}</p>',
+    ]
+    if model_equations is not None:
+        parts.append("<h2>Model equations</h2><pre>" + html.escape(model_equations) + "</pre>")
+    parts += [
         '<h2>Optimizer</h2><pre>'
         + html.escape(json.dumps(diagnostics["optimizer"], indent=2, allow_nan=False))
         + '</pre>',
@@ -276,6 +285,7 @@ def save_candidate(
     temperature_breaks: tuple[float, ...] = DEFAULT_TEMPERATURE_BREAKS,
     bound_proximity_fraction: float = 0.01,
     prediction_breaks: tuple[float, ...] = (),
+    model_equations: str | None = None,
 ) -> Path:
     """Save a candidate, diagnostics, Markdown/standalone HTML, and plots.
 
@@ -285,7 +295,13 @@ def save_candidate(
     manifest.json AND absence of .incomplete. This is not assessment promotion.
     Supply prediction_breaks for known discontinuities; exact boundary rows
     belong to the lower branch. Breaks do not affect metrics or optimization.
+    Supply model_equations as plain text to include the assessment's equations
+    and their conventions in both reports. It does not change the candidate.
     """
+    if model_equations is not None and (
+        not isinstance(model_equations, str) or not model_equations.strip()
+    ):
+        raise ValueError("model_equations must be nonempty plain text or None.")
     diagnostics = build_fit_diagnostics(
         candidate, temperature_breaks=temperature_breaks,
         bound_proximity_fraction=bound_proximity_fraction,
@@ -307,12 +323,13 @@ def save_candidate(
     write_json_atomic(directory / "provenance.json", snapshot["provenance"],
                       indent=2, allow_nan=False)
     _write_residuals(directory / "residuals.csv", diagnostics["points"])
-    (directory / "report.md").write_text(_report(diagnostics), encoding="utf-8")
+    (directory / "report.md").write_text(_report(diagnostics, model_equations), encoding="utf-8")
     from libreCalphad.fitting.plots import render_fit_plots
 
     plots = render_fit_plots(diagnostics, directory / "plots")
     (directory / "report.html").write_text(
-        _report_html(diagnostics, {name: (directory / name).read_bytes() for name in plots}),
+        _report_html(diagnostics, {name: (directory / name).read_bytes() for name in plots},
+                     model_equations),
         encoding="utf-8",
     )
     names = [

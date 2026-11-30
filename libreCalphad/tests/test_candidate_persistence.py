@@ -391,6 +391,18 @@ def test_html_report_escapes_dynamic_text(candidate, tmp_path):
                for _, attrs in parsed.elements)
 
 
+def test_candidate_model_equations_are_literal_in_both_reports(candidate, tmp_path):
+    equations = "Cp = a*T for 0 < T < 6000 K\n<a> & no optimizer"
+    output = save_candidate(candidate, tmp_path / "equations", model_equations=equations)
+    markdown = (output / "report.md").read_text(encoding="utf-8")
+    assert "## Model equations" in markdown
+    assert "\n".join("    " + line for line in equations.splitlines()) in markdown
+    parsed = _HTMLReport((output / "report.html").read_text(encoding="utf-8"))
+    assert "Model equations" in parsed.text and equations in parsed.text
+    assert "a" not in [tag for tag, _ in parsed.elements]
+    assert persistence.load_candidate_snapshot(output) == candidate.to_dict()
+
+
 def test_html_report_retains_failed_nonfinite_and_partial_evidence(candidate, tmp_path):
     candidate = replace(
         candidate, objective_value=float("inf"),
