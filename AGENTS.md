@@ -96,6 +96,14 @@
 
 ## Repository instructions for coding agents
 
+- As the primary agent, delegate applicable work by default without waiting for
+  an explicit request: use `local-explorer` for codebase exploration,
+  `local-coder` for implementation and bug fixes, `local-tester` for testing
+  and failure investigation, and `local-docs` for documentation. These agents
+  use `ollama/qwen3.8:27b-64k`. If the relevant agent or model is unavailable,
+  do the work directly. Give each subagent a clear scope and enough context;
+  subagents do their assigned work directly and report back. The primary
+  agent reviews and integrates the results and makes any required commits.
 - After each completed change to this repository, create a git commit containing that change before reporting completion. If a request involves multiple related edits, commit them together once they have been verified.
 - Before committing, inspect `git status`, `git diff`, and recent commits. Stage only files belonging to the change; leave unrelated or pre-existing work untouched.
 - Run checks appropriate to the change and use a concise commit message consistent with repository history. If checks or a commit fail, report the blocker rather than claiming the change is complete.
