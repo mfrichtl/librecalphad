@@ -99,8 +99,11 @@
 - As the primary agent, delegate applicable work by default without waiting for
   an explicit request: use `local-explorer` for codebase exploration,
   `local-coder` for implementation and bug fixes, `local-tester` for testing
-  and failure investigation, and `local-docs` for documentation. These agents
-  use `ollama/qwen3.8:27b-64k`. If the relevant agent or model is unavailable,
+  and failure investigation (running tests and analyzing their results),
+  `local-debugger` for reproducing issues and isolating scoped root causes,
+  `local-reviewer` for reviewing diffs for correctness, regressions, and
+  missing coverage, and `local-docs` for documentation. These agents use
+  `ollama/qwen3.8:27b-64k`. If the relevant agent or model is unavailable,
   do the work directly. Give each subagent a clear scope and enough context;
   subagents do their assigned work directly and report back. The primary
   agent reviews and integrates the results and makes any required commits.
