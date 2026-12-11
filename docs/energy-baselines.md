@@ -70,3 +70,64 @@ Neither function fits, reads/writes files, discovers plugins, or changes inputs.
 Imports are lightweight; scientific dependencies load only on invocation.
 The separate `librecalphad-databases` repository owns LCRefState/native generation,
 melting and XML review, and offset-trial orchestration.
+
+## Linear molar-volume contribution for energy fits
+
+`libreCalphad.models.energy.volume_gibbs(molar_volume)` builds the symbolic
+contribution used by pycalphad's nonmagnetic, incompressible volume model:
+
+\[
+\begin{aligned}
+\Delta G_V &= (P-P_r)V_r(T), & P_r &= 101325\ \mathrm{Pa},\\
+\Delta S_V &= -(P-P_r)\,V_r'(T),\\
+\Delta H_V &= (P-P_r)[V_r(T)-T V_r'(T)],\\
+\Delta C_{p,V} &= -T(P-P_r)\,V_r''(T).
+\end{aligned}
+\]
+
+Supply \(V_r\) as a positive constant or a trusted expression of \(T\) in
+K with coefficients and composition already substituted. Pressure \(P\)
+is absolute in Pa. Derivatives are at fixed pressure and composition.
+For a native `V0`/`VA` model, compute \(V_r=V_0\exp(VA(T))\) on the same
+molar basis as the energies. For example, divide a formula-unit `V0`
+by the number of occupied atoms per formula unit to obtain an atom-basis
+volume at an explicit endmember. The helper does not normalize \(V_r\).
+With volume in \(\mathrm{m^3/mol}\), \(G,H\) are in J/mol and
+\(S,C_p\) in J/(mol K) on that same basis. All corrections are zero at
+\(P_r\); for constant \(V_r\), only \(G,H\) change off-reference. Use
+this approximation within the range of the supplied volume model and
+where compression can be neglected.
+
+For the affine offset fitter, supply the fixed volume and a `pressure`
+on each observation row. Each `predicted` value must already be on the
+declared reference and molar basis and exclude the volume work:
+
+```python
+from libreCalphad.fitting.offsets import fit_thermochemical_offsets
+
+# Synthetic example, amounts are per mole of atoms.
+review = fit_thermochemical_offsets(
+    [
+        {"output": "HM", "temperature": 1600.0, "pressure": 2e6,
+         "observed": 25300.0, "predicted": 25000.0},
+        {"output": "SM", "temperature": 1600.0, "pressure": 2e6,
+         "observed": 65.2, "predicted": 65.0},
+    ],
+    scales={"HM": 1000.0, "SM": 1.0},
+    reference_convention="fixed enthalpy zero and absolute entropy",
+    normalization_basis="per mole of atoms",
+    molar_volume="7e-6*exp(5e-5*T)",
+)
+```
+
+The fit minimizes the same weighted squared residuals after adding the
+fixed volume contribution to each baseline prediction. `DH`/`DS` use
+the difference of the corresponding contributions at the two
+temperatures and the **same row pressure**, with zero affine-offset
+sensitivity. Evidence records the original prediction, pressure,
+added contribution, and symbolic Gibbs term. Volume-only evaluation
+does not optimize anything; the fitter optimizes only \(\Delta H,\Delta S\).
+Omitting `molar_volume` retains the supplied predictions, including ones
+already evaluated with native pycalphad volume terms. Do not include the
+fitting-only expression in a reference-state export alongside native
+volume parameters. The helper adds no magnetic volume or compressibility.

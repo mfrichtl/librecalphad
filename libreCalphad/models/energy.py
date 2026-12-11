@@ -21,6 +21,7 @@ import warnings
 R = float(v.R)  # J/(mol K)
 N = 6.02214076e23
 P, T = se.symbols("P T")
+VOLUME_REFERENCE_PRESSURE = 101325.0
 
 
 def calculate_offset(xdata, ydata, order=0):
@@ -87,6 +88,32 @@ def calculate_transition_energies(
     }
     min_fits = minimize(_min_energy_difference, x0=100, args=min_args)
     return min_fits
+
+
+def volume_gibbs(molar_volume):
+    """Return the linear volume contribution to Gibbs energy, in J/mol.
+
+    Supply a positive reference-pressure molar volume in m³/mol: a scalar
+    or trusted symbolic expression of T in K with coefficients already bound.
+    Its molar basis is preserved. P is in Pa and the reference is 101325 Pa.
+    The expression describes nonmagnetic pressure work at fixed composition
+    without compression. Use it only with a baseline lacking this contribution.
+    """
+    volume = sp.sympify(molar_volume)
+    if not isinstance(volume, sp.Expr):
+        raise ValueError("Molar volume must be a scalar or a temperature expression.")
+    symbols = volume.free_symbols
+    if len(symbols) > 1 or any(str(symbol) != "T" for symbol in symbols):
+        raise ValueError("Molar volume may depend only on T; bind other symbols first.")
+    if not symbols:
+        try:
+            value = float(volume)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("Molar volume must be positive and finite.") from exc
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError("Molar volume must be positive and finite.")
+    volume = volume.xreplace({symbol: sp.Symbol("T") for symbol in symbols})
+    return se.sympify(volume) * (v.P - VOLUME_REFERENCE_PRESSURE)
 
 
 def _offset_gibbs(T_arr=0, HM=0, SM=0, ret_expr=False):

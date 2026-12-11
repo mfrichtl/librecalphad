@@ -1,10 +1,54 @@
 import libreCalphad.models.energy as en
 import libreCalphad.models.heat_capacity as hc
 import numpy as np
-from pycalphad import variables as v
+from pycalphad import Database, calculate, variables as v
 import pytest
 from scipy.integrate import quad
 import symengine as se
+import sympy as sp
+
+
+@pytest.mark.parametrize("site_ratio", [1, 3])
+def test_volume_gibbs_matches_native_energy_and_thermal_derivatives(site_ratio):
+    # A unary phase on one site and an Fe3C line compound on four occupied sites.
+    sites = "1 1" if site_ratio == 1 else "2 3 1"
+    constituents = "FE" if site_ratio == 1 else "FE:C"
+    components = ["FE"] if site_ratio == 1 else ["FE", "C"]
+    atoms = 1 if site_ratio == 1 else 4
+    v0 = atoms * 7.5e-6
+    database = Database(f"""
+        ELEMENT FE BCC_A2 55.845 0 0 !
+        ELEMENT C GRAPHITE 12.011 0 0 !
+        TYPE_DEFINITION % SEQ * !
+        PHASE TEST % {sites} !
+        CONSTITUENT TEST :{constituents}: !
+        PARAMETER G(TEST,{constituents};0) 298.15 0; 3000 N !
+        PARAMETER V0(TEST,{constituents};0) 298.15 {v0:.15g}; 3000 N !
+        PARAMETER VA(TEST,{constituents};0) 298.15 5E-5*T; 3000 N !
+    """)
+    temperature = sp.Symbol("T", positive=True)
+    gibbs = en.volume_gibbs(v0 / atoms * sp.exp(5e-5 * temperature))
+    entropy = -gibbs.diff(v.T)
+    properties = {
+        "GM": gibbs,
+        "HM": gibbs + v.T*entropy,
+        "SM": entropy,
+        "CPM": -v.T*gibbs.diff(v.T, 2),
+        "VM": gibbs.diff(v.P),
+    }
+    for t, p in [(450., 90000.), (850., 101325.), (1200., 2e7)]:
+        for output, expression in properties.items():
+            native = calculate(database, components, "TEST", T=t, P=p, output=output)
+            value = float(expression.subs({v.T: t, v.P: p}))
+            assert value == pytest.approx(native[output].values.item(), rel=1e-10, abs=1e-13)
+            if p == 101325. and output != "VM":
+                assert value == 0.
+
+
+@pytest.mark.parametrize("volume", [0., -1e-5, np.inf, np.nan, True, "1e-6 + P", "a*T"])
+def test_volume_gibbs_rejects_invalid_or_unbound_volume(volume):
+    with pytest.raises(ValueError, match="[Mm]olar volume"):
+        en.volume_gibbs(volume)
 
 
 @pytest.mark.parametrize("scalar_type", [int, float, np.int64, np.float32, np.float64])
