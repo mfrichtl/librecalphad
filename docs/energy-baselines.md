@@ -32,13 +32,15 @@ are rejected, never dropped. No phase, reference mapping, or compound normalizat
 is inferred.
 
 The required boolean `reset_offsets` makes resetting explicit. With `True`, present
-`offset.HM`/`enthalpy`, `offset.SM`/`entropy`, `HM_increment`, `SM_increment`, and
-`melt.solid_enthalpy`/`solid_entropy` become zero; `offset_resets` records their
+`offset.HM`/`enthalpy`, `offset.SM`/`entropy`, `HM_increment`, and `SM_increment`
+become zero; `offset_resets` records their
 previous and new values. Duplicate aliases and malformed increment values are
 rejected. Missing optional terms are not inserted. With `False`, their saved values
-are retained. Neither choice changes the saved named Cp coefficients. Zero melt
-constants are placeholders for later continuity recalculation, not a completed
-total-energy baseline. The returned models are configuration objects: infinite
+are retained. Neither choice changes the saved named Cp coefficients. For
+[Chen–Sundman `melt`](candidate-fitting.md#chen-sundman-solid-continuation),
+preparation keeps and verifies the derived `A`, `B`, `C` from the candidate.
+The Gibbs builder determines the continuity constants. The returned models are
+configuration objects: infinite
 temperature bounds remain numeric, not strict-JSON evidence tags.
 
 Numerically invalid candidates are rejected. A valid but non-converged candidate

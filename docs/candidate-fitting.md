@@ -383,7 +383,7 @@ remains the backend's solver-coordinate metric, not a recomputed physical-coordi
 metric or an acceptance threshold. Verbose output displays the normalized dimensionless
 norm. Nelder–Mead's scalar `fun`, return format, settings, and default path are unchanged.
 
-This is a **local** solver: moving magnetic/melting branches can remain nonsmooth,
+This is a **local** solver: moving magnetic or other fitted branch boundaries can remain nonsmooth,
 and convergence does not establish adequate coverage, identifiability, physical
 validity, thermodynamic export parity, or acceptance. No superiority or default
 change is claimed before the separately reviewed comparative benchmark.
@@ -401,15 +401,9 @@ unscaled/scaled Nelder–Mead and scaled TRF comparisons on caller-declared case
   helpers. Predictions are evaluated using returned **named coefficient values**,
   not reconstructed from optimizer-vector indices or `variable_values` caches.
   This is numerical reuse, not independent thermodynamic validation.
-- Predictions correspond to the **exact objective rows**, including legacy
-  synthetic melt targets, rather than a separate validation grid. Rows are sorted
-  by temperature before preprocessing. Melt preprocessing uses the **initial**
-  `T_melt` cutoff, even when that parameter is later optimized. The eleven appended
-  targets include the duplicated final point. These choices are recorded, not fixed
-  by this step; they should be reviewed separately before changing the objective.
-- The supplied `liquid_Cp` still causes the backend to fix the melt constant to
-  `liquid_Cp - 3*R` when a lattice model is present (otherwise `liquid_Cp`). The
-  initial and returned configurations both remain available for inspection.
+- Predictions correspond to the **exact objective rows**, sorted by temperature.
+  For `melt` these are only the caller-selected solid observations at or below
+  the fixed join. The high-temperature anchor is a post-fit constraint.
 - Symbolic Cp coefficients are name-bound as described above. Helper-level
   numerical sanitization (such as `nan_to_num` in some model functions) is
   unchanged. Finite predictions do not prove that intermediate calculations were
@@ -420,6 +414,80 @@ unscaled/scaled Nelder–Mead and scaled TRF comparisons on caller-declared case
   and that decision is explicit in provenance. Nonfinite evaluated predictions are
   retained. Backend/configuration exceptions propagate; they are not disguised as
   successful fits or automatically retried with different settings.
+
+### Chen–Sundman solid continuation
+
+`melt` implements the metastable continuation of the same solid phase in
+[Chen and Sundman (2001)](https://doi.org/10.1007/s11669-001-0027-9),
+Eqs. (4)–(5). Supply a fixed positive join `T_melt`, a fixed finite anchor
+`T_high > T_melt`, and the total liquid reference `liquid_Cp` at `T_high` in
+the same molar basis as the solid data. For example, a model block is:
+
+```python
+models = {
+    "einstein": {"theta": [420., "fix"]},
+    "symbolic_excess": {
+        "expression": "a*T + b*T**4",
+        "a": [0.006, "fit"],
+        "b": [2e-12, "fix"],
+        "temp_bounds": [0., 1000.],
+    },
+    "melt": {
+        "T_melt": [1000., "fix"],
+        "T_high": [2400., "fix"],
+        "liquid_Cp": [46., "fix"],
+    },
+}
+```
+
+Here the temperatures and Einstein temperature are in K, `liquid_Cp` is in
+J/(mol·K), and `a` and `b` are in J/(mol·K²) and J/(mol·K⁵), respectively.
+The numbers illustrate the instructions; use reviewed inputs for an assessment.
+The optimizer uses the same relative residual norm on the retained solid rows:
+
+$$
+\left\|\mathbf r\right\|_2,\qquad
+r_i=\frac{C_p(T_i)-C_{p,i}^{\mathrm{obs}}}{C_{p,i}^{\mathrm{obs}}}
+\quad (C_{p,i}^{\mathrm{obs}}\ne0,\ T_i\le T_m).
+$$
+
+Rows have equal weight; observed zero remains an exact zero constraint.
+If every solid coefficient is fixed, no optimization is performed. The
+continuation adds no synthetic targets or optimized coefficients.
+
+Let \(F(T)\) be the replaceable symbolic part of the solid \(C_p\), and
+\(P(T)\) the persistent Einstein, Xiong and/or equal-degeneracy two-state
+contributions. The two-state expression is a Gibbs difference. The model
+uses \(P+F\) below the join and \(P+q\) above it:
+
+$$
+q(T) = A + B(T_m/T)^6 + C(T_m/T)^{12}.
+$$
+
+$$
+q(T_m)=F(T_m^-),\qquad
+q'(T_m)=F'(T_m^-),\qquad
+q(T_h)=C_p^{\mathrm{liq}}(T_h)-P(T_h).
+$$
+
+\(A,B,C\) have units of heat capacity. They are derived from the returned
+solid fit, recorded as named fixed values, and verified for fixed evaluation
+and Gibbs export. At the exact join both branches agree to numerical precision;
+the objective uses the solid branch and fixed prediction uses the upper branch
+as in XML. `melt_continuation` provenance records the constraints, derived
+values, and residuals. It is separate from the objective evidence.
+
+Use smooth analytic symbolic terms (arithmetic, powers, `exp` and `log`)
+and optional affine offsets. An active Xiong transition at the join is
+unsupported. `bcm`, `linear`, numerical Debye, and Holzapfel cannot be
+combined with `melt`. See the [Gibbs export rules](unary-reference-state-export.md#chen-sundman-gibbs-export)
+for the native window and mask requirements.
+
+Old recipes with fitted `T_melt`, lower-case `a`, `b`, `c`, or legacy
+`solid_enthalpy`/`solid_entropy` are rejected. Fit inputs cannot specify
+`A`, `B`, `C`. Historical bundles remain evidence for the code revision
+that produced them. This model neither blends below the join nor imposes
+solid–liquid equilibrium or latent heat.
 
 ### Adapter provenance
 
@@ -444,6 +512,10 @@ The adapter records:
   `evaluation.model_evaluations` separately counts this named-coefficient prediction
   review (one, or zero when skipped because coefficients are nonfinite).
 - `optimizer_settings`: method and explicit options, or null for all-fixed runs.
+- `melt_continuation`, for a `melt` recipe: join and high-anchor inputs, the
+  derived \(A,B,C\), the replacement value and slope at the join, retained
+  Cp at the anchor, and residuals for the three constraints. A nonfinite solid
+  optimizer result records why derivation was skipped.
 - `optimizer_evidence`, only for a performed least-squares run: native reported cost,
   aligned residual vector, optimality with its solver-coordinate basis, reported
   Jacobian evaluation count (or null), and the objective-conversion convention.
@@ -641,8 +713,8 @@ guess observations or row alignment from arbitrary candidate provenance.
   distinguish outside, at/near lower/upper, and interior. Fixed parameters, missing
   bounds, unbounded bounds, and unavailable configuration remain `not_checked`.
   Backend-default/effective optimizer bounds are not recorded by the adapter, so
-  they are **not inferred or claimed checked**. Requested-fit parameters that the
-  backend fixed, such as a melt constant derived from `liquid_Cp`, are flagged.
+  they are **not inferred or claimed checked**. The report still recognizes
+  requested-fit parameters fixed by the backend in historical bundles.
 - **Objective comparison:** reported, adapter-recomputed, and diagnostic-recomputed
   norms are retained separately. Numerical differences are evidence, not an automatic
   acceptance policy. No optimizer outcome or objective value is silently rewritten.

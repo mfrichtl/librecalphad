@@ -386,54 +386,11 @@ def _holzapfel_gibbs(T_arr, thetaD, ret_expr=False):
         )
 
 
-def _melt_gibbs(
-    T_arr=0,
-    T_melt=0,
-    a=0,
-    b=0,
-    c=0,
-    solid_enthalpy=0,
-    solid_entropy=0,
-    ret_expr=False,
-    **kwargs,
-):
-    if isinstance(T_arr, (int, float)) and not ret_expr:
-        if T_arr <= T_melt:
-            ret_arr = 0
-        else:
-            ret_arr = (
-                solid_enthalpy
-                - solid_entropy * T_arr
-                + a * T_arr * (1 - np.log(T_arr))
-                - b / 30 * T_arr**-5
-                - c / 132 * T_arr**-11
-            )
-    elif not ret_expr:
-        ret_arr = np.array([])
-        for temp in T_arr:
-            if temp <= T_melt:
-                gibbs = 0
-            else:
-                gibbs = (
-                    solid_enthalpy
-                    - solid_entropy * temp
-                    + a * temp * (1 - np.log(temp))
-                    - b / 30 * temp**-5
-                    - c / 132 * temp**-11
-                )
-            ret_arr = np.append(ret_arr, gibbs)
-    else:
-        if T_arr <= T_melt:
-            ret_arr = 0
-        else:
-            ret_arr = (
-                solid_enthalpy
-                - solid_entropy * v.T
-                + a * v.T * (1 - se.log(v.T))
-                - b / 30 * v.T**-5
-                - c / 132 * v.T**-11
-            )
-    return ret_arr
+def _melt_gibbs(T_melt, A, B, C):
+    """Chen–Sundman Eq. (5) without its affine integration constants."""
+    return (A * v.T - A * v.T * se.log(v.T)
+            - B / 30 * (T_melt**6) * v.T**-5
+            - C / 132 * (T_melt**12) * v.T**-11)
 
 
 def _linear_enthalpy(T_arr, alpha, T_melt, ret_expr):
@@ -987,9 +944,9 @@ def create_espei_custom_refstate_stable(model_dict):
     and does not need to be explicitly included in the expression.
 
     Below melting, the custom reference state supplies the remaining Gibbs contributions.
-    Above melting, it retains the built-in solid terms and replaces the other solid
-    heat-capacity contributions with the melt expression, matching Gibbs energy and
-    entropy at T_melt.
+    Above the Chen–Sundman join it replaces the symbolic solid Cp terms,
+    matching enthalpy and entropy at T_melt. Native THETA, Xiong and GD
+    terms must be supplied separately and are retained on both branches.
     Currently, for the best accuracy you should fit it using the Einstein model instead of Holzapfel.
 
     Symbolic Cp terms use named coefficient sequence values, not optimizer indices
@@ -1009,6 +966,32 @@ def create_espei_custom_refstate_stable(model_dict):
 
     TODO: Incorporate Holzapfel approximation into pycalphad.
     """
+    melt = None
+    if "melt" in model_dict:
+        from libreCalphad.models.heat_capacity import (
+            _derive_melt_continuation, _melt_fixed_value,
+        )
+
+        # The detached registry can carry the anchor contribution as a scalar
+        # when the entire Gibbs difference is stored only in the native GD.
+        block = model_dict["melt"]
+        native_gd_Cp = 0.
+        if isinstance(block, Mapping) and "native_GD_Cp_at_T_high" in block:
+            if "two-state" in model_dict or not {"A", "B", "C"} <= block.keys():
+                raise ValueError("A native-only GD anchor requires frozen A/B/C and no two-state block.")
+            native_gd_Cp = _melt_fixed_value(block, "native_GD_Cp_at_T_high")
+            model_dict = {**model_dict, "melt": {
+                key: value for key, value in block.items() if key != "native_GD_Cp_at_T_high"
+            }}
+        melt = _derive_melt_continuation(model_dict, native_gd_Cp_at_T_high=native_gd_Cp)
+        if melt["T_high"] >= 10000:
+            raise ValueError("melt Gibbs export requires T_high below the 10000 K native window.")
+        for name, values in model_dict.get("offset", {}).items():
+            if name in ("HM", "SM", "enthalpy", "entropy") and (
+                not isinstance(values, (list, tuple, np.ndarray)) or len(values) == 0
+                or not isinstance(values[0], Real) or not math.isfinite(values[0])
+            ):
+                raise ValueError("melt Gibbs export requires finite affine offsets.")
     if "monatomic_partition" in model_dict:
         if set(model_dict) - {"monatomic_partition", "offset"}:
             raise ValueError("Monatomic partition export allows only an optional affine offset.")
@@ -1066,16 +1049,6 @@ def create_espei_custom_refstate_stable(model_dict):
         if "T_melt" in list(model_dict["linear"].keys()):
             if model_dict["linear"]["T_melt"][0] not in critical_temperatures:
                 critical_temperatures.append(model_dict["linear"]["T_melt"][0])
-    if "melt" in list(model_dict.keys()):
-        melt_kwargs = {"ret_expr": True}
-        for kwarg, value in model_dict["melt"].items():
-            melt_kwargs[kwarg] = value[0]
-        T_melt = model_dict["melt"]["T_melt"][0]
-        for param in ["solid_enthalpy", "solid_entropy"]:
-            if param in list(model_dict["melt"].keys()):
-                melt_kwargs[param] = model_dict["melt"][param][0]
-        if T_melt not in critical_temperatures:
-            critical_temperatures.append(T_melt)
     if "offset" in list(model_dict.keys()):
         offset_kwargs = {"ret_expr": True}
         for kwarg, value in model_dict["offset"].items():
@@ -1102,10 +1075,15 @@ def create_espei_custom_refstate_stable(model_dict):
                 raise ValueError(f"{symbolic_model}.{name} requires a value sequence.")
             coefficients[name] = values[0]
         _symbolic_gibbs_bindings(symbols, None, coefficients)
-        bounds = symbolic_dict.get("temp_bounds")
+        bounds = symbolic_dict.get("temp_bounds", (0, np.inf) if melt else None)
         if bounds is None or len(bounds) != 2:
             raise ValueError(
                 f"{symbolic_model} requires two explicit temperature bounds."
+            )
+        if melt and any(0 < bound < melt["T_melt"] for bound in bounds):
+            raise ValueError(
+                f"{symbolic_model} has a solid-branch boundary inside (0, T_melt); "
+                "melt Gibbs export cannot preserve its exact Cp mask in XML."
             )
         symbolic_terms.append((expression, coefficients, bounds))
         for temp in bounds:
@@ -1115,36 +1093,17 @@ def create_espei_custom_refstate_stable(model_dict):
     # A user-supplied 10000 K endpoint already closes the last interval.
     # Adding another endpoint can leave an empty Piecewise branch when one is
     # stored as an integer and the other as a float.
-    if 10000.0 not in critical_temperatures:
+    if melt:
+        T_melt = melt["T_melt"]
+        critical_temperatures = [temp for temp in critical_temperatures if 0 <= temp < T_melt]
+        critical_temperatures.append(T_melt)
+    elif 10000.0 not in critical_temperatures:
         critical_temperatures.append(10000.0)
 
     critical_temperatures.sort()
 
     res = []
-    solid_expr = se.Integer(0)
     for i in range(1, len(critical_temperatures)):
-        if "melt" in model_dict and critical_temperatures[i - 1] >= T_melt:
-            melt_kwargs["T_arr"] = T_melt + 1
-            melt_expr = _melt_gibbs(**melt_kwargs)
-            melt_correction = melt_expr - melt_expr.subs({v.T: T_melt})
-            melt_correction -= melt_expr.diff(v.T).subs({v.T: T_melt}) * (
-                v.T - T_melt
-            )
-            this_res = (
-                solid_expr.subs({v.T: T_melt})
-                + solid_expr.diff(v.T).subs({v.T: T_melt}) * (v.T - T_melt)
-                + melt_correction
-            )
-            res.append(
-                (
-                    this_res,
-                    se.And(
-                        v.T >= critical_temperatures[i - 1],
-                        v.T < critical_temperatures[i],
-                    ),
-                )
-            )
-            continue
         # Don't need to include  Xiong parameters because pycalphad includes the Xiong model in its calculations
         this_res = 0
         lower = critical_temperatures[i - 1]
@@ -1161,10 +1120,6 @@ def create_espei_custom_refstate_stable(model_dict):
             linear_kwargs["T_arr"] = critical_temperatures[i] - 1.0
             linear_expr = _linear_gibbs(**linear_kwargs)
             this_res = this_res + linear_expr
-        if "melt" in list(model_dict.keys()):
-            melt_kwargs["T_arr"] = critical_temperatures[i] - 1.0
-            melt_expr = _melt_gibbs(**melt_kwargs)
-            this_res = this_res + melt_expr
         if "offset" in list(model_dict.keys()):
             offset_kwargs["T_arr"] = critical_temperatures[i] - 1.0
             offset_expr = _offset_gibbs(**offset_kwargs)
@@ -1172,7 +1127,7 @@ def create_espei_custom_refstate_stable(model_dict):
 
         for expression, coefficients, bounds in symbolic_terms:
             symbolic_expr = _symbolic_gibbs(
-                critical_temperatures[i] - 1.0,
+                critical_temperatures[i] if melt else critical_temperatures[i] - 1.0,
                 Cp_expression=expression,
                 coefficients=coefficients,
                 temp_bounds=bounds,
@@ -1180,20 +1135,27 @@ def create_espei_custom_refstate_stable(model_dict):
             )
             this_res = this_res + symbolic_expr
         if this_res != 0:
-            if "melt" in model_dict and critical_temperatures[i] == T_melt:
-                solid_expr = this_res
-            res.append(
-                tuple(
-                    (
-                        this_res,
-                        se.And(
-                            v.T > lower if positive_weighted_branch and lower == 0
-                            else v.T >= lower,
-                            v.T < critical_temperatures[i],
-                        ),
-                    ),
-                )
-            )
+            res.append((
+                this_res,
+                se.And(
+                    v.T > lower if positive_weighted_branch and lower == 0
+                    else v.T >= lower,
+                    v.T < critical_temperatures[i],
+                ),
+            ))
+    if melt:
+        # Match the integrated solid branch's G and dG/dT. Native terms
+        # are present on both sides and do not enter these affine constants.
+        above = _melt_gibbs(T_melt, **melt["coefficients"])
+        difference = se.sympify(this_res) - above
+        anchor_G = difference.subs({v.T: T_melt})
+        anchor_slope = difference.diff(v.T).subs({v.T: T_melt})
+        if not all(math.isfinite(float(value)) for value in (anchor_G, anchor_slope)):
+            raise ValueError("melt could not match finite solid enthalpy and entropy.")
+        res.append((
+            above + (anchor_G - anchor_slope * T_melt) + anchor_slope * v.T,
+            se.And(v.T >= T_melt, v.T < 10000.0),
+        ))
     res.append((0, True))
 
     sympy_expr = se.Piecewise(*res)

@@ -124,8 +124,11 @@ def test_confounded_starts_rejected_before_fitting(inputs, monkeypatch, change):
 
 
 def test_changed_melt_rows_are_not_compared(monkeypatch):
-    model = {"melt": {"T_melt": [1000., "fit"], "liquid_Cp": [46., "fix"],
-                       "a": [19., "fit"], "b": [0., "fix"], "c": [0., "fix"]}}
+    model = {
+        "einstein": {"theta": [300., "fit"]},
+        "melt": {"T_melt": [1000., "fix"], "T_high": [4000., "fix"],
+                 "liquid_Cp": [46., "fix"]},
+    }
     other = deepcopy(model)
     other["melt"]["T_melt"][0] = 1100.
     monkeypatch.setattr(benchmark, "fit_heat_capacity_candidate",
@@ -134,7 +137,7 @@ def test_changed_melt_rows_are_not_compared(monkeypatch):
         benchmark_heat_capacity_fits(
             pd.DataFrame({"temperature": [500., 1050.], "Cp": [30., 40.]}),
             {"one": model, "two": other}, normalization_basis="test",
-            parameter_scales={"melt": {"T_melt": 1000.}},
+            parameter_scales={"einstein": {"theta": 300.}},
         )
 
 

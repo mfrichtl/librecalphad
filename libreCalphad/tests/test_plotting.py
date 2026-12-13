@@ -20,44 +20,6 @@ def load_datasets(paths):
     return datasets
 
 
-@pytest.mark.parametrize(
-    "lattice_model,lattice_function",
-    [("holzapfel", hc._holzapfel_debye_Cp), ("debye", hc._debye_Cp)],
-)
-def test_plot_melt_combined_curve_replaces_solid_regardless_of_model_order(
-    lattice_model, lattice_function
-):
-    models = {
-        "melt": {
-            "T_melt": [1000, "fix"],
-            "a": [46 - 3 * hc.R, "fix"],
-            "b": [0, "fix"],
-            "c": [0, "fix"],
-        },
-        lattice_model: {"theta": [300, "fix"]},
-    }
-    dataset = [
-        {
-            "conditions": {"T": [500, 1500]},
-            "values": [25, 46],
-            "reference": "test",
-        }
-    ]
-    fig, ax = lcplt.plot_heat_capacity_from_models(models, dataset)
-    combined = [line for line in ax.lines if len(line.get_xdata()) == 1000][-1]
-    temps = np.asarray(combined.get_xdata())
-    capacities = np.asarray(combined.get_ydata())
-    assert np.allclose(
-        capacities[temps > 1000],
-        lattice_function(temps[temps > 1000], 300) + 46 - 3 * hc.R,
-    )
-    assert np.allclose(
-        capacities[temps <= 1000],
-        lattice_function(temps[temps <= 1000], 300),
-    )
-    mp.pyplot.close(fig)
-
-
 def test_plot_fitted_debye_heat_capacity():
     temperatures = [50.0, 300.0, 1500.0]
     capacities = hc.R * np.array(

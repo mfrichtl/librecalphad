@@ -22,6 +22,7 @@ Notes: Assuming alpha == tau in [1]
 """
 
 from collections import OrderedDict
+from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 from numbers import Real
@@ -50,6 +51,9 @@ R = float(v.R)  # J/(mol K)
 N = 6.02214076e23
 P, T = se.symbols("P T")
 _XIONG_CONVENTION = "xiong-2012-eq13"
+_MELT_INPUTS = ("T_melt", "T_high", "liquid_Cp")
+_MELT_COEFFICIENTS = ("A", "B", "C")
+_MELT_PERSISTENT = ("einstein", "xiong", "two-state")
 # Holzapfel parameters
 w0 = 5.657e-2
 w1 = 3.911e-2
@@ -187,24 +191,22 @@ def _twostate_Cp(
         parameters=kwargs,
     )
 
-    def _calc_twostate_Cp(temp, dE):
-        dH = -(T**2) * (dE / T).diff(T)
-        chi = se.exp(-dE / (R * T)) / (1 + se.exp(-dE / (R * T)))
-        twostate_Cp = (
-            chi * dH.diff(T)
-            + R
-            * (dH / (R * T)) ** 2
-            * se.exp(-dE / (R * T))
-            / (1 + se.exp(-dE / (R * T))) ** 2
-        )
-        return np.float64(twostate_Cp.subs(T, temp))
-
+    twostate_Cp = _twostate_capacity_expression(expression)
     temperatures = np.asarray(T_arr, dtype=float)
     ret_arr = np.array(
-        [_calc_twostate_Cp(float(temp), expression) for temp in temperatures.flat]
+        [np.float64(twostate_Cp.subs(T, float(temp))) for temp in temperatures.flat]
     ).reshape(temperatures.shape)
     ret_arr = np.nan_to_num(ret_arr)
     return ret_arr.item() if temperatures.ndim == 0 else ret_arr
+
+
+def _twostate_capacity_expression(gap):
+    dH = -(T**2) * (gap / T).diff(T)
+    population_ratio = se.exp(-gap / (R * T))
+    return (
+        population_ratio / (1 + population_ratio) * dH.diff(T)
+        + R * (dH / (R * T)) ** 2 * population_ratio / (1 + population_ratio) ** 2
+    )
 
 
 def _holzapfel_debye_Cp(T_arr=0, thetaD=0):
@@ -231,22 +233,10 @@ def _holzapfel_debye_Cp(T_arr=0, thetaD=0):
     return ret_arr
 
 
-def _melt_Cp(T_arr=0, T_melt=0, a=0, b=0, c=0, **kwargs):
-    # following the approach of Chen and Sundman (2001)
-    if isinstance(T_arr, (int, float)):
-        if T_arr <= T_melt:
-            ret_arr = 0
-        else:
-            ret_arr = a + b * T_arr**-6 + c * T_arr**-12
-    else:
-        ret_arr = np.array([])
-        for temp in T_arr:
-            if temp <= T_melt:
-                Cp = 0
-            else:
-                Cp = a + b * temp**-6 + c * temp**-12
-            ret_arr = np.append(ret_arr, Cp)
-    return ret_arr
+def _melt_Cp(temperatures, T_melt, A, B, C):
+    """Evaluate the replacement on its upper branch, including its join limit."""
+    ratio = (T_melt / temperatures) ** 6
+    return A + ratio * (B + ratio * C)
 
 
 def _linear_Cp(T_arr=0, alpha=0, T_melt=0):
@@ -452,7 +442,6 @@ def _evaluate_heat_capacity(x, arg_dict):
         theta_list = models["debye"]["theta"]
         theta = x[theta_list[-1]] if "fit" in theta_list else theta_list[0]
         model_Cp += _debye_Cp(T_arr=temperature_array, theta=theta)
-    persistent_Cp = model_Cp.copy()
     for symbolic_key in [key for key in list(models.keys()) if "symbolic" in key]:
         symbolic_dict = models[symbolic_key]
         model_params = {
@@ -499,7 +488,6 @@ def _evaluate_heat_capacity(x, arg_dict):
             T_arr=temperature_array, beta=beta, p=structure_factor, Tc=critical_temp
         )
         model_Cp += magnetic_Cp
-        persistent_Cp += magnetic_Cp
     if "bcm" in list(models.keys()):
         bcm_dict = models["bcm"]
         model_params = {}
@@ -534,40 +522,193 @@ def _evaluate_heat_capacity(x, arg_dict):
                 model_params[param] = param_list[0]
         model_Cp += _linear_Cp(T_arr=temperature_array, **model_params)
 
-    if "melt" in list(models.keys()):
-        # Now add the high-temp heat capacity model
-        melt_dict = models["melt"]
-        model_params = {}
-        for param in ["T_melt", "a", "b", "c"]:
-            param_list = melt_dict[param]
-            if "fit" in param_list:
-                idx = param_list[-1]
-                model_params[param] = x[idx]
-            else:
-                model_params[param] = param_list[0]
-        melt_mask = temperature_array > model_params["T_melt"]
-        model_Cp[melt_mask] = persistent_Cp[melt_mask] + _melt_Cp(
-            T_arr=temperature_array[melt_mask], **model_params
-        )
     return model_Cp
+
+
+def _melt_fixed_value(block, name):
+    instruction = block.get(name)
+    if (not isinstance(instruction, (tuple, list)) or len(instruction) != 2
+            or instruction[1] != "fix" or isinstance(instruction[0], (bool, np.bool_))
+            or not isinstance(instruction[0], Real) or not np.isfinite(instruction[0])):
+        raise ValueError(f"melt.{name} requires [finite value, 'fix'].")
+    return float(instruction[0])
+
+
+def _melt_expression(expression, model_name):
+    expression = sp.sympify(expression)
+    if (not isinstance(expression, sp.Expr) or expression.has(sp.Piecewise)
+            or any(node.func not in (sp.exp, sp.log)
+                   for node in expression.atoms(sp.Function))):
+        raise ValueError(f"{model_name} with melt requires a smooth analytic expression.")
+    return expression
+
+
+def _melt_inputs(models, *, fitting=False):
+    block = models["melt"]
+    allowed = set(_MELT_INPUTS if fitting else (*_MELT_INPUTS, *_MELT_COEFFICIENTS))
+    if not isinstance(block, Mapping) or set(block) - allowed:
+        raise ValueError(
+            "melt requires fixed T_melt, T_high, and liquid_Cp; A/B/C are derived. "
+            "Legacy a/b/c and melt reference offsets are unsupported."
+        )
+    T_melt, T_high, liquid_Cp = (_melt_fixed_value(block, name) for name in _MELT_INPUTS)
+    if not 0 < T_melt < T_high:
+        raise ValueError("melt requires 0 < T_melt < T_high.")
+    for name, model in models.items():
+        if name.startswith("symbolic"):
+            bounds = model.get("temp_bounds", (0, np.inf))
+            if (not isinstance(bounds, (list, tuple, np.ndarray))
+                    or np.ndim(bounds) != 1 or len(bounds) != 2
+                    or any(not isinstance(bound, Real) or isinstance(bound, (bool, np.bool_))
+                           for bound in bounds)
+                    or not bounds[0] < bounds[1]):
+                raise ValueError(f"{name} with melt requires ordered temperature bounds.")
+            _melt_expression(model["expression"], name)
+        elif name == "two-state":
+            _melt_expression(model["expression"], name)
+        elif name not in ("melt", "offset", "einstein", "xiong"):
+            raise ValueError(f"{name} is unsupported with the Chen–Sundman melt model.")
+    return T_melt, T_high, liquid_Cp
+
+
+def _finite_melt_expression_value(expression, symbol, temperature, label):
+    try:
+        value = float(expression.subs({symbol: temperature}))
+    except (TypeError, ValueError, RuntimeError, OverflowError) as exc:
+        raise ValueError(f"{label} is undefined at {temperature:g} K.") from exc
+    if not np.isfinite(value):
+        raise ValueError(f"{label} is nonfinite at {temperature:g} K.")
+    return value
+
+
+def _derive_melt_continuation(models, *, native_gd_Cp_at_T_high=0.):
+    """Solve and verify Chen–Sundman using the named values in a solid recipe."""
+    T_melt, T_high, liquid_Cp = _melt_inputs(models)
+    replaced_Cp = 0.
+    replaced_slope = 0.
+    temperature = sp.Symbol("T", positive=True)
+    for name, model in models.items():
+        if not name.startswith("symbolic"):
+            continue
+        lower, upper = model.get("temp_bounds", (0, np.inf))
+        if lower < T_melt <= upper:
+            expression = _melt_expression(model["expression"], name)
+            symbols = _symbolic_coefficient_symbols(expression)
+            if missing := sorted(str(symbol) for symbol in symbols if str(symbol) not in model):
+                raise ValueError(f"{name} requires named coefficients: {missing}.")
+            substitutions = {
+                symbol: model[str(symbol)][0] for symbol in symbols
+            }
+            substitutions.update({
+                symbol: temperature for symbol in expression.free_symbols
+                if str(symbol) == "T"
+            })
+            bound = _melt_expression(expression.xreplace(substitutions), name)
+            replaced_Cp += _finite_melt_expression_value(bound, temperature, T_melt, name)
+            replaced_slope += _finite_melt_expression_value(
+                bound.diff(temperature), temperature, T_melt, f"{name} Cp slope",
+            )
+
+    # Smooth persistent terms cancel from both matching equations at T_melt.
+    # At T_high subtract their actual finite-temperature Cp, not a lattice limit.
+    persistent_Cp_high = 0.
+    if "einstein" in models:
+        theta = models["einstein"]["theta"][0]
+        if not np.isfinite(theta) or theta <= 0:
+            raise ValueError("Einstein theta with melt must be finite and positive.")
+        persistent_Cp_high += _einstein_Cp(T_high, theta)
+    if "xiong" in models:
+        xiong = models["xiong"]
+        critical = xiong["Tc" if "Tc" in xiong else "Tn"][0]
+        beta, p = xiong["beta"][0], xiong["p"][0]
+        if beta > 0 and critical == T_melt:
+            raise ValueError("The active Xiong transition cannot coincide with T_melt.")
+        if not np.all(np.isfinite([beta, p, critical])) or not 0 < p <= 1:
+            raise ValueError("Xiong with melt requires finite values and 0 < p <= 1.")
+        persistent_Cp_high += _xiong_Cp(T_high, beta=beta, p=p, Tc=critical)
+    two_state_Cp_high = native_gd_Cp_at_T_high
+    if "two-state" in models:
+        two_state = models["two-state"]
+        gap = _bind_twostate_expression(two_state["expression"], parameters=two_state)
+        capacity = _twostate_capacity_expression(gap)
+        _finite_melt_expression_value(capacity, T, T_melt, "Two-state Cp")
+        _finite_melt_expression_value(capacity.diff(T), T, T_melt, "Two-state Cp slope")
+        two_state_Cp_high = _finite_melt_expression_value(
+            capacity, T, T_high, "Two-state Cp",
+        )
+    persistent_Cp_high += two_state_Cp_high
+    replacement_high = liquid_Cp - persistent_Cp_high
+    # Solve in the shifted variable x-1, where x=(T_melt/T)^6. The value
+    # and slope at x=1 fix the constant and linear terms of this quadratic.
+    delta = (T_melt / T_high) ** 6 - 1
+    if delta == 0:
+        raise ValueError("melt.T_high is numerically indistinguishable from T_melt.")
+    linear = -(T_melt / 6) * replaced_slope
+    C = (replacement_high - replaced_Cp - linear * delta) / delta**2
+    B = linear - 2 * C
+    A = replaced_Cp - linear + C
+    derived = dict(zip(_MELT_COEFFICIENTS, map(float, (A, B, C))))
+    block = models["melt"]
+    supplied = set(block) & set(_MELT_COEFFICIENTS)
+    if supplied:
+        if supplied != set(_MELT_COEFFICIENTS) or any(
+            not np.isclose(_melt_fixed_value(block, name), derived[name], rtol=1e-12, atol=1e-12)
+            for name in _MELT_COEFFICIENTS
+        ):
+            raise ValueError("melt.A/B/C must match the derived solid continuation.")
+        derived = {name: _melt_fixed_value(block, name) for name in _MELT_COEFFICIENTS}
+        A, B, C = derived.values()
+
+    join_Cp = _melt_Cp(T_melt, T_melt, A, B, C)
+    join_slope = -6 * (B + 2 * C) / T_melt
+    Cp_high = persistent_Cp_high + _melt_Cp(T_high, T_melt, A, B, C)
+    if not np.allclose(
+        [join_Cp, join_slope, Cp_high], [replaced_Cp, replaced_slope, liquid_Cp],
+        rtol=1e-10, atol=1e-10,
+    ):
+        raise ValueError("melt constraints cannot be met with finite, resolved coefficients.")
+    return {
+        "status": "derived",
+        "T_melt": T_melt, "T_high": T_high, "liquid_Cp": liquid_Cp,
+        "coefficients": derived,
+        "replaced_Cp_at_join": replaced_Cp,
+        "replaced_Cp_slope_at_join": replaced_slope,
+        "persistent_Cp_at_T_high": float(persistent_Cp_high),
+        "two_state_Cp_at_T_high": float(two_state_Cp_high),
+        "constraint_residuals": {
+            "Cp_at_join": float(join_Cp - replaced_Cp),
+            "dCp_dT_at_join": float(join_slope - replaced_slope),
+            "Cp_at_T_high": float(Cp_high - liquid_Cp),
+        },
+    }
 
 
 def evaluate_fixed_heat_capacity(temperatures, models):
     """Evaluate fixed, named Cp models without fitting or writing artifacts."""
     temperatures = np.asarray(temperatures, dtype=float)
-    return _evaluate_heat_capacity([], {
-        "temperature_array": temperatures,
-        "Cp_array": np.ones_like(temperatures),
-        "models": models,
-    })
+
+    def evaluate(T_arr, definitions):
+        return _evaluate_heat_capacity([], {
+            "temperature_array": T_arr, "Cp_array": np.ones_like(T_arr),
+            "models": definitions,
+        })
+
+    if "melt" not in models:
+        return evaluate(temperatures, models)
+    continuation = _derive_melt_continuation(models)
+    T_melt = continuation["T_melt"]
+    upper = temperatures >= T_melt
+    Cp = np.empty_like(temperatures)
+    Cp[~upper] = evaluate(temperatures[~upper], models)
+    persistent = {name: models[name] for name in _MELT_PERSISTENT if name in models}
+    Cp[upper] = evaluate(temperatures[upper], persistent) + _melt_Cp(
+        temperatures[upper], T_melt, **continuation["coefficients"],
+    )
+    return Cp
 
 
 def _prepare_heat_capacity_data(datasets, models):
-    """Return legacy objective rows and retained experimental count, unchanged.
-
-    Synthetic melt rows follow the experimental rows. The duplicated final target
-    and the initial-T_melt cutoff are intentionally preserved for legacy parity.
-    """
+    """Sort observations and, for melt, retain the fixed solid branch only."""
     if not isinstance(datasets, pd.DataFrame):
         # Load CPM data for modeling
         df = pd.DataFrame()
@@ -593,43 +734,12 @@ def _prepare_heat_capacity_data(datasets, models):
     else:
         df = datasets
     df = df.sort_values("temperature")
-    experimental_count = len(df)
-
-    if "melt" in list(models.keys()):
-        # Need to pad the Cp array to include some liquid temperatures and target Cp
-        melt_dict = models["melt"]
-        T_melt = melt_dict["T_melt"][0]
+    if "melt" in models:
+        T_melt, _, _ = _melt_inputs(models, fitting=True)
         df = df.query("temperature <= @T_melt")
-        experimental_count = len(df)
-        if "liquid_Cp" in list(melt_dict.keys()):
-            liq_Cp = melt_dict["liquid_Cp"][0]
-        else:
-            # Assume the last heat capacity measurement is liquid
-            liq_Cp = df["Cp"].values[-1]
-        inc_Cp = (liq_Cp - df["Cp"].values[-1]) / 5
-        i = 1
-        while i < 6:
-            # Add some Cp values between the maximum and liquid Cp values to
-            # make sure the curve is continuous between phases
-            new_temp = T_melt + 10 * i
-            new_Cp = df["Cp"].values[-1] + inc_Cp
-            new_entry = {
-                "temperature": [new_temp],
-                "Cp": [new_Cp],
-                "reference": "melt",
-            }
-            df = pd.concat([df, pd.DataFrame(new_entry)])
-            i += 1
-        # Add some values far away
-        i = 0
-        while i < 5:
-            new_temp = np.max(df["temperature"]) + 100
-            new_entry = {"temperature": [new_temp], "Cp": [liq_Cp], "reference": "melt"}
-            df = pd.concat([df, pd.DataFrame(new_entry)])
-            i += 1
-        df = pd.concat([df, pd.DataFrame(new_entry)])
-
-    return df, experimental_count
+        if df.empty:
+            raise ValueError("melt requires solid observations at or below T_melt.")
+    return df, len(df)
 
 
 def _prepare_heat_capacity_fit(datasets, models):
@@ -675,10 +785,6 @@ def _prepare_heat_capacity_fit(datasets, models):
         "dE2": (-100, 100),
         "alpha": (0, 1),
         "T_melt": (250, 4000),
-        "Cp_max": (5, 100),
-        "a": (-50, 50),
-        "b": (-np.inf, np.inf),
-        "c": (-np.inf, np.inf),
     }
     bounds = []
     i = 0
@@ -854,27 +960,6 @@ def _prepare_heat_capacity_fit(datasets, models):
                 pass
             else:
                 raise ValueError(f"Linear model specified but not setup correctly.")
-    if "melt" in list(models.keys()):
-        melt_dict = models["melt"]
-        if "liquid_Cp" in melt_dict:
-            lattice_limit = 3 * R if lattice_models else 0
-            melt_dict["a"] = [melt_dict["liquid_Cp"][0] - lattice_limit, "fix"]
-        for param in ["T_melt", "a", "b", "c"]:
-            if param not in list(melt_dict.keys()):
-                raise ValueError(f"Melt model specified without parameter [{param}].")
-            param_list = melt_dict[param]
-            if "fit" in param_list:
-                params.append(param_list[0])
-                if len(param_list) == 3:
-                    bounds.append(param_list[1])
-                else:
-                    bounds.append(default_bounds[param])
-                param_list.append(i)
-                i += 1
-            elif "fix" in param_list:
-                pass
-            else:
-                raise ValueError(f"Melt model specified but not setup correctly.")
     for symbolic_key in [key for key in list(models.keys()) if "symbolic" in key]:
         symbolic_dict = models[symbolic_key]
         if "temp_bounds" not in list(symbolic_dict.keys()):
@@ -921,6 +1006,7 @@ class _HeatCapacityOptimizerResult:
     settings: dict | None
     parameter_scaling: dict | None = None
     backend_evidence: dict | None = None
+    melt_continuation: dict | None = None
 
 
 def _physical_heat_capacity_result(result, scaling):
@@ -1184,6 +1270,15 @@ def _fit_heat_capacity_result(
                 value[0] for key, value in mdict.items() if key in symbolic_parameters
             ]
             models[model]["variable_values"] = symbolic_values
+    if "melt" in models:
+        if result.diagnostics["performed"] and not np.all(np.isfinite(min_fits.x)):
+            result.melt_continuation = {"status": "not_derived_nonfinite_fit"}
+        else:
+            continuation = _derive_melt_continuation(models)
+            models["melt"].update({
+                name: [value, "fix"] for name, value in continuation["coefficients"].items()
+            })
+            result.melt_continuation = continuation
     return result, models
 
 
@@ -1209,6 +1304,8 @@ def fit_heat_capacity(
     Symbolic Cp coefficients bind by expression name, not key/free-symbol order or
     cached vectors. Constants without T are supported; free P is unsupported.
     Two-state Gibbs-difference coefficients use the same named-binding policy.
+    With melt, fit only solid observations at or below fixed T_melt, then
+    derive A/B/C using the finite anchor (T_high, liquid_Cp).
     """
     result, fitted = _fit_heat_capacity_result(
         datasets,

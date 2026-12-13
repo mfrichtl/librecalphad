@@ -217,14 +217,14 @@ def test_actual_scaled_fit_returns_physical_named_predictions(einstein_data, tmp
     assert load_candidate_snapshot(bundle) == scaled.to_dict()
 
 
-def test_fixed_and_implicitly_fixed_coefficients_do_not_accept_scales(einstein_data):
+def test_fixed_and_derived_coefficients_do_not_accept_scales(einstein_data):
     with pytest.raises(ValueError, match="unexpected=.*einstein.theta"):
         candidate(einstein_data, {"einstein": {"theta": [300., "fix"]}},
                   parameter_scales={"einstein": {"theta": 300.}})
-    models = {"melt": {"T_melt": [300., "fix"], "liquid_Cp": [46., "fix"],
-                       "a": [10., "fit"], "b": [0., "fix"], "c": [0., "fix"]}}
-    with pytest.raises(ValueError, match="unexpected=.*melt.a"):
-        candidate(einstein_data, models, parameter_scales={"melt": {"a": 10.}})
+    models = {"melt": {"T_melt": [300., "fix"], "T_high": [900., "fix"],
+                       "liquid_Cp": [46., "fix"]}}
+    with pytest.raises(ValueError, match="unexpected=.*melt.A"):
+        candidate(einstein_data, models, parameter_scales={"melt": {"A": 10.}})
     fixed = candidate(einstein_data, {"einstein": {"theta": [300., "fix"]}},
                       parameter_scales={})
     assert fixed.outcome == "not_optimized"
@@ -258,36 +258,6 @@ def test_scaled_failed_fit_numbers_and_infinite_bounds_remain_evidence(
     ]
     assert isinstance(evidence["optimizer_final"], dict)
     json.dumps(snapshot, allow_nan=False)
-
-
-def test_scaled_melt_uses_original_rows_and_boundary_masks(monkeypatch):
-    def minimize(fun, *, args, **kwargs):
-        x = np.array([11.])
-        rows = hc._heat_capacity_residuals([1100.], args)
-        assert len(rows.values) == 12
-        value = fun(x, args)
-        assert rows.norm() == value
-        return OptimizeResult(x=x, fun=value, success=False, message="Stop.")
-
-    monkeypatch.setattr(hc, "minimize", minimize)
-    models = {
-        "einstein": {"theta": [300., "fix"]},
-        "melt": {"T_melt": [1000., "fit"], "liquid_Cp": [46., "fix"],
-                 "a": [19., "fit"], "b": [0., "fix"], "c": [0., "fix"]},
-    }
-    data = pd.DataFrame({"temperature": [500., 1050.], "Cp": [30., 40.]})
-    result = candidate(data, models, parameter_scales={"melt": {"T_melt": 100.}})
-    rows = result.provenance["evaluation"]
-    assert result.coefficients["melt"]["T_melt"] == 1100.
-    assert rows["retained_experimental_points"] == 1
-    assert rows["synthetic_points"] == 11
-    assert rows["temperature"][:2] == (500., 1010.)
-    assert rows["temperature"][-2:] == (1550., 1550.)
-    assert rows["synthetic"] == (False,) + (True,) * 11
-    assert rows["recomputed_objective"] == result.objective_value
-    np.testing.assert_array_equal(
-        result.predictions[:6], hc._einstein_Cp(rows["temperature"][:6], theta=300.),
-    )
 
 
 def test_documented_scaling_example_executes():

@@ -371,36 +371,3 @@ def test_create_espei_custom_refstate_rejects_numerical_debye():
 
     with pytest.raises(NotImplementedError, match="Debye Gibbs.*not implemented"):
         en.create_espei_custom_refstate_stable(models)
-
-
-def test_melt_reference_state_matches_fitted_capacity_and_is_smooth():
-    models = {
-        "einstein": {"theta": [300, "fix"]},
-        "symbolic_LT": {
-            "expression": "a*T",
-            "temp_bounds": [0, 1811],
-            "a": [0.005, "fix"],
-        },
-        "melt": {
-            "T_melt": [1811, "fix"],
-            "a": [46 - 3 * hc.R, "fix"],
-            "b": [1e20, "fix"],
-            "c": [-1e39, "fix"],
-        },
-    }
-    T = se.Symbol("T")
-    custom = en.create_espei_custom_refstate_stable(models)
-    capacity = -T * custom.diff(T, 2)
-    for temperature in (1900, 3000, 9000):
-        expected = 46 - 3 * hc.R + 1e20 * temperature**-6 - 1e39 * temperature**-12
-        assert np.isclose(float(capacity.subs({T: temperature})), expected, rtol=1e-5)
-    assert np.isclose(
-        float(custom.subs({T: 1811 - 1e-4})),
-        float(custom.subs({T: 1811 + 1e-4})),
-        atol=1,
-    )
-    assert np.isclose(
-        float(custom.diff(T).subs({T: 1811 - 1e-4})),
-        float(custom.diff(T).subs({T: 1811 + 1e-4})),
-        atol=0.01,
-    )

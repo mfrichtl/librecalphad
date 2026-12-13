@@ -41,7 +41,8 @@ sequence (`[value]` and the existing fit/fix instruction lists remain supported)
 It does not use optimizer indices, `symbols`, `variable_values`, or unrelated
 metadata as thermodynamic values. Missing/malformed required coefficients and
 nonfinite values are rejected; a free `P` is unsupported because the interface
-does not accept pressure. Every symbolic model still needs explicit `temp_bounds`.
+does not accept pressure. Symbolic models need explicit `temp_bounds` outside
+the Chen–Sundman recipe, which defaults to the unbounded positive-T solid interval.
 
 For direct evaluation, use a named scalar mapping:
 
@@ -87,3 +88,35 @@ utility, but is no longer used by production Cp/Gibbs evaluation. This correctio
 does not rewrite completed trials, regenerate databases, refresh a loaded plugin,
 or approve installed references. It preserves the coordinated
 LCRefState/native architecture and the Debye export safeguard.
+
+## Chen–Sundman Gibbs export
+
+Use the [constrained melt recipe](candidate-fitting.md#chen-sundman-solid-continuation)
+and its fixed named solid coefficients. The builder verifies the continuation
+coefficients or derives them from a complete fixed recipe. It integrates the
+replaceable symbolic solid Cp and uses the following replacement above the
+join:
+
+$$
+G_{\mathrm{upper}}(T)=H'-TS'+AT[1-\ln(T/1\,\mathrm{K})]
+-\frac{BT_m^6}{30}T^{-5}-\frac{CT_m^{12}}{132}T^{-11}.
+$$
+
+Here \(T,T_m\) are in K; \(A,B,C\) are the normalized heat-capacity
+coefficients in J/(mol·K). \(H'\), in J/mol, and \(S'\), in J/(mol·K),
+include any supplied affine offset and are derived by matching \(G\) and
+\(dG/dT\) at \(T_m\). This also matches \(H\) and \(S\) without adding
+latent heat. The upper interval includes the exact join, as it does after
+XML reload. The finite anchor must be below the native 10000 K window.
+The builder rejects symbolic interval boundaries strictly inside the solid
+branch: their exact Cp masks would otherwise change in XML.
+
+The registry expression omits the Einstein, Xiong, and two-state energies.
+Use the matching native parameters (`THETA`, `BMAGN` with `TC` or `NT`,
+and `GD`) with appropriate phase hints and the same molar basis. A detached
+registry that stores the entire two-state Gibbs difference only as native
+`GD` can supply `melt.native_GD_Cp_at_T_high: [value, "fix"]` with the frozen
+`A/B/C` and no `two-state` block. This scalar permits the registry builder
+to recheck the anchor; it does not contribute to Gibbs energy. It is not a
+fit or standalone Cp prediction input. Verify the full native and reloaded
+models at the join and anchor with the actual database basis.

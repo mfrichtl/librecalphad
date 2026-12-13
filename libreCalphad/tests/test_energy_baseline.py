@@ -45,9 +45,6 @@ def inputs():
         "two-state": {"expression": "a+b*T", "a": [10000., [1., 20000.], "fit", 7],
                       "b": [-3., "fix"], "symbols": ["WRONG"],
                       "variable_values": [-99., -99.], "unused": [99., "fit"]},
-        "melt": {"T_melt": [1811., "fix"], "liquid_Cp": [46., "fix"],
-                 "a": [21., "fix"], "b": [3e20, "fit"], "c": [-2e40, "fit"],
-                 "solid_enthalpy": [-16500.], "solid_entropy": [-113.]},
         "offset": {"HM": [180., "fix"], "SM": [-187., "fix"],
                    "HM_increment": 9., "SM_increment": 0.01},
     }
@@ -71,7 +68,6 @@ def test_preparation_preserves_named_cp_and_records_only_requested_resets(inputs
     fixed = result["models"]
     reset_names = {(r["model"], r["name"]) for r in result["offset_resets"]}
     expected = {("offset", n) for n in ("HM", "SM", "HM_increment", "SM_increment")}
-    expected |= {("melt", n) for n in ("solid_enthalpy", "solid_entropy")}
     assert reset_names == (expected if reset else set())
     for model, coefficients in selected.coefficients.items():
         for name, value in coefficients.items():

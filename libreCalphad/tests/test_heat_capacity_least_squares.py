@@ -272,33 +272,6 @@ def test_backend_exception_does_not_mutate_caller_inputs(linear, monkeypatch):
     assert models == before[1]
 
 
-def test_melt_preparation_and_fixed_magnetic_p_are_unchanged(monkeypatch):
-    def solver(fun, *, args, **kwargs):
-        x = np.array([11.])
-        residuals = fun(x, *args)
-        assert residuals.shape == (12,)
-        return OptimizeResult(x=x, fun=residuals, cost=np.sum(residuals**2) / 2,
-                              success=False, status=0, message="Stopped.")
-
-    monkeypatch.setattr(hc, "least_squares", solver)
-    models = {
-        "einstein": {"theta": [300., "fix"]},
-        "xiong": {"beta": [2., "fix"], "p": [0.37, "fix"], "Tc": [800., "fix"]},
-        "melt": {"T_melt": [1000., "fit"], "liquid_Cp": [46., "fix"],
-                 "a": [19., "fit"], "b": [0., "fix"], "c": [0., "fix"]},
-    }
-    data = pd.DataFrame({"temperature": [500., 1050.], "Cp": [30., 40.]})
-    result = candidate(data, models, parameter_scales={"melt": {"T_melt": 100.}})
-    rows = result.provenance["evaluation"]
-    assert result.coefficients["xiong"]["p"] == 0.37
-    assert result.coefficients["melt"]["T_melt"] == 1100.
-    assert rows["retained_experimental_points"] == 1
-    assert rows["synthetic"] == (False,) + (True,) * 11
-    assert rows["temperature"][:2] == (500., 1010.)
-    assert rows["temperature"][-2:] == (1550., 1550.)
-    assert rows["recomputed_objective"] == result.objective_value
-
-
 def test_documented_least_squares_example_executes():
     root = Path(__file__).resolve().parents[2]
     guide = (root / "docs/candidate-fitting.md").read_text()

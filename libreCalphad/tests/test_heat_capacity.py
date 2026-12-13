@@ -343,52 +343,6 @@ def test_fix_holzapfel_Cp():
     assert np.isclose(fits, 0, atol=1e-5)
 
 
-@pytest.mark.parametrize(
-    "lattice_model,lattice_function",
-    [("holzapfel", hc._holzapfel_debye_Cp), ("debye", hc._debye_Cp)],
-)
-def test_melt_replaces_solid_and_approaches_liquid_capacity(
-    lattice_model, lattice_function
-):
-    temps = np.array([500.0, 1000.0, 2000.0, 1e6])
-    solid = lattice_function(temps, 300)
-    magnetic = hc._xiong_Cp(temps, beta=2, p=0.37, Tc=800)
-    correction = hc._melt_Cp(
-        temps[2:], T_melt=1000, a=46 - 3 * hc.R, b=1e19, c=0
-    )
-    liquid = solid[2:] + magnetic[2:] + correction
-    data = pd.DataFrame(
-        {
-            "temperature": temps,
-            "Cp": [*(solid[:2] + magnetic[:2]), *liquid],
-            "reference": "test",
-        }
-    )
-    models = {
-        lattice_model: {"theta": [300, "fix"]},
-        "xiong": {"beta": [2, "fix"], "p": [0.37, "fix"], "Tc": [800, "fix"]},
-        "melt": {
-            "T_melt": [1000, "fix"],
-            "liquid_Cp": [46, "fix"],
-            "a": [20, "fit"],
-            "b": [1e19, "fix"],
-            "c": [0, "fix"],
-        },
-    }
-    fixed_models = deepcopy(models)
-    fixed_models["melt"]["a"] = [46 - 3 * hc.R, "fix"]
-    args = {
-        "temperature_array": temps,
-        "Cp_array": data["Cp"].values,
-        "models": fixed_models,
-    }
-    assert np.isclose(hc._fit_heat_capacity([], args), 0)
-    assert np.isclose(liquid[-1], 46, atol=0.01)
-    _, fitted = hc.fit_heat_capacity(data, models)
-    assert fitted["melt"]["a"] == [46 - 3 * hc.R, "fix"]
-    assert models["melt"]["a"] == [20, "fit"]
-
-
 def _xiong_gibbs_heat_capacity(temperatures, beta, p, critical_temperature):
     # Differentiate the corrected Xiong Gibbs branches independently of the fitter.
     temperature = se.Symbol("T")

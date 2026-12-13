@@ -165,66 +165,29 @@ def melt_models():
             "expression": "a*T", "a": [0.01, "fix"], "temp_bounds": [0, 1000],
         },
         "melt": {
-            "T_melt": [1000, "fix"], "liquid_Cp": [46, "fix"],
-            "a": [19, "fit"], "b": [1e19, "fix"], "c": [0, "fix"],
+            "T_melt": [1000, "fix"], "T_high": [4000, "fix"], "liquid_Cp": [46, "fix"],
         },
     }
 
 
-def test_melt_objective_rows_masks_and_duplicate_target_are_preserved():
-    data = pd.DataFrame({
-        "temperature": [100.0, 1000.0, 1200.0], "Cp": [20.0, 40.0, 50.0],
-        "reference": "synthetic",
-    })
+def test_nonfinite_solid_fit_does_not_invent_melt_coefficients(monkeypatch):
     models = melt_models()
-    raw, _ = hc.fit_heat_capacity(data, models)
-    result = candidate(data, models)
-    evaluation = result.provenance["evaluation"]
-    assert result.outcome == "not_optimized"  # liquid_Cp fixes melt.a in the backend
-    assert result.coefficients["melt"]["a"] == 46 - 3 * hc.R
-    assert result.objective_value == raw
-    assert evaluation["recomputed_objective"] == raw
-    assert evaluation["retained_experimental_points"] == 2
-    assert evaluation["synthetic_points"] == 11
-    assert evaluation["synthetic"] == (False, False) + (True,) * 11
-    assert evaluation["temperature"] == (
-        100.0, 1000.0, 1010.0, 1020.0, 1030.0, 1040.0, 1050.0,
-        1150.0, 1250.0, 1350.0, 1450.0, 1550.0, 1550.0,
-    )
-    np.testing.assert_allclose(
-        evaluation["observed_Cp"], [20, 40, 41.2, 42.4, 43.6, 44.8] + [46] * 7
-    )
-    temperature = np.array(evaluation["temperature"])
-    expected = hc._einstein_Cp(temperature, theta=300)
-    expected[:2] += 0.01 * temperature[:2]
-    expected[2:] += hc._melt_Cp(
-        temperature[2:], T_melt=1000, a=46-3*hc.R, b=1e19, c=0
-    )
-    np.testing.assert_array_equal(result.predictions, expected)
-    assert result.provenance["input_data"]["rows"][2]["temperature"] == 1200
-    assert result.provenance["model_configuration"]["melt"]["a"] == (19, "fit")
-
-
-def test_melt_preprocessing_uses_initial_not_fitted_cutoff(monkeypatch):
-    models = melt_models()
-    models["melt"]["T_melt"] = [1000, "fit"]
+    models["symbolic_LT"]["a"] = [0.01, "fit"]
     data = pd.DataFrame({"temperature": [500.0, 1050.0], "Cp": [30.0, 40.0]})
 
-    def minimize(fun, *, x0, args, **kwargs):
-        x = np.array([1100.0])
+    def minimize(*args, **kwargs):
         return OptimizeResult(
-            x=x, fun=fun(x, args), success=False, status=2,
-            message="Iteration limit.", nit=200, nfev=500,
+            x=np.array([np.nan]), fun=np.inf, success=False, status=2,
+            message="Iteration limit.",
         )
 
     monkeypatch.setattr(hc, "minimize", minimize)
     result = candidate(data, models)
-    assert result.coefficients["melt"]["T_melt"] == 1100
-    assert result.provenance["evaluation"]["retained_experimental_points"] == 1
-    assert result.provenance["evaluation"]["temperature"][:2] == (500, 1010)
-    assert result.provenance["evaluation"]["recomputed_objective"] == (
-        result.objective_value
-    )
+    assert result.outcome == "invalid"
+    assert result.optimizer.success is False
+    assert result.predictions == ()
+    assert "A" not in result.coefficients["melt"]
+    assert result.provenance["melt_continuation"]["status"] == "not_derived_nonfinite_fit"
 
 
 def test_symbolic_coefficients_ignore_caches_and_infinite_bounds_are_evidence():
@@ -295,9 +258,7 @@ def test_bcc_like_magnetic_model_keeps_fixed_p_and_melt_mask():
     expected = lattice.copy()
     expected[t <= 1000] += 0.01*t[t <= 1000]
     expected += magnetic
-    expected[t > 1000] = lattice[t > 1000] + magnetic[t > 1000] + hc._melt_Cp(
-        t[t > 1000], T_melt=1000, a=46-3*hc.R, b=1e19, c=0,
-    )
+    assert t.max() == 1000
     np.testing.assert_array_equal(result.predictions, expected)
     assert result.coefficients["xiong"]["p"] == 0.37
     assert result.provenance["xiong_convention"] == "xiong-2012-eq13"

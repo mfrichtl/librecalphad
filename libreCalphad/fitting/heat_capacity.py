@@ -27,9 +27,7 @@ _COEFFICIENT_NAMES = {
     "xiong": ("beta", "p", "Tc", "Tn"),
     "bcm": ("beta_1", "beta_2", "tau", "gamma", "T_melt"),
     "linear": ("alpha", "T_melt"),
-    "melt": (
-        "T_melt", "liquid_Cp", "a", "b", "c", "solid_enthalpy", "solid_entropy",
-    ),
+    "melt": ("T_melt", "T_high", "liquid_Cp", "A", "B", "C"),
     "offset": ("HM", "SM", "enthalpy", "entropy"),
 }
 
@@ -125,9 +123,9 @@ def fit_heat_capacity_candidate(
     """Fit selected CPM data without writing, exporting, or accepting the result.
 
     Dataset selection belongs to the caller. The numerical objective, optimizer
-    defaults, masking, and synthetic melt targets are inherited unchanged from
-    models.heat_capacity.fit_heat_capacity. Predictions cover those exact objective
-    rows (including synthetic targets), not an independent validation grid.
+    defaults and masking are shared with models.heat_capacity.fit_heat_capacity.
+    With melt, predictions cover the retained solid observations only; the
+    finite liquid reference sets a post-fit continuation constraint.
 
     Caller metadata is stored under provenance['caller']; generated evidence cannot
     be overwritten by it. Normalization is declared, not inferred or converted.
@@ -158,8 +156,6 @@ def fit_heat_capacity_candidate(
     else:
         input_data = {"format": "espei_cpm", "datasets": fit_data}
     input_data = _snapshot(input_data, "input_data")
-    # Use the initial configuration: preprocessing uses the INITIAL melting cutoff,
-    # even when T_melt is subsequently optimized.
     rows, experimental_count = hc._prepare_heat_capacity_data(fit_data, fit_models)
     result, fitted = hc._fit_heat_capacity_result(
         fit_data, fit_models, optimizer_backend=optimizer_backend,
@@ -181,6 +177,7 @@ def fit_heat_capacity_candidate(
                 # Read the returned named value; do not reconstruct it from x or a
                 # symbolic variable_values cache.
                 fixed_models[model][name] = [fitted[model][name][0], "fix"]
+        # The exact objective grid is on the solid side, including T_melt.
         predictions = hc._evaluate_heat_capacity([], {
             "temperature_array": temperatures, "Cp_array": observations,
             "models": fixed_models,
@@ -213,8 +210,7 @@ def fit_heat_capacity_candidate(
                 "observations; matching observed/predicted zeros contribute zero; "
                 "a nonzero prediction at an observed zero or nonfinite prediction/"
                 "observation gives Infinity. Equal point weights. Rows sorted by "
-                "temperature; with melt, retain observations <= initial T_melt and "
-                "append legacy synthetic targets, including the duplicated final row."
+                "temperature; with melt, retain only solid observations <= fixed T_melt."
             ),
         ),
         objective_value=result.objective_value, optimizer=diagnostics,
@@ -229,6 +225,8 @@ def fit_heat_capacity_candidate(
             "fitted_model_configuration": _model_snapshot(fitted),
             "input_data": input_data, "evaluation": evaluation,
             "optimizer_settings": result.settings,
+            **({"melt_continuation": _snapshot(result.melt_continuation)}
+               if result.melt_continuation is not None else {}),
             **({"parameter_scaling": _snapshot(result.parameter_scaling)}
                if result.parameter_scaling is not None else {}),
             **({"optimizer_evidence": _snapshot(result.backend_evidence)}

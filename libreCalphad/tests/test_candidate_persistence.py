@@ -530,15 +530,15 @@ def test_adapter_without_reference_column_still_has_diagnostics(tmp_path):
     candidate = fit_heat_capacity_candidate(
         pd.DataFrame({"temperature": [300., 600.], "Cp": [20., 25.]}),
         {"einstein": {"theta": [300., "fix"]}, "melt": {
-            "T_melt": [1000., "fix"], "liquid_Cp": [46., "fix"],
-            "a": [19., "fix"], "b": [0., "fix"], "c": [0., "fix"],
+            "T_melt": [1000., "fix"], "T_high": [4000., "fix"], "liquid_Cp": [46., "fix"],
         }}, normalization_basis="J/mol/K declared basis",
     )
     report = build_fit_diagnostics(candidate)
     assert report["scopes"]["experimental"]["point_count"] == 2
-    assert report["scopes"]["synthetic"]["point_count"] == 11
+    assert report["scopes"]["synthetic"]["point_count"] == 0
     assert report["by_reference"][0]["reference"] is None
-    save_candidate(candidate, tmp_path / "adapter")
+    bundle = save_candidate(candidate, tmp_path / "adapter")
+    assert persistence.load_candidate_snapshot(bundle) == candidate.to_dict()
 
 
 def test_version_collection_does_not_require_all_distributions(monkeypatch):

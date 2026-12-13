@@ -113,8 +113,7 @@ def _points(candidate, snapshot):
         or any(type(value) is not bool for value in synthetic)
     ):
         return [], "Objective-row evidence is misaligned or has invalid labels/masks."
-    # DataFrames without references acquire NaN labels when melt rows are appended.
-    # Labels are metadata, not numeric fit evidence; retain them as unknown groups.
+    # Historical bundles can have NaN labels. Treat non-text labels as unknown.
     references = [value if isinstance(value, str) else None for value in references]
     predictions = candidate.predictions
     if len(predictions) not in (0, count):
