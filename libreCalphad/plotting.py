@@ -297,6 +297,8 @@ def plot_heat_capacity_from_models(
                 model_Cp = hc._symbolic_Cp(**keyword_args)
         elif model in ("offset", "melt"):
             continue
+        elif model == "debye_quadrature":
+            model_Cp = hc._debye_quadrature_Cp(temp_array, *hc.quadrature_block(model_dict))
         elif model == "two-state":
             model_Cp = hc._twostate_Cp(**keyword_args, **params)
         else:

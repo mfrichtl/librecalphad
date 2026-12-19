@@ -42,12 +42,19 @@ def properties(gibbs):
     return gibbs, gibbs + T * entropy, entropy, capacity, capacity.diff(T)
 
 
-def reference(temperatures, a):
+def reference(temperatures, a, quadrature=False):
     """Independent Gibbs formulas and matrix solve; this grid is above TC."""
     tau = T / TC
     D = 0.33471979 + 0.49649686 * (1/P - 1)
+    lattice = R * (1.5*THETA + 3*T*se.log(1 - se.exp(-THETA/T)))
+    if quadrature:
+        # Independent two-node rule from the first four moments of 3x².
+        low, high = np.roots([1., -4/3, 2/5])
+        w = (0.75-high)/(low-high)
+        lattice = 3*R*T*(w*se.log(1-se.exp(-THETA*low/T))
+                         + (1-w)*se.log(1-se.exp(-THETA*high/T)))
     persistent = (
-        R * (1.5*THETA + 3*T*se.log(1 - se.exp(-THETA/T)))
+        lattice
         - R*T*se.log(1 + se.exp(-GAP/(R*T)))
         - R*T*se.log(1 + BETA)/D * (
             tau**-7/21 + tau**-21/630 + tau**-35/2975 + tau**-49/8232
@@ -121,15 +128,18 @@ def test_melt_is_derived_from_the_fitted_solid_only(backend):
     )
 
 
-def test_melt_plot_and_native_xml_match_independent_thermodynamics(tmp_path):
+@pytest.mark.parametrize("quadrature", [False, True])
+def test_melt_plot_and_native_xml_match_independent_thermodynamics(tmp_path, quadrature):
     models = recipe()
+    if quadrature:
+        models["debye_quadrature"] = {**models.pop("einstein"), "order": 2}
     candidate = fit_heat_capacity_candidate(
         solid_data(), models, normalization_basis="mol atoms",
     )
     fixed = prepare_fixed_energy_models(candidate, models, reset_offsets=False)["models"]
     assert candidate.outcome == "not_optimized"
     temperatures = np.array([155., TM - 0.001, TM, TM + 0.001, 1500., TH, 9000.])
-    expected, _ = reference(temperatures, SLOPE)
+    expected, _ = reference(temperatures, SLOPE, quadrature)
     G = energy.create_espei_custom_refstate_stable(fixed)
     db = Database()
     db.elements.add("FE")
@@ -142,9 +152,10 @@ def test_melt_plot_and_native_xml_match_independent_thermodynamics(tmp_path):
     db.add_phase_constituents(phase, [["FE"]])
     db.add_structure_entry(phase, phase)
     db.refstates["FE"] = {"phase": phase, "mass": 55.845, "H298": 0., "S298": 0.}
-    for parameter, expression in {
-        "G": G, "THETA": np.log(THETA), "GD": GAP, "TC": TC, "BMAGN": BETA,
-    }.items():
+    parameters = {"G": G, "GD": GAP, "TC": TC, "BMAGN": BETA}
+    if not quadrature:
+        parameters["THETA"] = np.log(THETA)
+    for parameter, expression in parameters.items():
         db.add_parameter(parameter, phase, [["FE"]], 0, expression)
     path = tmp_path / "melt.xml"
     db.to_file(path, fmt="xml")
@@ -165,7 +176,7 @@ def test_melt_plot_and_native_xml_match_independent_thermodynamics(tmp_path):
         plot_t, plot_cp = combined.get_xdata(), combined.get_ydata()
         assert TM in plot_t and TH in plot_t
         relevant = (plot_t > TC) & ((np.abs(plot_t - TM) < 20) | (plot_t > TH - 20))
-        plotted, _ = reference(plot_t[relevant], SLOPE)
+        plotted, _ = reference(plot_t[relevant], SLOPE, quadrature)
         np.testing.assert_allclose(plot_cp[relevant], plotted[:, 3], rtol=1e-10)
     finally:
         plt.close(fig)

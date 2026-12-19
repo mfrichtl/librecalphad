@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 _COEFFICIENT_NAMES = {
     "einstein": ("theta",),
     "debye": ("theta",),
+    "debye_quadrature": ("theta",),
     "holzapfel": ("theta",),
     "xiong": ("beta", "p", "Tc", "Tn"),
     "bcm": ("beta_1", "beta_2", "tau", "gamma", "T_melt"),

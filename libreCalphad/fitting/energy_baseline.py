@@ -79,6 +79,9 @@ def prepare_fixed_energy_models(
         ):
             raise ValueError(f"Candidate named coefficients do not cover {model} definitions.")
         fixed = {name: [value, "fix"] for name, value in coefficients[model].items()}
+        if model == "debye_quadrature":
+            _, fixed["order"] = hc.quadrature_block(source_models)
+            hc.quadrature_block({model: fixed})
         for key in ("expression", "temp_bounds"):
             if key in definition:
                 fixed[key] = deepcopy(definition[key])

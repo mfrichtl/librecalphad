@@ -12,6 +12,26 @@ symbolic Cp coefficients or affine offsets. Regenerating a registry model
 with current tools can differ from an expression generated with an older
 gas constant; use the recorded revision for historical replay.
 
+## Debye quadrature
+
+Supply the reviewed `{"debye_quadrature": {"theta": [420., "fix"], "order": 6}}`
+block to `create_espei_custom_refstate_stable`. A positive scalar registry
+`theta` is also accepted. The [Cp rule](candidate-fitting.md#debye-quadrature)
+defines the same fixed nodes and weights for all temperatures:
+
+$$
+G_{\rm lat}=3RT\sum_i w_i\ln(1-\exp(-x_i\Theta_D/T)).
+$$
+
+This is J/mol atoms for positive T below 10000 K, using pycalphad's R.
+No lattice zero-point term is included. Compare exact Debye G/H after
+subtracting its 9RΘD/8 zero point, or explicitly reconcile the reference.
+The lattice G/H/S/Cp limits are zero at 0 K; probe positive temperatures
+after XML reload rather than substituting zero into the logarithms.
+Total entropy still depends on offsets and other terms. No native `THETA`
+may remain on the target. This parameterization does not change the
+restrictions of `weighted_einstein` or permit export of numerical `debye`.
+
 ## Monatomic partition-function reference
 
 The `monatomic_partition` recipe accepts aligned `theta_K` (strictly increasing
@@ -111,7 +131,9 @@ XML reload. The finite anchor must be below the native 10000 K window.
 The builder rejects symbolic interval boundaries strictly inside the solid
 branch: their exact Cp masks would otherwise change in XML.
 
-The registry expression omits the Einstein, Xiong, and two-state energies.
+The registry expression retains `debye_quadrature` on both sides of the
+join, outside the affine matching calculation. It omits native `einstein`,
+Xiong, and two-state energies.
 Use the matching native parameters (`THETA`, `BMAGN` with `TC` or `NT`,
 and `GD`) with appropriate phase hints and the same molar basis. A detached
 registry that stores the entire two-state Gibbs difference only as native

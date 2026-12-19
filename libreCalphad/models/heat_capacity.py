@@ -26,6 +26,7 @@ from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 from numbers import Real
+from libreCalphad.models.debye_quadrature import debye_quadrature_modes, quadrature_block
 from libreCalphad.models._twostate import (
     _bind_twostate_expression,
     _twostate_model_parameters,
@@ -53,7 +54,7 @@ P, T = se.symbols("P T")
 _XIONG_CONVENTION = "xiong-2012-eq13"
 _MELT_INPUTS = ("T_melt", "T_high", "liquid_Cp")
 _MELT_COEFFICIENTS = ("A", "B", "C")
-_MELT_PERSISTENT = ("einstein", "xiong", "two-state")
+_MELT_PERSISTENT = ("einstein", "debye_quadrature", "xiong", "two-state")
 # Holzapfel parameters
 w0 = 5.657e-2
 w1 = 3.911e-2
@@ -408,6 +409,20 @@ def _fit_heat_capacity(x, arg_dict):
     return _calc_RSE(_evaluate_heat_capacity(x, arg_dict), arg_dict["Cp_array"], x)
 
 
+def _debye_quadrature_Cp(T_arr, theta, order):
+    """Thermal lattice Cp; negative exponents avoid cryogenic overflow."""
+    modes = debye_quadrature_modes(theta, order)
+    temperatures = np.asarray(T_arr, dtype=float)
+    if np.any(~np.isfinite(temperatures)) or np.any(temperatures < 0):
+        raise ValueError("Quadrature temperatures must be finite and nonnegative.")
+    with np.errstate(divide="ignore", over="ignore"):
+        u = np.asarray(modes["theta"]) / temperatures[..., None]
+    # The kernel rounds to zero for u>800 and to one at vanishing u.
+    safe = np.minimum(u, 800.)
+    ratio = np.divide(safe, -np.expm1(-safe), out=np.ones_like(safe), where=safe != 0)
+    return 3*R * ((ratio**2 * np.exp(-safe)) @ modes["weights"])
+
+
 def _evaluate_heat_capacity(x, arg_dict):
     """
     Evaluate the combined Cp array using the optimizer's model and masking rules.
@@ -418,7 +433,13 @@ def _evaluate_heat_capacity(x, arg_dict):
     models = arg_dict["models"]
 
     model_Cp = np.zeros(len(Cp_array))
-    if "einstein" in list(models.keys()):
+    if "debye_quadrature" in models:
+        theta, order = quadrature_block(models)
+        instruction = models["debye_quadrature"]["theta"]
+        if isinstance(instruction, (list, tuple)) and "fit" in instruction:
+            theta = x[instruction[-1]]
+        model_Cp += _debye_quadrature_Cp(temperature_array, theta, order)
+    elif "einstein" in list(models.keys()):
         model_params = []
         einstein_dict = models["einstein"]
         theta_list = einstein_dict["theta"]
@@ -566,7 +587,7 @@ def _melt_inputs(models, *, fitting=False):
             _melt_expression(model["expression"], name)
         elif name == "two-state":
             _melt_expression(model["expression"], name)
-        elif name not in ("melt", "offset", "einstein", "xiong"):
+        elif name not in ("melt", "offset", "einstein", "debye_quadrature", "xiong"):
             raise ValueError(f"{name} is unsupported with the Chen–Sundman melt model.")
     return T_melt, T_high, liquid_Cp
 
@@ -612,6 +633,8 @@ def _derive_melt_continuation(models, *, native_gd_Cp_at_T_high=0.):
     # Smooth persistent terms cancel from both matching equations at T_melt.
     # At T_high subtract their actual finite-temperature Cp, not a lattice limit.
     persistent_Cp_high = 0.
+    if "debye_quadrature" in models:
+        persistent_Cp_high += _debye_quadrature_Cp(T_high, *quadrature_block(models))
     if "einstein" in models:
         theta = models["einstein"]["theta"][0]
         if not np.isfinite(theta) or theta <= 0:
@@ -748,6 +771,7 @@ def _prepare_heat_capacity_fit(datasets, models):
     implemented_models = [
         "bcm",
         "debye",
+        "debye_quadrature",
         "einstein",
         "holzapfel",
         "linear",
@@ -836,10 +860,22 @@ def _prepare_heat_capacity_fit(datasets, models):
                 raise ValueError(
                     f"Holzapfel-Debye model specified, but not set correctly."
                 )
-    if "debye" in models:
-        if "theta" not in models["debye"]:
+    if "debye_quadrature" in models:
+        quadrature_block(models)
+        instruction = models["debye_quadrature"]["theta"]
+        if not isinstance(instruction, list):
+            raise ValueError("debye_quadrature fitting requires a theta instruction list.")
+        if len(instruction) == 3:
+            limits = instruction[1]
+            if (not isinstance(limits, (list, tuple)) or len(limits) != 2
+                    or any(isinstance(b, bool) or not isinstance(b, Real) for b in limits)
+                    or not 0 < limits[0] <= instruction[0] <= limits[1]):
+                raise ValueError("debye_quadrature requires positive ordered theta bounds containing theta.")
+    if "debye" in models or "debye_quadrature" in models:
+        block = models.get("debye", models.get("debye_quadrature"))
+        if "theta" not in block:
             raise ValueError("Debye model requires instructions for fitting theta.")
-        param_list = models["debye"]["theta"]
+        param_list = block["theta"]
         if len(param_list) not in (2, 3) or param_list[-1] not in ("fit", "fix"):
             raise ValueError(
                 "Debye theta must be [value, 'fit' or 'fix'], optionally with bounds."
@@ -1251,6 +1287,8 @@ def _fit_heat_capacity_result(
         else:
             symbolic_parameters = None
         for param, param_list in mdict.items():
+            if model == "debye_quadrature" and param == "order":
+                continue
             if param == "expression":
                 mdict[param] = str(mdict[param])
                 continue
@@ -1340,7 +1378,7 @@ def print_heat_capacity_fits(min_fits, model_dict):
             print(out_str)
         else:
             for param_name, param_value in values.items():
-                if param_name == "expression":
+                if param_name == "expression" or (model == "debye_quadrature" and param_name == "order"):
                     print(f"{param_name}: {param_value}")
                 elif param_name == "param_bounds":
                     continue

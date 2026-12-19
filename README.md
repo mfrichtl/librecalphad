@@ -42,13 +42,20 @@ Here `cpm_datasets` is a list of ESPEI CPM datasets. Fitting also accepts a Data
 with `temperature`, `Cp`, and `reference` columns. Debye temperatures are in kelvin:
 use `[300, "fix"]` for a fixed value or `[250, "fit"]` for default bounds
 `(1e-6, 2500)`. Custom bounds must be positive, ordered, and contain the initial
-value. Select only one lattice model: `einstein`, `holzapfel`, or `debye`.
+value. Select only one lattice model: `einstein`, `holzapfel`, `debye`, or
+[`debye_quadrature`](docs/candidate-fitting.md#debye-quadrature).
+
+For a finite, exportable approximation use e.g.
+`{"debye_quadrature": {"theta": [420, [150, 800], "fit"], "order": 6}}`.
+The fit varies one temperature. The Gibbs builder expands the same discrete
+spectrum analytically, without native `THETA` or lattice zero-point energy.
+Compare orders over the actual temperature range, especially near 0 K.
 
 Numerical Debye supports Cp fitting and plotting, plus the exact energy functions
 below, but **not pycalphad Gibbs reference-state or database export**. Those export
 functions reject Debye models explicitly. For the existing pycalphad export
-workflow, fit an Einstein model separately rather than reusing a Debye temperature
-as an Einstein temperature. Fe experimental-data selection and review are documented
+workflow, fit a separate quadrature or Einstein model; never use a Debye
+temperature as an Einstein temperature. Fe experimental-data selection and review are documented
 in the database repository.
 
 ## Candidate-fit results

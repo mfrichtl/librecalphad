@@ -456,7 +456,7 @@ If every solid coefficient is fixed, no optimization is performed. The
 continuation adds no synthetic targets or optimized coefficients.
 
 Let \(F(T)\) be the replaceable symbolic part of the solid \(C_p\), and
-\(P(T)\) the persistent Einstein, Xiong and/or equal-degeneracy two-state
+\(P(T)\) the persistent lattice (Einstein or Debye quadrature), Xiong and/or equal-degeneracy two-state
 contributions. The two-state expression is a Gibbs difference. The model
 uses \(P+F\) below the join and \(P+q\) above it:
 
@@ -488,6 +488,47 @@ Old recipes with fitted `T_melt`, lower-case `a`, `b`, `c`, or legacy
 `A`, `B`, `C`. Historical bundles remain evidence for the code revision
 that produced them. This model neither blends below the join nor imposes
 solid–liquid equilibrium or latent heat.
+
+### Debye quadrature
+
+`debye_quadrature` approximates the normalized Debye acoustic spectrum by
+a fixed set of Einstein modes. Choose it instead of the other lattice blocks.
+The model treats harmonic lattice Cv as the lattice contribution to Cp;
+dilation, electronic and magnetic terms require separate justification.
+
+```python
+models = {"debye_quadrature": {"theta": [420., [150., 800.], "fit"], "order": 6}}
+result = fit_heat_capacity_candidate(
+    datasets, models, normalization_basis="per mole of atoms",
+    optimizer_backend="least-squares",
+    parameter_scales={"debye_quadrature": {"theta": 400.}},
+)
+```
+
+`theta` is the positive finite cutoff in K, with default fit bounds
+`(1e-6, 2500)` K. Use `[420., "fix"]` without a scale to hold it fixed.
+`order` is a required integer 1–64, not a coefficient, scale or instruction.
+It is preserved in model provenance and `prepare_fixed_energy_models`.
+Use `libreCalphad.models.debye_quadrature.debye_quadrature_modes(theta, order)`
+to inspect the derived `theta` and `weights` lists. For Gauss–Jacobi nodes
+and weights on [−1,1] with α=0, β=2:
+
+$$
+x_i=(z_i+1)/2,\quad w_i=3W_i/8,\quad \sum_i w_i=1,\quad
+u_i=x_i\Theta_D/T
+$$
+
+$$
+C_{\rm lat}=3R\sum_i w_i\frac{u_i^2 e^{-u_i}}{(1-e^{-u_i})^2}.
+$$
+
+This integrates the measure 3x² dx on [0,1]. Cp is zero at T=0 and
+approaches 3R at high T. Any finite order decays exponentially rather than
+as T³ at the cold end. Compare, for example, orders 3, 4, 6 and 8 against
+numerical `debye`, measured Cp and integrated entropy. Order one gives
+an oscillator at 0.75 ΘD. Do not infer model accuracy from order alone.
+The spectrum persists on both sides of `melt` and contributes its actual
+Cp at `T_high` to the anchor. See [Gibbs export](unary-reference-state-export.md#debye-quadrature).
 
 ### Adapter provenance
 

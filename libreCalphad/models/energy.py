@@ -953,6 +953,8 @@ def create_espei_custom_refstate_stable(model_dict):
     or symbols/variable_values caches. Expressions may be strings, SymPy, or
     SymEngine objects. Explicit temperature bounds remain required.
 
+    ``debye_quadrature`` expands one theta and fixed order into a thermal
+    Gibbs sum on both sides of a melt join, with no native THETA or ZPE.
     An explicit ``weighted_einstein`` registry block supplies positive mode
     temperatures and normalized weights for a thermal-only registry term.
     It creates no native THETA and adds no zero-point energy.
@@ -966,6 +968,12 @@ def create_espei_custom_refstate_stable(model_dict):
 
     TODO: Incorporate Holzapfel approximation into pycalphad.
     """
+    quadrature = None
+    if "debye_quadrature" in model_dict:
+        from libreCalphad.models.debye_quadrature import debye_quadrature_modes, quadrature_block
+
+        modes = debye_quadrature_modes(*quadrature_block(model_dict))
+        quadrature = _weighted_einstein_reference(modes)
     melt = None
     if "melt" in model_dict:
         from libreCalphad.models.heat_capacity import (
@@ -1134,11 +1142,16 @@ def create_espei_custom_refstate_stable(model_dict):
                 ret_expr=True,
             )
             this_res = this_res + symbolic_expr
-        if this_res != 0:
+        # The same spectrum persists through melting. Keep it out of the
+        # affine matching calculation, just like the native Einstein term.
+        branch = this_res
+        if quadrature is not None and 0 <= lower < 10000:
+            branch += quadrature
+        if branch != 0:
             res.append((
-                this_res,
+                branch,
                 se.And(
-                    v.T > lower if positive_weighted_branch and lower == 0
+                    v.T > lower if (positive_weighted_branch or quadrature is not None) and lower == 0
                     else v.T >= lower,
                     v.T < critical_temperatures[i],
                 ),
@@ -1152,6 +1165,8 @@ def create_espei_custom_refstate_stable(model_dict):
         anchor_slope = difference.diff(v.T).subs({v.T: T_melt})
         if not all(math.isfinite(float(value)) for value in (anchor_G, anchor_slope)):
             raise ValueError("melt could not match finite solid enthalpy and entropy.")
+        if quadrature is not None:
+            above += quadrature
         res.append((
             above + (anchor_G - anchor_slope * T_melt) + anchor_slope * v.T,
             se.And(v.T >= T_melt, v.T < 10000.0),
