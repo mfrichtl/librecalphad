@@ -1,8 +1,4 @@
-"""Joint affine Gibbs corrections from explicitly aligned observation rows.
-
-No model evaluation, file access, export, or scientific acceptance. Scientific
-dependencies are loaded only when fitting is invoked.
-"""
+"""Joint affine Gibbs corrections from explicitly aligned observation rows."""
 
 import math
 
@@ -16,9 +12,40 @@ def _finite(value, name):
     return float(value)
 
 
+def _volume_terms(molar_volume):
+    from pycalphad import variables as v
+
+    from libreCalphad.models.energy import volume_gibbs
+
+    gibbs = volume_gibbs(molar_volume)
+    volume = gibbs.diff(v.P)
+    entropy = -gibbs.diff(v.T)
+    contributions = {
+        "GM": gibbs, "HM": gibbs + v.T*entropy, "SM": entropy,
+    }
+
+    def evaluate(output, temperature, pressure):
+        state = {v.T: temperature, v.P: pressure}
+        try:
+            molar_value = float(volume.subs(state))
+            value = float(contributions[output].subs(state))
+        except (RuntimeError, TypeError, ValueError, OverflowError) as exc:
+            raise ValueError(
+                f"Undefined molar volume or {output} pressure contribution at "
+                f"T={temperature:g} K, P={pressure:g} Pa."
+            ) from exc
+        if not math.isfinite(molar_value) or molar_value <= 0:
+            raise ValueError(f"Molar volume must be positive and finite at T={temperature:g} K.")
+        if not math.isfinite(value):
+            raise ValueError(f"Nonfinite {output} pressure contribution.")
+        return value
+
+    return gibbs, evaluate
+
+
 def fit_thermochemical_offsets(
     rows: list[dict], *, scales: dict[str, float], reference_convention: str,
-    normalization_basis: str,
+    normalization_basis: str, molar_volume=None,
 ) -> dict:
     """Fit delta_G = delta_H - T*delta_S without changing Cp.
 
@@ -26,6 +53,11 @@ def fit_thermochemical_offsets(
     (default 1). DH/DS mean same-phase temperature increments, NEVER interphase
     differences. Their sensitivity is exactly zero. GM/HM/SM must already use a
     common fixed reference convention and normalization; neither is inferred.
+
+    With ``molar_volume``, predictions must exclude volume work. The fixed volume
+    in m³/mol is a scalar or trusted T expression on the same molar basis.
+    Each row then requires pressure in Pa. DH/DS use the row pressure at both
+    temperatures. The volume term is part of the baseline, not a fitted offset.
 
     Minimize sum(weight*((prediction+correction-observed)/scale)**2). Scales have
     the units of their property, and are not uncertainties unless established by
@@ -45,6 +77,10 @@ def fit_thermochemical_offsets(
     scales = {key: _finite(value, f"scales.{key}") for key, value in scales.items()}
     if any(key not in OUTPUTS or value <= 0 for key, value in scales.items()):
         raise ValueError("Only GM/HM/SM/DH/DS positive scales are supported.")
+    if molar_volume is not None:
+        from libreCalphad.models.energy import VOLUME_REFERENCE_PRESSURE
+
+        volume_gibbs, evaluate_volume = _volume_terms(molar_volume)
     design, target, factors, prepared = [], [], [], []
     for i, source in enumerate(rows):
         if not isinstance(source, dict):
@@ -65,6 +101,20 @@ def fit_thermochemical_offsets(
                            f"rows[{i}].reference_temperature")
             if tref <= 0:
                 raise ValueError("Increment reference temperatures must be positive.")
+        volume_evidence = {}
+        if molar_volume is not None:
+            pressure = _finite(source.get("pressure"), f"rows[{i}].pressure")
+            if pressure < 0:
+                raise ValueError(f"rows[{i}].pressure must be nonnegative (absolute Pa).")
+            volume_output = {"DH": "HM", "DS": "SM"}.get(output, output)
+            contribution = evaluate_volume(volume_output, t, pressure)
+            if output in ("DH", "DS"):
+                contribution -= evaluate_volume(volume_output, tref, pressure)
+            volume_evidence = {
+                "pressure": pressure, "predicted_without_volume": predicted,
+                "volume_contribution": contribution,
+            }
+            predicted += contribution
         sensitivity = {"GM": [1.0, -t], "HM": [1.0, 0.0],
                        "SM": [0.0, 1.0], "DH": [0.0, 0.0],
                        "DS": [0.0, 0.0]}[output]
@@ -78,6 +128,7 @@ def fit_thermochemical_offsets(
             "scale": scales[output], "sensitivity": sensitivity,
             "source": source.get("source"), "reference": source.get("reference"),
             "reference_temperature": source.get("reference_temperature"),
+            **volume_evidence,
         })
     matrix = np.array(design) * np.array(factors)[:, None]
     rhs = np.array(target) * np.array(factors)
@@ -157,6 +208,13 @@ def fit_thermochemical_offsets(
             "Reference conventions and normalization are declared, not verified.",
         ],
     }
+    if molar_volume is not None:
+        result["volume_model"] = {
+            "gibbs_expression": str(volume_gibbs),
+            "reference_pressure": VOLUME_REFERENCE_PRESSURE,
+            "pressure_units": "Pa", "molar_volume_units": "m^3/mol",
+            "normalization_basis": normalization_basis,
+        }
     # Refuse overflow in derived diagnostics instead of emitting invalid JSON.
     import json
     json.dumps(result, allow_nan=False)

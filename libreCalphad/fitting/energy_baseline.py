@@ -19,7 +19,8 @@ def prepare_fixed_energy_models(
 
     source_models must match the original candidate definitions, not a staged or
     fitted configuration. Caches, optimizer indices/bounds, and unrelated model
-    metadata are not active coefficients. Original inputs remain unchanged.
+    metadata are not active coefficients. Verified melt A/B/C come from the
+    candidate. Original inputs remain unchanged.
     This prepares models only: it neither assembles total Gibbs energy nor enables
     currently unsupported trial/export models. Configuration bounds stay numeric.
     """
@@ -28,6 +29,7 @@ def prepare_fixed_energy_models(
     from libreCalphad.fitting.heat_capacity import (
         _COEFFICIENT_NAMES, _model_snapshot,
     )
+    from libreCalphad.models import heat_capacity as hc
     from libreCalphad.models._twostate import _bind_twostate_expression
 
     if not isinstance(candidate, CandidateFit):
@@ -52,6 +54,8 @@ def prepare_fixed_energy_models(
     coefficients = snapshot["coefficients"]
     if set(source_models) != set(coefficients):
         raise ValueError("Candidate named coefficients do not cover the model definitions.")
+    if "melt" in source_models:
+        hc._melt_inputs(source_models, fitting=True)
     models = {}
     for model, definition in source_models.items():
         if model == "two-state" or model.startswith("symbolic"):
@@ -64,15 +68,20 @@ def prepare_fixed_energy_models(
             names = [str(symbol) for symbol in symbols if str(symbol) != "T"]
             if len(names) != len(set(names)):
                 raise ValueError(f"{model} coefficient names must identify unique symbols.")
+        elif model == "melt":
+            names = _COEFFICIENT_NAMES[model]
         elif model in _COEFFICIENT_NAMES:
             names = [name for name in _COEFFICIENT_NAMES[model] if name in definition]
         else:
             raise NotImplementedError(f"Unknown Cp model {model!r}; nothing was dropped.")
-        if set(names) != set(coefficients[model]) or any(
-            name not in definition for name in names
+        if set(names) != set(coefficients[model]) or (
+            model != "melt" and any(name not in definition for name in names)
         ):
             raise ValueError(f"Candidate named coefficients do not cover {model} definitions.")
         fixed = {name: [value, "fix"] for name, value in coefficients[model].items()}
+        if model == "debye_quadrature":
+            _, fixed["order"] = hc.quadrature_block(source_models)
+            hc.quadrature_block({model: fixed})
         for key in ("expression", "temp_bounds"):
             if key in definition:
                 fixed[key] = deepcopy(definition[key])
@@ -91,21 +100,19 @@ def prepare_fixed_energy_models(
                         raise ValueError(f"offset.{name} must be a finite scalar.")
                     fixed[name] = value
         models[model] = fixed
+    if "melt" in models:
+        hc._derive_melt_continuation(models)
     resets = []
     if reset_offsets:
-        for model, names in (
-            ("offset", ("HM", "SM", "enthalpy", "entropy",
-                        "HM_increment", "SM_increment")),
-            ("melt", ("solid_enthalpy", "solid_entropy")),
-        ):
-            for name in names:
-                if name not in models.get(model, {}):
-                    continue
-                old = models[model][name]
-                cached = name in ("HM_increment", "SM_increment")
-                resets.append({"model": model, "name": name,
-                               "previous": old if cached else old[0], "value": 0.})
-                models[model][name] = 0. if cached else [0., "fix"]
+        offset = models.get("offset", {})
+        for name in ("HM", "SM", "enthalpy", "entropy", "HM_increment", "SM_increment"):
+            if name not in offset:
+                continue
+            old = offset[name]
+            cached = name in ("HM_increment", "SM_increment")
+            resets.append({"model": "offset", "name": name,
+                           "previous": old if cached else old[0], "value": 0.})
+            offset[name] = 0. if cached else [0., "fix"]
     return {
         "scope": "fixed_energy_input_models_not_total_Gibbs_or_export",
         "models": models, "offset_resets": resets,

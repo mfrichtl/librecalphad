@@ -1,7 +1,7 @@
+import json
 import warnings
 from copy import deepcopy
 
-from espei.datasets import load_datasets, recursive_glob
 from importlib import resources as impresources
 from libreCalphad import plotting as lcplt
 from libreCalphad.models import heat_capacity as hc
@@ -9,45 +9,15 @@ import matplotlib as mp
 import numpy as np
 from pycalphad import Database, variables as v
 import pytest
-from tinydb import where
+from tinydb import TinyDB, where
+from tinydb.storages import MemoryStorage
 
 
-@pytest.mark.parametrize(
-    "lattice_model,lattice_function",
-    [("holzapfel", hc._holzapfel_debye_Cp), ("debye", hc._debye_Cp)],
-)
-def test_plot_melt_combined_curve_replaces_solid_regardless_of_model_order(
-    lattice_model, lattice_function
-):
-    models = {
-        "melt": {
-            "T_melt": [1000, "fix"],
-            "a": [46 - 3 * hc.R, "fix"],
-            "b": [0, "fix"],
-            "c": [0, "fix"],
-        },
-        lattice_model: {"theta": [300, "fix"]},
-    }
-    dataset = [
-        {
-            "conditions": {"T": [500, 1500]},
-            "values": [25, 46],
-            "reference": "test",
-        }
-    ]
-    fig, ax = lcplt.plot_heat_capacity_from_models(models, dataset)
-    combined = [line for line in ax.lines if len(line.get_xdata()) == 1000][-1]
-    temps = np.asarray(combined.get_xdata())
-    capacities = np.asarray(combined.get_ydata())
-    assert np.allclose(
-        capacities[temps > 1000],
-        lattice_function(temps[temps > 1000], 300) + 46 - 3 * hc.R,
-    )
-    assert np.allclose(
-        capacities[temps <= 1000],
-        lattice_function(temps[temps <= 1000], 300),
-    )
-    mp.pyplot.close(fig)
+def load_datasets(paths):
+    """Load the explicit ESPEI-format fixture rows without discovering plugins."""
+    datasets = TinyDB(storage=MemoryStorage)
+    datasets.insert_multiple(json.loads(path.read_text()) for path in paths)
+    return datasets
 
 
 def test_plot_fitted_debye_heat_capacity():
@@ -137,7 +107,7 @@ def test_plot_calculate_heat_capacity_with_dataset_query():
         impresources.files("libreCalphad.tests.test_datasets")
         / "FE-CPM-BCC_A2-Kollie1969.json"
     )
-    datasets = load_datasets([str(dataset_file)])
+    datasets = load_datasets([dataset_file])
     query = (
         (where("phases") == ["BCC_A2"])
         & (where("components") == ["FE", "VA"])
@@ -164,7 +134,7 @@ def test_plot_calculate_heat_capacity_with_datasets():
         impresources.files("libreCalphad.tests.test_datasets")
         / "FE-CPM-BCC_A2-Kollie1969.json"
     )
-    datasets = load_datasets([str(dataset_file)])
+    datasets = load_datasets([dataset_file])
     db_file = (
         impresources.files("libreCalphad.tests.test_database_files")
         / "LC-steels-input.xml"
@@ -199,7 +169,7 @@ def test_plot_calculate_gibbs_energies_with_datasets():
         impresources.files("libreCalphad.tests.test_datasets")
         / "FE-CPM-BCC_A2-Kollie1969.json"
     )
-    datasets = load_datasets([str(dataset_file)])
+    datasets = load_datasets([dataset_file])
     query = (
         (where("phases") == ["BCC_A2"])
         & (where("components") == ["FE", "VA"])
@@ -246,7 +216,7 @@ def test_plot_delta_energies():
     )
     dbf = Database(db_file)
     dataset_folder = impresources.files("libreCalphad.tests.test_datasets")
-    datasets = load_datasets(recursive_glob(str(dataset_folder)))
+    datasets = load_datasets(sorted(dataset_folder.glob("*.json")))
     components = ["FE", "VA"]
     phases = ["BCC_A2", "FCC_A1"]
     conditions = {v.N: 1, v.T: (0, 2000, 10), v.P: 101325}
@@ -264,7 +234,7 @@ def test_plot_delta_energies_with_error():
     )
     dbf = Database(db_file)
     dataset_folder = impresources.files("libreCalphad.tests.test_datasets")
-    datasets = load_datasets(recursive_glob(str(dataset_folder)))
+    datasets = load_datasets(sorted(dataset_folder.glob("*.json")))
     components = ["FE", "VA"]
     phases = ["BCC_A2", "FCC_A1"]
     conditions = {v.N: 1, v.T: (0, 2000, 10), v.P: 101325}

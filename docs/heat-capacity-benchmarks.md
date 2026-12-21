@@ -69,9 +69,9 @@ deferred until invocation, without ESPEI/reference-plugin discovery.
 - Each start requires at least one effective fitted coefficient and a complete
   named `parameter_scales` mapping. The same scales apply to both scaled arms;
   the baseline remains unscaled. Scales are not selected from phase names.
-- Changing a fitted initial melting temperature can change the retained observations
-  or synthetic targets. Such starts are rejected, rather than compared as if they
-  had the same objective. The duplicated synthetic final point remains unchanged.
+- For a Chen–Sundman `melt` comparison, starts must share the fixed join,
+  finite anchor and `liquid_Cp`. The continuation is derived after each fit;
+  it is not scaled and supplies no objective rows.
 - Returned candidate rows, original model configuration, basis, and objective
   definition are checked again. Drift aborts comparison, not merely one solver run.
 - `repeats` is a positive integer. With two or more valid returned candidates per

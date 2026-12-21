@@ -109,3 +109,46 @@ def test_gibbs_at_distinct_temperatures_can_determine_both_constants():
     assert result["rank"] == 2
     assert result["delta_H"] == pytest.approx(300)
     assert result["delta_S"] == pytest.approx(2)
+
+
+def test_volume_work_enters_fit_and_increment_baselines():
+    molar_volume = "7e-6 + 2e-12*T**2"
+    pressure = 20_101_325.
+    delta_p = 20e6
+    temp, ref = 500., 298.15
+    gibbs = delta_p * (7e-6 + 2e-12*temp**2)
+    enthalpy = delta_p * (7e-6 - 2e-12*temp**2)
+    entropy = -delta_p * (4e-12*temp)
+    contributions = [gibbs, enthalpy, entropy, 0.,
+                     -delta_p*2e-12*(temp**2-ref**2), -delta_p*4e-12*(temp-ref)]
+    offsets = [300.-temp*2., 300., 2., 300., 0., 0.]
+    rows = [
+        {**row(output, base + work + offset, predicted=base),
+         "pressure": p}
+        for output, base, work, offset, p in zip(
+            ("GM", "HM", "SM", "HM", "DH", "DS"), (-10., 5., 1., 15., 50., 0.5),
+            contributions, offsets, (pressure, pressure, pressure, 101325., pressure, pressure),
+            strict=True,
+        )
+    ]
+    original = deepcopy(rows)
+    result = fit(rows, molar_volume=molar_volume)
+    assert (result["delta_H"], result["delta_S"]) == pytest.approx((300., 2.))
+    assert result["volume_model"]["reference_pressure"] == 101325.
+    for given, fitted, work in zip(rows, result["rows"], contributions, strict=True):
+        assert fitted["predicted_without_volume"] == given["predicted"]
+        assert fitted["pressure"] == given["pressure"]
+        assert fitted["volume_contribution"] == pytest.approx(work)
+        assert fitted["predicted_after"] == pytest.approx(given["observed"], abs=1e-11)
+        if given["output"] in ("DH", "DS"):
+            assert not fitted["constrains_offsets"]
+    assert rows == original
+    json.dumps(result, allow_nan=False)
+
+
+def test_volume_work_requires_explicit_pressure_and_valid_increment_reference():
+    with pytest.raises(ValueError, match=r"rows\[0\].pressure"):
+        fit([row("HM", 5.)], molar_volume=7e-6)
+    item = {**row("DH", 5.), "pressure": 1e6}
+    with pytest.raises(ValueError, match="positive and finite at T=298.15"):
+        fit([item], molar_volume="1e-7*(T - 400)")

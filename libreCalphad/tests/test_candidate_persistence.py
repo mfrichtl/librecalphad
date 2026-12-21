@@ -57,7 +57,7 @@ def candidate():
 def test_completed_bundles_load_with_or_without_measured_counts(
     candidate, tmp_path, model_evaluations, legacy_markdown_only,
 ):
-    from libreCalphad.fitting.unary_trial import _candidate
+    from libreCalphad.fitting import load_candidate_snapshot
 
     candidate = replace(candidate, optimizer=replace(
         candidate.optimizer, model_evaluations=model_evaluations,
@@ -79,7 +79,7 @@ def test_completed_bundles_load_with_or_without_measured_counts(
         assert not (bundle / "report.html").exists()
     before = {path.relative_to(bundle): path.read_bytes()
               for path in bundle.rglob("*") if path.is_file()}
-    snapshot = _candidate(bundle)
+    snapshot = load_candidate_snapshot(bundle)
     assert snapshot == candidate.to_dict()
     if model_evaluations is None:
         assert "model_evaluations" not in snapshot["optimizer"]
@@ -111,6 +111,33 @@ def test_goodness_of_fit_is_descriptive_and_separates_synthetic_data(candidate):
     )
     assert "accepted" not in report
     json.dumps(report, allow_nan=False)
+
+
+def test_saved_prediction_break_splits_line_without_changing_metrics(
+    candidate, tmp_path, monkeypatch,
+):
+    from matplotlib.axes import Axes
+
+    branches = []
+    plot = Axes.plot
+
+    def record(axis, *args, **kwargs):
+        if kwargs.get("color") == "black" and kwargs.get("linewidth") == 1:
+            branches.append(tuple(args[0]))
+        return plot(axis, *args, **kwargs)
+
+    monkeypatch.setattr(Axes, "plot", record)
+    bundle = save_candidate(candidate, tmp_path / "jump", prediction_breaks=(100.,))
+    diagnostics = json.loads((bundle / "diagnostics.json").read_text())
+    assert diagnostics.pop("prediction_breaks") == [100.]
+    assert diagnostics == build_fit_diagnostics(candidate)
+    assert branches == [(0., 50., 100.), (500., 1900.), (0., 50., 100.)]
+
+
+@pytest.mark.parametrize("breaks", [(float("nan"),), (200., 100.), (100., 100.)])
+def test_prediction_breaks_require_finite_increasing_values(candidate, breaks):
+    with pytest.raises(ValueError, match="prediction_breaks"):
+        build_fit_diagnostics(candidate, prediction_breaks=breaks)
 
 
 def test_reference_and_temperature_contributions_expose_low_temperature_errors(
@@ -364,6 +391,18 @@ def test_html_report_escapes_dynamic_text(candidate, tmp_path):
                for _, attrs in parsed.elements)
 
 
+def test_candidate_model_equations_are_literal_in_both_reports(candidate, tmp_path):
+    equations = "Cp = a*T for 0 < T < 6000 K\n<a> & no optimizer"
+    output = save_candidate(candidate, tmp_path / "equations", model_equations=equations)
+    markdown = (output / "report.md").read_text(encoding="utf-8")
+    assert "## Model equations" in markdown
+    assert "\n".join("    " + line for line in equations.splitlines()) in markdown
+    parsed = _HTMLReport((output / "report.html").read_text(encoding="utf-8"))
+    assert "Model equations" in parsed.text and equations in parsed.text
+    assert "a" not in [tag for tag, _ in parsed.elements]
+    assert persistence.load_candidate_snapshot(output) == candidate.to_dict()
+
+
 def test_html_report_retains_failed_nonfinite_and_partial_evidence(candidate, tmp_path):
     candidate = replace(
         candidate, objective_value=float("inf"),
@@ -491,22 +530,22 @@ def test_adapter_without_reference_column_still_has_diagnostics(tmp_path):
     candidate = fit_heat_capacity_candidate(
         pd.DataFrame({"temperature": [300., 600.], "Cp": [20., 25.]}),
         {"einstein": {"theta": [300., "fix"]}, "melt": {
-            "T_melt": [1000., "fix"], "liquid_Cp": [46., "fix"],
-            "a": [19., "fix"], "b": [0., "fix"], "c": [0., "fix"],
+            "T_melt": [1000., "fix"], "T_high": [4000., "fix"], "liquid_Cp": [46., "fix"],
         }}, normalization_basis="J/mol/K declared basis",
     )
     report = build_fit_diagnostics(candidate)
     assert report["scopes"]["experimental"]["point_count"] == 2
-    assert report["scopes"]["synthetic"]["point_count"] == 11
+    assert report["scopes"]["synthetic"]["point_count"] == 0
     assert report["by_reference"][0]["reference"] is None
-    save_candidate(candidate, tmp_path / "adapter")
+    bundle = save_candidate(candidate, tmp_path / "adapter")
+    assert persistence.load_candidate_snapshot(bundle) == candidate.to_dict()
 
 
 def test_version_collection_does_not_require_all_distributions(monkeypatch):
     def absent(name):
         raise persistence.PackageNotFoundError(name)
     monkeypatch.setattr(persistence, "version", absent)
-    versions = persistence._software_versions()
+    versions = persistence.fitting_software_versions()
     assert versions["numpy"] is None
     assert versions["python"]
 
@@ -548,15 +587,14 @@ def test_unbounded_temperature_scope_is_explicit(candidate):
 def test_save_preserves_inputs_and_builder_does_not_evaluate_models(
     candidate, tmp_path, monkeypatch
 ):
-    from libreCalphad.databases import db_utils
-    from libreCalphad.models import heat_capacity
+    from libreCalphad.models import energy, heat_capacity
 
     def forbidden(*args, **kwargs):
         pytest.fail("Review must not reevaluate, fit, or export models.")
 
     monkeypatch.setattr(heat_capacity, "fit_heat_capacity", forbidden)
     monkeypatch.setattr(heat_capacity, "_evaluate_heat_capacity", forbidden)
-    monkeypatch.setattr(db_utils, "upsert_db_param_from_models", forbidden)
+    monkeypatch.setattr(energy, "create_espei_custom_refstate_stable", forbidden)
     source = tmp_path / "source.json"
     source.write_text('{"keep": true}')
     before = candidate.to_dict()
@@ -625,7 +663,7 @@ def test_documented_bundle_example(candidate, tmp_path, monkeypatch):
     text = (root / "docs/candidate-fitting.md").read_text()
     section = text.split("## Save a candidate review bundle", 1)[1]
     example = section.split("```python\n", 1)[1].split("```", 1)[0]
-    validation_directory = Path("libreCalphad/databases/LC-steels_validation/FE")
+    validation_directory = Path("review-runs")
     (tmp_path / validation_directory).mkdir(parents=True)
     monkeypatch.chdir(tmp_path)
     namespace = {"candidate": candidate}

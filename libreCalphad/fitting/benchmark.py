@@ -12,7 +12,7 @@ from libreCalphad.fitting.diagnostics import build_fit_diagnostics
 from libreCalphad.fitting.heat_capacity import (
     _model_snapshot, _snapshot, fit_heat_capacity_candidate,
 )
-from libreCalphad.fitting.persistence import _software_versions
+from libreCalphad.fitting.persistence import fitting_software_versions
 
 
 _ARMS = (
@@ -147,7 +147,7 @@ def benchmark_heat_capacity_fits(
     metadata = _snapshot({} if provenance is None else provenance)
     datasets, starts, parameter_scales = deepcopy((datasets, starts, parameter_scales))
     prepared, scope = _prepare_starts(datasets, starts, parameter_scales)
-    versions = _software_versions()
+    versions = fitting_software_versions()
     runs = []
     objective_description = None
     for repeat in range(repeats):

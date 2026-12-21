@@ -1,11 +1,26 @@
-# About
-Welcome to the LibreCalphad project. The purpose is to create a set of open CALPHAD databases and property models for use with open-source modeling software, such as [pycalphad](https://pycalphad.org/docs/latest/#). It is currently (and probably always will be) a work in progress. User discretion is advised. I make no assertions as to the accuracy of the results and highly recommend you validate them versus other CALPHAD software or reliable references.  If you want to help make this software better, please do. See the contributing section below for more information.
+# LibreCalphad fitting tools
 
-# Steel Database
-- The steel database file (mf-steel.tdb) is decent, but there are too many opportunities for improvement to list. Known errors are documented in the frontmatter, though other issues probably exist.
-- The mobility and molar volume databases (mf-mobility.tdb and mf-volume.tdb) are designed to be used in conjunction with mf-steel.tdb. Therefore, things like phase definitions are not contained in these support databases, which will likely cause errors if you try to use them standalone.
+LibreCalphad provides CALPHAD fitting, reusable scientific helpers, and property
+models for use with tools such as [pycalphad](https://pycalphad.org/). Database
+files, validation, and assessment workflows now live in `librecalphad-databases`.
+This package does not install those databases or require that repository.
 
-The rest of the files don't really do much for now. More will be added to this at a later date.
+```sh
+python -m pip install .
+```
+
+Use `.[espei]` for the activity-data loader and `.[propertyModels]` for optional
+property-model dependencies. From a source checkout, use `.[test]` and run
+`python -m pytest -q libreCalphad/tests`.
+
+## Gas constant
+
+Thermodynamic helpers use `pycalphad.variables.R` (8.3145 J/(mol·K)
+in pycalphad 0.11.2). New Cp candidates record the value used. This can
+change reevaluated curves or newly generated reference expressions compared
+with older LibreCalphad revisions. Numeric coefficients supplied by callers,
+saved candidates, installed databases, and registries are not rewritten;
+use the recorded software revisions to replay historical assessments.
 
 # Property Models
 A martensite-start temperature model for steels is currently available. It still needs much work, but is a good start for collaboration. See the README in it's folder or the notebook in the examples folder for more information.
@@ -27,15 +42,21 @@ Here `cpm_datasets` is a list of ESPEI CPM datasets. Fitting also accepts a Data
 with `temperature`, `Cp`, and `reference` columns. Debye temperatures are in kelvin:
 use `[300, "fix"]` for a fixed value or `[250, "fit"]` for default bounds
 `(1e-6, 2500)`. Custom bounds must be positive, ordered, and contain the initial
-value. Select only one lattice model: `einstein`, `holzapfel`, or `debye`.
+value. Select only one lattice model: `einstein`, `holzapfel`, `debye`, or
+[`debye_quadrature`](docs/candidate-fitting.md#debye-quadrature).
+
+For a finite, exportable approximation use e.g.
+`{"debye_quadrature": {"theta": [420, [150, 800], "fit"], "order": 6}}`.
+The fit varies one temperature. The Gibbs builder expands the same discrete
+spectrum analytically, without native `THETA` or lattice zero-point energy.
+Compare orders over the actual temperature range, especially near 0 K.
 
 Numerical Debye supports Cp fitting and plotting, plus the exact energy functions
 below, but **not pycalphad Gibbs reference-state or database export**. Those export
 functions reject Debye models explicitly. For the existing pycalphad export
-workflow, fit an Einstein model separately rather than reusing a Debye temperature
-as an Einstein temperature. See the
-[Fe fitting workflow](libreCalphad/databases/LC-steels_validation/FE/README.md) for
-experimental-data selection and output review.
+workflow, fit a separate quadrature or Einstein model; never use a Debye
+temperature as an Einstein temperature. Fe experimental-data selection and review are documented
+in the database repository.
 
 ## Candidate-fit results
 
@@ -48,11 +69,9 @@ returning those candidates without writing or exporting results. See the
 provenance, and synthetic examples. `save_candidate` explicitly writes a new review
 directory containing strict-JSON evidence, goodness-of-fit diagnostics, residuals,
 plots, and both Markdown and standalone HTML reports. Experimental observations
-and synthetic targets are summarized separately. Saved candidates remain unapproved. The
-[BCC Fe driver](libreCalphad/databases/LC-steels_validation/FE/README.md#bcc-candidate-fit-driver)
-now uses this fit-only workflow with explicit input/output paths. Its former
-combined workflow is archived separately; the other combined FE scripts remain
-unchanged.
+and synthetic targets are summarized separately. Saved candidates remain unapproved.
+`load_candidate_snapshot` explicitly verifies a completed, numerically valid bundle
+for downstream use without changing its approval status.
 
 The [candidate retention policy](docs/candidate-fitting.md#candidate-artifact-retention)
 keeps three Cp and three Gibbs candidates per target during fitting, reducing to
@@ -65,37 +84,18 @@ Symbolic Cp fitting, candidate predictions, and plotting use named coefficients,
 not expression/key ordering or cached vectors; see the
 [binding contract](docs/candidate-fitting.md#symbolic-cp-coefficient-binding).
 
-## Unary reference-state export
+## Database and reference-state workflows
 
-Fitted unary endmembers are exported through the companion
-[librecalphad-refstates](https://github.com/mfrichtl/librecalphad-refstates) ESPEI
-plugin, together with native pycalphad parameters in the input database. See the
-[unary export guide](docs/unary-reference-state-export.md) for registry key
-mapping, parameter ownership, SER conventions, import/seed refresh requirements,
-and the current Cp-export limitations. A saved fit or a loaded plugin alone is
-not a validated database export.
-Symbolic Cp-to-Gibbs integration and reference-state assembly also use named
-coefficients; see the
-[binding and reference conventions](docs/unary-reference-state-export.md#named-symbolic-cp-to-gibbs-binding).
+For callers migrating from the combined repository, replace
+`libreCalphad.databases.db_utils` imports with `librecalphad_databases.db_utils`.
+The database repository also owns unary generation/review, audit, XML/native
+transfer, scoped integration, and registry writes. No compatibility shim loads
+those workflows from this package. The former combined layout remains in Git history.
 
-## Endmember export audit reports
-
-The reusable `audit_endmember_export` API represents unary and compound
-endmembers by phase and sublattice configuration. It assembles structured reports
-from an explicit check plan and supplied findings. Separate read-only adapters
-compare selected fitted models, named coefficients/literals, and explicit symbol
-aliases against a supplied stored registry, then registry-derived expectations
-against supplied loaded reference dictionaries. Native seed adapters also compare
-direct `THETA`, magnetic, and `GD` records and explicitly selected phase hints.
-Mappings, bounds, builders/parsers, and normalization bases are explicit. These
-checks do not load/reload plugins, modify assessment files, generate databases,
-or validate thermodynamics. See the
-[audit report architecture](docs/endmember-export-audit.md) for the API, status
-semantics, strict JSON output, and planned comparison adapters.
-The [audit user guide and example](libreCalphad/examples/endmember_export_audit/README.md)
-explain setup, explicit plans, CLI/Python usage, report interpretation, and current
-limitations. The FE walkthrough uses no live assessment defaults; reusable
-orchestration also supports explicitly configured compound endmembers.
+The companion [librecalphad-refstates](https://github.com/mfrichtl/librecalphad-refstates)
+plugin still imports `libreCalphad.models.energy.create_espei_custom_refstate_stable`.
+See the [Gibbs expression guide](docs/unary-reference-state-export.md) and
+[fixed energy preparation](docs/energy-baselines.md) for the reusable tools here.
 
 ## Debye Gibbs energy, enthalpy, and entropy
 
@@ -140,16 +140,21 @@ the magnetic contributions satisfy `G(0) = H(0) = S(0) = 0`. They convert the
 ordering energy in [Xiong et al. (2012), equations (12)–(14)](https://doi.org/10.1016/j.calphad.2012.07.002)
 using `G_ground(T) = G_Xiong(T) - G_Xiong(0) - T*G_Xiong'(0)`.
 
-With `F` denoting the appropriate `_g_int` series, Gibbs energy is
-`-R*T*log(beta+1)*F/D` below and at `Tc`. Only the branch above `Tc` adds the
-disordering term `-R*log(beta+1)*(T - 0.38438376*Tc/(p*D))`. Entropy is calculated
+New fits use the corrected [pycalphad #752](https://github.com/pycalphad/pycalphad/pull/752)
+convention. The low-temperature series includes \(\tau^{21}/1617\) inside the
+\(0.63570895(1/p-1)\) multiplier. The magnetic contribution is zero for
+`beta <= 0`. With `A = R*log(1 + max(beta, 0))` and `F` denoting the branch's series,
+Gibbs energy is `-A*T*F/D` below and at the critical temperature. Only the
+branch above it adds `-A*(T - 0.38438376*Tc/(p*D))`. Entropy is calculated
 from the full derivative `S = -dG/dT`, and enthalpy from `H = G + T*S`. Numerical
 and symbolic Gibbs evaluation use the same gas constant. For symbolic Gibbs,
 `ret_expr=True` returns the expression for the branch selected by `T_arr`, not
 a complete piecewise expression.
 
-This corrects the previous low-temperature Gibbs offset and constant entropy;
-it does not change the magnetic Cp expression or existing fitted parameters.
+The Cp fitter uses `Cp = -T*d²G/dT²` from the same corrected equation. There is
+no legacy fitting switch. Existing fitted parameters are not changed; replay
+historical fits with their recorded software, and check that the native engine
+includes #752 or an equivalent correction before comparing a new fit to an export.
 Published rounded coefficients leave very small residual mismatches at `Tc`
 (about `1.1e-4` J/mol in G and `1.6e-9` J/mol/K in S for beta=2, p=0.37,
 Tc=1000 K). The standalone ground-state reference must not be added to pycalphad's

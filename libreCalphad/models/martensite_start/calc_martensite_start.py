@@ -6,7 +6,7 @@ temperature.
 """
 # TODO: Update to LC_martensite_start
 
-from libreCalphad.databases.db_utils import load_database
+import argparse
 from libreCalphad.models.utilities import (
     convert_conditions,
     DG,
@@ -21,9 +21,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import os
 import pandas as pd
-from pycalphad import equilibrium, variables as v
+from pathlib import Path
+from pycalphad import Database, equilibrium, variables as v
 from scipy.optimize import Bounds, curve_fit, minimize
-import sys
 import time
 
 # Optional imports for training new models. Running this code without these will not work, but
@@ -2810,12 +2810,20 @@ def save_json_data():
     print(exp_data.columns)
 
 
-if __name__ == "__main__":
+def _main(argv=None):
+    parser = argparse.ArgumentParser(description="Run the martensite-start assessment.")
+    parser.add_argument("--database", required=True, type=Path,
+                        help="Path to a caller-selected thermodynamic database.")
+    parser.add_argument("actions", nargs="*",
+                        help="Existing actions such as 'curve fit', DG, plot, or all.")
+    options = parser.parse_args(argv)
+    global dbf
+    dbf = options.database.name  # Record a portable name in fitted model metadata.
     if pandarallel is not None:
         pandarallel.initialize(nb_workers=nb_workers)
-    args = " ".join(sys.argv[1:])
+    args = " ".join(options.actions)
     start_time = time.perf_counter()
-    db = load_database(dbf)
+    db = Database(options.database)
     DG_refit = False
     do_curve_fit = True
     load_exp_data()
@@ -2858,3 +2866,7 @@ if __name__ == "__main__":
 
     end_time = time.perf_counter()
     print(f"Fini! Total elapsed time={(end_time - start_time) / 60} minutes.")
+
+
+if __name__ == "__main__":
+    _main()

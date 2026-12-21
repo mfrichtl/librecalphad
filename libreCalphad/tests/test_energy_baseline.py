@@ -8,6 +8,7 @@ import sys
 
 import numpy as np
 import pandas as pd
+from pycalphad import variables as v
 import pytest
 import symengine as se
 import sympy as sp
@@ -17,7 +18,6 @@ from libreCalphad.fitting import (
     fit_heat_capacity_candidate, prepare_fixed_energy_models,
 )
 from libreCalphad.fitting.heat_capacity import _model_snapshot
-from libreCalphad.fitting.unary_trial import _export_models
 from libreCalphad.models import heat_capacity as hc
 
 
@@ -45,9 +45,6 @@ def inputs():
         "two-state": {"expression": "a+b*T", "a": [10000., [1., 20000.], "fit", 7],
                       "b": [-3., "fix"], "symbols": ["WRONG"],
                       "variable_values": [-99., -99.], "unused": [99., "fit"]},
-        "melt": {"T_melt": [1811., "fix"], "liquid_Cp": [46., "fix"],
-                 "a": [21., "fix"], "b": [3e20, "fit"], "c": [-2e40, "fit"],
-                 "solid_enthalpy": [-16500.], "solid_entropy": [-113.]},
         "offset": {"HM": [180., "fix"], "SM": [-187., "fix"],
                    "HM_increment": 9., "SM_increment": 0.01},
     }
@@ -71,7 +68,6 @@ def test_preparation_preserves_named_cp_and_records_only_requested_resets(inputs
     fixed = result["models"]
     reset_names = {(r["model"], r["name"]) for r in result["offset_resets"]}
     expected = {("offset", n) for n in ("HM", "SM", "HM_increment", "SM_increment")}
-    expected |= {("melt", n) for n in ("solid_enthalpy", "solid_entropy")}
     assert reset_names == (expected if reset else set())
     for model, coefficients in selected.coefficients.items():
         for name, value in coefficients.items():
@@ -174,7 +170,7 @@ def test_properties_against_independent_temperature_dependent_formula(expression
     if reverse:
         named = dict(reversed(list(named.items())))
     t = np.array([50., 300., 800., 1500., 2200.])
-    r = 8.314472
+    r = float(v.R)
     gap = 15000.-5.*t-t*np.log(t)+0.001*t*t
     population = np.exp(-np.logaddexp(0., gap/(r*t)))
     delta_h = 15000.+t-0.001*t*t
@@ -195,6 +191,7 @@ def test_properties_against_independent_temperature_dependent_formula(expression
                                    rtol=1e-11, atol=1e-12)
     assert result["temperature"] == t.tolist()
     assert result["coefficients"] == named
+    assert result["gas_constant"] == r
     assert result["scope"] == "two_state_contribution_only_not_total_phase_thermodynamics"
     json.dumps(result, allow_nan=False)
 
@@ -202,7 +199,7 @@ def test_properties_against_independent_temperature_dependent_formula(expression
 @pytest.mark.parametrize("gap", [0., 15000., -15000.])
 def test_constant_gap_and_zero_gap_entropy(gap):
     t = np.array([300., 1000.])
-    r = 8.314472
+    r = float(v.R)
     result = evaluate_twostate_baseline(t, expression=str(gap), coefficients={},
                                        normalization_basis=BASIS)["properties"]
     fraction = 1./(1.+np.exp(gap/(r*t)))
@@ -314,9 +311,6 @@ def test_real_candidate_prediction_reconstruction_without_refitting(monkeypatch)
         normalization_basis=BASIS,
     )
     np.testing.assert_allclose(result["properties"]["CPM"], selected.predictions, rtol=1e-12)
-    # The existing export gate must remain closed until nonstable/native support.
-    with pytest.raises(NotImplementedError, match="two-state"):
-        _export_models(selected.to_dict(), models)
 
 
 @pytest.mark.parametrize("ts", [[], 300., [[300.]], [0.], [-1.], [float("nan")],

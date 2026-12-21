@@ -222,7 +222,6 @@ def plot_heat_capacity_from_models(
         "einstein": hc._einstein_Cp,
         "holzapfel": hc._holzapfel_debye_Cp,
         "linear": hc._linear_Cp,
-        "melt": hc._melt_Cp,
         "symbolic": hc._symbolic_Cp,
         "two-state": hc._twostate_Cp,
         "xiong": hc._xiong_Cp,
@@ -249,8 +248,33 @@ def plot_heat_capacity_from_models(
         exp_df = pd.concat([exp_df, pd.DataFrame(data_dict)])
     df_model = pd.DataFrame()
     temp_array = np.linspace(0, np.max(exp_df["T"]) + 500, num=1000)
+    melt = None
+    breaks = {}
+    if "melt" in model_dict:
+        from libreCalphad.fitting.heat_capacity import named_heat_capacity_coefficients
+
+        hc._melt_inputs(model_dict)
+        named = named_heat_capacity_coefficients(model_dict)
+        fixed = {
+            model: {**params, **{name: [value, "fix"] for name, value in named[model].items()}}
+            for model, params in model_dict.items()
+        }
+        melt = hc._derive_melt_continuation(fixed)
+        T_melt, T_high = melt["T_melt"], melt["T_high"]
+        breaks = {
+            name: [bound for bound in params.get("temp_bounds", ()) if 0 < bound < T_melt]
+            for name, params in fixed.items() if name.startswith("symbolic")
+        }
+        if "xiong" in fixed and fixed["xiong"]["beta"][0] > 0:
+            magnetic = fixed["xiong"]
+            critical = magnetic["Tc" if "Tc" in magnetic else "Tn"][0]
+            breaks["xiong"] = [critical]
+        breaks["combined"] = sorted({knot for knots in breaks.values() for knot in knots})
+        temp_array = np.unique(np.r_[
+            np.linspace(0, max(temp_array[-1], T_high), num=1000), T_melt, T_high,
+        ])
+        solid = temp_array <= T_melt
     combined_Cp = np.zeros(len(temp_array))
-    persistent_Cp = np.zeros(len(temp_array))
 
     for model, params in model_dict.items():
         keyword_args = {"T_arr": temp_array}
@@ -265,9 +289,16 @@ def plot_heat_capacity_from_models(
                     params, model
                 ).items()
             }
-            model_Cp = hc._symbolic_Cp(**keyword_args)
-        elif model == "offset":
+            if melt:
+                keyword_args["T_arr"] = temp_array[solid]
+                model_Cp = np.zeros_like(temp_array)
+                model_Cp[solid] = hc._symbolic_Cp(**keyword_args)
+            else:
+                model_Cp = hc._symbolic_Cp(**keyword_args)
+        elif model in ("offset", "melt"):
             continue
+        elif model == "debye_quadrature":
+            model_Cp = hc._debye_quadrature_Cp(temp_array, *hc.quadrature_block(model_dict))
         elif model == "two-state":
             model_Cp = hc._twostate_Cp(**keyword_args, **params)
         else:
@@ -276,25 +307,33 @@ def plot_heat_capacity_from_models(
                 keyword_args[name] = value[0]
             model_Cp = function_dict[model](**keyword_args)
         cpm_dict["CPM"] = model_Cp
-        df_model = pd.concat([df_model, pd.DataFrame(cpm_dict)])
-        if model != "melt":
+        curve = pd.DataFrame(cpm_dict)
+        if melt and model.startswith("symbolic"):
+            curve = curve.loc[solid]
+        df_model = pd.concat([df_model, curve], ignore_index=True)
+        if melt is None:
             combined_Cp = combined_Cp + model_Cp
-            if model in ("einstein", "holzapfel", "debye", "xiong"):
-                persistent_Cp = persistent_Cp + model_Cp
-    if "melt" in model_dict:
-        melt_params = model_dict["melt"]
-        melt_mask = temp_array > melt_params["T_melt"][0]
-        combined_Cp[melt_mask] = persistent_Cp[melt_mask] + hc._melt_Cp(
-            T_arr=temp_array[melt_mask],
-            **{key: melt_params[key][0] for key in ("T_melt", "a", "b", "c")},
-        )
+    if melt:
+        upper = temp_array >= T_melt
+        df_model = pd.concat([df_model, pd.DataFrame({
+            "T": temp_array[upper], "model": "melt",
+            "CPM": hc._melt_Cp(temp_array[upper], T_melt, **melt["coefficients"]),
+        })], ignore_index=True)
+        combined_Cp = hc.evaluate_fixed_heat_capacity(temp_array, fixed)
     cpm_dict = {"T": temp_array, "model": "combined", "CPM": combined_Cp}
-    df_model = pd.concat([df_model, pd.DataFrame(cpm_dict)])
+    df_model = pd.concat([df_model, pd.DataFrame(cpm_dict)], ignore_index=True)
 
     if fig is None:
         fig, ax = plt.subplots(figsize=(10, 6))
     sns.scatterplot(data=exp_df, x="T", y="CPM", hue="reference", ax=ax)
-    sns.lineplot(data=df_model, x="T", y="CPM", hue="model", ax=ax)
+    line_options = {}
+    if melt:
+        df_model["segment"] = 0
+        for model, knots in breaks.items():
+            rows = df_model["model"] == model
+            df_model.loc[rows, "segment"] = np.searchsorted(knots, df_model.loc[rows, "T"])
+        line_options = {"units": "segment", "estimator": None}
+    sns.lineplot(data=df_model, x="T", y="CPM", hue="model", ax=ax, **line_options)
     ax.set_xlabel("Temperature (K)")
     ax.set_ylabel("Heat Capacity (J/mol/K)")
     sns.move_legend(ax, "upper left", bbox_to_anchor=(1, 1), ncol=2)

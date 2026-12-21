@@ -4,15 +4,11 @@ Functions to calculate enthalpy, entropy, and Gibbs energies derived from models
 
 from collections import OrderedDict
 from collections.abc import Mapping
-import json
 import math
 from numbers import Real
 from libreCalphad.models._twostate import _bind_twostate_expression
-from libreCalphad.atomic_io import write_json_atomic
-from libreCalphad.databases.db_utils import load_database
 import matplotlib.pyplot as plt
 import numpy as np
-import os
 import pandas as pd
 from pycalphad import calculate, variables as v
 from scipy.integrate import quad
@@ -21,11 +17,11 @@ import symengine as se
 import sympy as sp
 from tinydb import where
 import warnings
-import yaml
 
-R = 8.314472  # J/mol/K
+R = float(v.R)  # J/(mol K)
 N = 6.02214076e23
 P, T = se.symbols("P T")
+VOLUME_REFERENCE_PRESSURE = 101325.0
 
 
 def calculate_offset(xdata, ydata, order=0):
@@ -92,6 +88,32 @@ def calculate_transition_energies(
     }
     min_fits = minimize(_min_energy_difference, x0=100, args=min_args)
     return min_fits
+
+
+def volume_gibbs(molar_volume):
+    """Return the linear volume contribution to Gibbs energy, in J/mol.
+
+    Supply a positive reference-pressure molar volume in m³/mol: a scalar
+    or trusted symbolic expression of T in K with coefficients already bound.
+    Its molar basis is preserved. P is in Pa and the reference is 101325 Pa.
+    The expression describes nonmagnetic pressure work at fixed composition
+    without compression. Use it only with a baseline lacking this contribution.
+    """
+    volume = sp.sympify(molar_volume)
+    if not isinstance(volume, sp.Expr):
+        raise ValueError("Molar volume must be a scalar or a temperature expression.")
+    symbols = volume.free_symbols
+    if len(symbols) > 1 or any(str(symbol) != "T" for symbol in symbols):
+        raise ValueError("Molar volume may depend only on T; bind other symbols first.")
+    if not symbols:
+        try:
+            value = float(volume)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("Molar volume must be positive and finite.") from exc
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError("Molar volume must be positive and finite.")
+    volume = volume.xreplace({symbol: sp.Symbol("T") for symbol in symbols})
+    return se.sympify(volume) * (v.P - VOLUME_REFERENCE_PRESSURE)
 
 
 def _offset_gibbs(T_arr=0, HM=0, SM=0, ret_expr=False):
@@ -356,7 +378,7 @@ def _holzapfel_gibbs(T_arr, thetaD, ret_expr=False):
     else:
         return (
             3
-            * v.R
+            * R
             * (
                 _holzapfel_enthalpy(T_arr, thetaD, ret_expr)
                 - v.T * _holzapfel_entropy(T_arr, thetaD, ret_expr)
@@ -364,54 +386,11 @@ def _holzapfel_gibbs(T_arr, thetaD, ret_expr=False):
         )
 
 
-def _melt_gibbs(
-    T_arr=0,
-    T_melt=0,
-    a=0,
-    b=0,
-    c=0,
-    solid_enthalpy=0,
-    solid_entropy=0,
-    ret_expr=False,
-    **kwargs,
-):
-    if isinstance(T_arr, (int, float)) and not ret_expr:
-        if T_arr <= T_melt:
-            ret_arr = 0
-        else:
-            ret_arr = (
-                solid_enthalpy
-                - solid_entropy * T_arr
-                + a * T_arr * (1 - np.log(T_arr))
-                - b / 30 * T_arr**-5
-                - c / 132 * T_arr**-11
-            )
-    elif not ret_expr:
-        ret_arr = np.array([])
-        for temp in T_arr:
-            if temp <= T_melt:
-                gibbs = 0
-            else:
-                gibbs = (
-                    solid_enthalpy
-                    - solid_entropy * temp
-                    + a * temp * (1 - np.log(temp))
-                    - b / 30 * temp**-5
-                    - c / 132 * temp**-11
-                )
-            ret_arr = np.append(ret_arr, gibbs)
-    else:
-        if T_arr <= T_melt:
-            ret_arr = 0
-        else:
-            ret_arr = (
-                solid_enthalpy
-                - solid_entropy * v.T
-                + a * v.T * (1 - se.log(v.T))
-                - b / 30 * v.T**-5
-                - c / 132 * v.T**-11
-            )
-    return ret_arr
+def _melt_gibbs(T_melt, A, B, C):
+    """Chen–Sundman Eq. (5) without its affine integration constants."""
+    return (A * v.T - A * v.T * se.log(v.T)
+            - B / 30 * (T_melt**6) * v.T**-5
+            - C / 132 * (T_melt**12) * v.T**-11)
 
 
 def _linear_enthalpy(T_arr, alpha, T_melt, ret_expr):
@@ -744,13 +723,13 @@ def _xiong_entropy(T_arr, beta, p, Tc):
     """
     tau = np.asarray(T_arr, dtype=float) / Tc
     denominator = 0.33471979 + 0.49649686 * (1 / p - 1)
-    amplitude = R * np.log(beta + 1)
+    amplitude = R * np.log1p(np.maximum(beta, 0))
     entropy = np.empty_like(tau)
     low = tau <= 1
     x = tau[low]
     coefficient = 0.63570895 * (1 / p - 1)
-    entropy[low] = 2 * amplitude / denominator * (
-        coefficient * (x**3 / 3 + x**9 / 27 + x**15 / 75) + x**21 / 147
+    entropy[low] = 2 * amplitude * coefficient / denominator * (
+        x**3 / 3 + x**9 / 27 + x**15 / 75 + x**21 / 147
     )
     x = tau[~low]
     entropy[~low] = amplitude * (
@@ -764,80 +743,40 @@ def _xiong_entropy(T_arr, beta, p, Tc):
 def _xiong_gibbs(T_arr, beta, p, Tc, ret_expr=False):
     """Return magnetic Gibbs energy (J/mol) relative to the magnetic ground state.
 
-    Use the installed pycalphad Xiong convention: the low-branch tau**21 term
-    is outside the 0.63570895*(1/p-1) multiplier, matching _xiong_Cp. Apply
+    Use Xiong et al. (2012), Eq. 13, as corrected in pycalphad #752:
+    include tau**21 inside the low-temperature multiplier and give
+    non-positive magnetic moments zero contribution. Apply
     G_ground=G_native-G_native(0)-T*G_native'(0), using positive-side limits.
-    The affine terms cancel below Tc; only the high-temperature branch needs
-    _gmdo. This gives G(0)=H(0)=S(0)=0 without changing branchwise Cp.
+    The affine terms cancel below Tc; only the high-temperature branch keeps
+    the disordering term. This reference gives G(0)=H(0)=S(0)=0 and does not
+    affect branchwise Cp.
     Preserve native branch mismatches at Tc; these are not solely rounding
     errors. No continuity correction or transition latent heat is inferred.
 
     With ret_expr=True, T_arr selects the branch of the expression in v.T.
     """
-    def _D(p):
-        return 0.33471979 + 0.49649686 * (1 / p - 1)
+    denominator = 0.33471979 + 0.49649686 * (1 / p - 1)
+    coefficient = 0.63570895 * (1 / p - 1)
 
-    def _g_int(temp, p, Tc):
+    def gibbs(temp, low, amplitude):
         tau = temp / Tc
-        if temp / Tc <= 1:
-            coef = 0.63570895 * (1 / p - 1)
-            term1 = tau**3 / 6
-            term2 = tau**9 / 135
-            term3 = tau**15 / 600
-            term4 = tau**21 / 1617
-        else:
-            coef = 1
-            term1 = tau**-7 / 21
-            term2 = tau**-21 / 630
-            term3 = tau**-35 / 2975
-            term4 = tau**-49 / 8232
-        # Native low-branch tau**21 is not multiplied by coef.
-        return coef * np.sum([term1, term2, term3]) + term4
-
-    def _sympy_g_int(temp, p, Tc):
-        tau = v.T / Tc
-        if temp / Tc <= 1:
-            coef = 0.63570895 * (1 / p - 1)
-            term1 = tau**3 / 6
-            term2 = tau**9 / 135
-            term3 = tau**15 / 600
-            term4 = tau**21 / 1617
-        else:
-            coef = 1
-            term1 = tau**-7 / 21
-            term2 = tau**-21 / 630
-            term3 = tau**-35 / 2975
-            term4 = tau**-49 / 8232
-        return coef * np.sum([term1, term2, term3]) + term4
-
-    def _gmdo(temp, beta, p, Tc):
-        if temp <= Tc:
-            return 0
-        return -R * np.log(beta + 1) * (temp - 0.38438376 * Tc / (p * _D(p)))
-
-    def _sympy_gmdo(temp, beta, p, Tc):
-        if temp <= Tc:
-            return 0
-        return -R * se.log(beta + 1) * (v.T - 0.38438376 * Tc / (p * _D(p)))
-
-    if isinstance(T_arr, (int, float)) and not ret_expr:
-        ret_arr = (
-            -R * T_arr / _D(p) * np.log(beta + 1) * _g_int(T_arr, p, Tc)
-            + _gmdo(T_arr, beta, p, Tc)
-        )
-    elif not ret_expr:
-        ret_arr = np.array([])
-        for temp in T_arr:
-            G_mag = (
-                -R * temp / _D(p) * np.log(beta + 1) * _g_int(temp, p, Tc)
-                + _gmdo(temp, beta, p, Tc)
+        if low:
+            series = coefficient * (
+                tau**3 / 6 + tau**9 / 135 + tau**15 / 600 + tau**21 / 1617
             )
-            ret_arr = np.append(ret_arr, G_mag)
-    elif isinstance(T_arr, (int, float)) and ret_expr:
-        ret_arr = -R * v.T / _D(p) * se.log(beta + 1) * _sympy_g_int(
-            T_arr, p, Tc
-        ) + _sympy_gmdo(T_arr, beta, p, Tc)
-    return ret_arr
+            return -amplitude * temp / denominator * series
+        series = tau**-7 / 21 + tau**-21 / 630 + tau**-35 / 2975 + tau**-49 / 8232
+        return -amplitude * (
+            temp / denominator * series + temp - 0.38438376 * Tc / (p * denominator)
+        )
+
+    if ret_expr:
+        effective_beta = se.Piecewise((beta, beta > 0), (0, True))
+        return gibbs(v.T, T_arr <= Tc, R * se.log(1 + effective_beta))
+    amplitude = R * np.log1p(np.maximum(beta, 0))
+    if np.isscalar(T_arr):
+        return gibbs(T_arr, T_arr <= Tc, amplitude)
+    return np.array([gibbs(temp, temp <= Tc, amplitude) for temp in T_arr])
 
 
 def _weighted_einstein_reference(model):
@@ -867,6 +806,136 @@ def _weighted_einstein_reference(model):
     )
 
 
+def _quartic_crossover_reference(model):
+    """Integrate a*T + b*T**4/(1+(T/Ts)**4) with zero thermal H and S limits."""
+    if not isinstance(model, Mapping) or set(model) != {"a", "b", "Ts"}:
+        raise ValueError("Quartic crossover export requires named scalars a, b, and Ts.")
+    a, b, ts = (model[key] for key in ("a", "b", "Ts"))
+    if any(isinstance(value, (bool, np.bool_)) or not isinstance(value, Real)
+           or not math.isfinite(value) for value in (a, b, ts)) or ts <= 0:
+        raise ValueError("Quartic crossover requires finite a and b and positive finite Ts.")
+    a, b, ts = map(float, (a, b, ts))
+    try:
+        amplitude = b * ts**4 if b else 0.
+        enthalpy_scale = amplitude * ts
+        inverse_ts = 1 / ts
+    except OverflowError as exc:
+        raise ValueError("Quartic crossover scales must be representable.") from exc
+    if (not all(map(math.isfinite, (amplitude, enthalpy_scale, inverse_ts)))
+            or (b != 0 and (amplitude == 0 or enthalpy_scale == 0))):
+        raise ValueError("Quartic crossover scales must be representable.")
+    if not b:
+        return -a * v.T**2 / 2
+    x = v.T / ts
+    z = se.sqrt(2) * x
+    # The two positive quadratics and principal real arctangents give
+    # integral_0^x du/(1+u**4), without complex roots or branch corrections.
+    primitive = (
+        se.log((x*x + z + 1) / (x*x - z + 1)) / (4 * se.sqrt(2))
+        + (se.atan(z + 1) + se.atan(z - 1)) / (2 * se.sqrt(2))
+    )
+    return (-a * v.T**2 / 2 + enthalpy_scale * (x - primitive)
+            - v.T * (amplitude / 4) * se.log(1 + x**4))
+
+
+def _acoustic_einstein_reference(block, offset):
+    """Integrate the fixed acoustic–Einstein Cp recipe on its positive-T branch."""
+    names = ("a", "b", "c", "k", "v", "w")
+    if not isinstance(block, Mapping) or set(block) != set(names):
+        raise ValueError("Acoustic–Einstein export requires named scalars a, b, c, k, v, w.")
+
+    def finite(value):
+        return (isinstance(value, Real) and not isinstance(value, (bool, np.bool_))
+                and math.isfinite(value))
+
+    if not all(finite(block[name]) for name in names):
+        raise ValueError("Acoustic–Einstein coefficients must be finite scalars.")
+    a, b, c, k, weight, w = (float(block[name]) for name in names)
+    b_k, c_k = 1000 * b, 1000 * c
+    if not (a > 0 and 0 < b_k < c_k and k >= 0 and 0 <= weight <= 1 and 0 <= w <= 1):
+        raise ValueError("Require positive ordered modes, nonnegative k, and weights in [0, 1].")
+    a2 = a * a
+    three_r = 3 * R
+    amplitude = three_r * 1000
+    if not (a2 > 0 and all(map(math.isfinite, (a2, 1 / a, c_k, amplitude * k)))):
+        raise ValueError("Acoustic–Einstein scales must be representable.")
+    if not isinstance(offset, Mapping) or set(offset) - {"HM", "SM"}:
+        raise ValueError("Acoustic–Einstein offsets must be named HM and SM.")
+    for values in offset.values():
+        if not isinstance(values, (tuple, list)) or not values or not finite(values[0]):
+            raise ValueError("Acoustic–Einstein offsets require finite value sequences.")
+    h = float(offset.get("HM", [0.])[0])
+    s = float(offset.get("SM", [0.])[0])
+
+    # x = T / (1000 K). Integrate Cp and Cp/T from zero; do not add
+    # oscillator zero-point energy or native THETA terms.
+    x, x2 = 0.001 * v.T, 1e-6 * v.T**2.0
+    r = (x2 + a2)**0.5
+    acoustic = amplitude * w * (2.0*(r-a) - x*se.log((x+r)/a))
+    # XML serializes numeric coefficients inside the exponent to 15 decimal
+    # significant digits; use that representation to preserve exact exponent keys.
+    bt, ct = (float(format(-mode, ".15g")) for mode in (b_k, c_k))
+    e = se.RealDouble(math.e)
+    optical = three_r * v.T * (1-w) * (
+        weight*se.log(1.0-1.0*e**(bt*v.T**(-1.0))) +
+        (1-weight)*se.log(1.0-1.0*e**(ct*v.T**(-1.0))))
+    logpart = (se.log(1.0+x) - se.log(x2-x+1.0)/2.0)/3.0
+    inv_sqrt3 = 1 / math.sqrt(3)
+    anglepart = (se.atan((2.0*x-1.0)*inv_sqrt3) + math.pi/6) * inv_sqrt3
+    # Primitives from zero of 1/(1+x³) and x/(1+x³), respectively.
+    first, moment = logpart + anglepart, -logpart + anglepart
+    empirical = amplitude * k * (-x2/2.0 - 1.0*moment + x*first)
+    return se.Piecewise(
+        (h - s*v.T + acoustic + optical + empirical,
+         se.And(v.T >= 0.0, v.T < 10000.0)),
+        (0, True),
+    )
+
+
+def _monatomic_partition_reference(block, offset):
+    """Build ideal monatomic translational and discrete electronic Gibbs energy."""
+    if not isinstance(block, Mapping) or set(block) != {"theta_K", "degeneracy", "T_ref_K"}:
+        raise ValueError("Monatomic partition export requires theta_K, degeneracy, and T_ref_K.")
+
+    def finite(value):
+        return (isinstance(value, Real) and not isinstance(value, (bool, np.bool_))
+                and math.isfinite(value))
+
+    theta, g, tref = (block[key] for key in ("theta_K", "degeneracy", "T_ref_K"))
+    if (not isinstance(theta, (tuple, list)) or not isinstance(g, (tuple, list))
+            or not theta or len(theta) != len(g)):
+        raise ValueError("Monatomic partition levels and degeneracies must be aligned sequences.")
+    if (not all(finite(t) for t in theta) or theta[0] != 0
+            or any(left >= right for left, right in zip(theta, theta[1:]))):
+        raise ValueError("Monatomic partition levels must be finite and ordered from zero.")
+    if not all(finite(n) and n > 0 and n == int(n) for n in g):
+        raise ValueError("Monatomic partition degeneracies must be positive integers.")
+    if not finite(tref) or tref <= 0:
+        raise ValueError("Monatomic partition T_ref_K must be positive and finite.")
+    if not isinstance(offset, Mapping) or set(offset) - {"HM", "SM"}:
+        raise ValueError("Monatomic partition offsets must be named HM and SM.")
+    if any(not isinstance(values, (tuple, list)) or not values or not finite(values[0])
+           for values in offset.values()):
+        raise ValueError("Monatomic partition offsets require finite value sequences.")
+    h = float(offset.get("HM", [0.])[0])
+    s = float(offset.get("SM", [0.])[0])
+
+    # Use the numeric exponential base and exponent representation carried by XML.
+    e = se.RealDouble(math.e)
+    z = float(g[0]) + sum(
+        float(n) * e**(float(format(-level, ".15g")) * v.T**(-1.0))
+        for level, n in zip(theta[1:], g[1:])
+    )
+    gibbs = (
+        2.5 * R * v.T * (1.0 + math.log(tref) - se.log(v.T))
+        - R * v.T * se.log(z) + h - s * v.T
+    )
+    return se.Piecewise(
+        (gibbs, se.And(v.T >= 0.0, v.T < 10000.0)),
+        (0, True),
+    )
+
+
 def create_espei_custom_refstate_stable(model_dict):
     """
     This function generates the endmember lattice stabilities based on the heat capacity fitting data.
@@ -875,31 +944,95 @@ def create_espei_custom_refstate_stable(model_dict):
     and does not need to be explicitly included in the expression.
 
     Below melting, the custom reference state supplies the remaining Gibbs contributions.
-    Above melting, it retains the built-in solid terms and replaces the other solid
-    heat-capacity contributions with the melt expression, matching Gibbs energy and
-    entropy at T_melt.
+    Above the Chen–Sundman join it replaces the symbolic solid Cp terms,
+    matching enthalpy and entropy at T_melt. Native THETA, Xiong and GD
+    terms must be supplied separately and are retained on both branches.
     Currently, for the best accuracy you should fit it using the Einstein model instead of Holzapfel.
 
     Symbolic Cp terms use named coefficient sequence values, not optimizer indices
     or symbols/variable_values caches. Expressions may be strings, SymPy, or
     SymEngine objects. Explicit temperature bounds remain required.
 
+    ``debye_quadrature`` expands one theta and fixed order into a thermal
+    Gibbs sum on both sides of a melt join, with no native THETA or ZPE.
     An explicit ``weighted_einstein`` registry block supplies positive mode
     temperatures and normalized weights for a thermal-only registry term.
     It creates no native THETA and adds no zero-point energy.
+    Its optional ``quartic_crossover`` block replaces symbolic Cp terms with
+    the real analytic crossover contribution over the same positive-T window.
+    ``acoustic_einstein`` integrates the fixed acoustic–Einstein Cp recipe
+    separately, with only an optional affine offset.
+    ``monatomic_partition`` builds ideal monatomic translational and electronic
+    Gibbs energy with an optional affine offset. It does not model pressure or
+    assemble a vapor with multiple species.
 
     TODO: Incorporate Holzapfel approximation into pycalphad.
     """
+    quadrature = None
+    if "debye_quadrature" in model_dict:
+        from libreCalphad.models.debye_quadrature import debye_quadrature_modes, quadrature_block
+
+        modes = debye_quadrature_modes(*quadrature_block(model_dict))
+        quadrature = _weighted_einstein_reference(modes)
+    melt = None
+    if "melt" in model_dict:
+        from libreCalphad.models.heat_capacity import (
+            _derive_melt_continuation, _melt_fixed_value,
+        )
+
+        # The detached registry can carry the anchor contribution as a scalar
+        # when the entire Gibbs difference is stored only in the native GD.
+        block = model_dict["melt"]
+        native_gd_Cp = 0.
+        if isinstance(block, Mapping) and "native_GD_Cp_at_T_high" in block:
+            if "two-state" in model_dict or not {"A", "B", "C"} <= block.keys():
+                raise ValueError("A native-only GD anchor requires frozen A/B/C and no two-state block.")
+            native_gd_Cp = _melt_fixed_value(block, "native_GD_Cp_at_T_high")
+            model_dict = {**model_dict, "melt": {
+                key: value for key, value in block.items() if key != "native_GD_Cp_at_T_high"
+            }}
+        melt = _derive_melt_continuation(model_dict, native_gd_Cp_at_T_high=native_gd_Cp)
+        if melt["T_high"] >= 10000:
+            raise ValueError("melt Gibbs export requires T_high below the 10000 K native window.")
+        for name, values in model_dict.get("offset", {}).items():
+            if name in ("HM", "SM", "enthalpy", "entropy") and (
+                not isinstance(values, (list, tuple, np.ndarray)) or len(values) == 0
+                or not isinstance(values[0], Real) or not math.isfinite(values[0])
+            ):
+                raise ValueError("melt Gibbs export requires finite affine offsets.")
+    if "monatomic_partition" in model_dict:
+        if set(model_dict) - {"monatomic_partition", "offset"}:
+            raise ValueError("Monatomic partition export allows only an optional affine offset.")
+        return _monatomic_partition_reference(
+            model_dict["monatomic_partition"], model_dict.get("offset", {}),
+        )
     if "debye" in model_dict:
         raise NotImplementedError(
             "Debye Gibbs reference-state export is not implemented for pycalphad. "
             "Exact numerical and SymPy Debye energies are available, but their "
             "integrals cannot be compiled by the current SymEngine LLVM backend."
         )
+    if "acoustic_einstein" in model_dict:
+        if set(model_dict) - {"acoustic_einstein", "offset"}:
+            raise ValueError("Acoustic–Einstein export allows only an optional affine offset.")
+        return _acoustic_einstein_reference(
+            model_dict["acoustic_einstein"], model_dict.get("offset", {}),
+        )
     weighted_einstein = None
+    crossover = None
+    if "quartic_crossover" in model_dict:
+        if "weighted_einstein" not in model_dict or set(model_dict) - {
+            "weighted_einstein", "quartic_crossover", "offset",
+        }:
+            raise ValueError(
+                "Quartic crossover export requires weighted Einstein modes and "
+                "allows only an optional affine offset as an additional term."
+            )
+        crossover = _quartic_crossover_reference(model_dict["quartic_crossover"])
     if "weighted_einstein" in model_dict:
         if any(
-            key not in ("weighted_einstein", "offset") and not key.startswith("symbolic")
+            key not in ("weighted_einstein", "quartic_crossover", "offset")
+            and not key.startswith("symbolic")
             for key in model_dict
         ):
             raise ValueError(
@@ -924,16 +1057,6 @@ def create_espei_custom_refstate_stable(model_dict):
         if "T_melt" in list(model_dict["linear"].keys()):
             if model_dict["linear"]["T_melt"][0] not in critical_temperatures:
                 critical_temperatures.append(model_dict["linear"]["T_melt"][0])
-    if "melt" in list(model_dict.keys()):
-        melt_kwargs = {"ret_expr": True}
-        for kwarg, value in model_dict["melt"].items():
-            melt_kwargs[kwarg] = value[0]
-        T_melt = model_dict["melt"]["T_melt"][0]
-        for param in ["solid_enthalpy", "solid_entropy"]:
-            if param in list(model_dict["melt"].keys()):
-                melt_kwargs[param] = model_dict["melt"][param][0]
-        if T_melt not in critical_temperatures:
-            critical_temperatures.append(T_melt)
     if "offset" in list(model_dict.keys()):
         offset_kwargs = {"ret_expr": True}
         for kwarg, value in model_dict["offset"].items():
@@ -960,10 +1083,15 @@ def create_espei_custom_refstate_stable(model_dict):
                 raise ValueError(f"{symbolic_model}.{name} requires a value sequence.")
             coefficients[name] = values[0]
         _symbolic_gibbs_bindings(symbols, None, coefficients)
-        bounds = symbolic_dict.get("temp_bounds")
+        bounds = symbolic_dict.get("temp_bounds", (0, np.inf) if melt else None)
         if bounds is None or len(bounds) != 2:
             raise ValueError(
                 f"{symbolic_model} requires two explicit temperature bounds."
+            )
+        if melt and any(0 < bound < melt["T_melt"] for bound in bounds):
+            raise ValueError(
+                f"{symbolic_model} has a solid-branch boundary inside (0, T_melt); "
+                "melt Gibbs export cannot preserve its exact Cp mask in XML."
             )
         symbolic_terms.append((expression, coefficients, bounds))
         for temp in bounds:
@@ -973,42 +1101,25 @@ def create_espei_custom_refstate_stable(model_dict):
     # A user-supplied 10000 K endpoint already closes the last interval.
     # Adding another endpoint can leave an empty Piecewise branch when one is
     # stored as an integer and the other as a float.
-    if 10000.0 not in critical_temperatures:
+    if melt:
+        T_melt = melt["T_melt"]
+        critical_temperatures = [temp for temp in critical_temperatures if 0 <= temp < T_melt]
+        critical_temperatures.append(T_melt)
+    elif 10000.0 not in critical_temperatures:
         critical_temperatures.append(10000.0)
 
     critical_temperatures.sort()
 
     res = []
-    solid_expr = se.Integer(0)
     for i in range(1, len(critical_temperatures)):
-        if "melt" in model_dict and critical_temperatures[i - 1] >= T_melt:
-            melt_kwargs["T_arr"] = T_melt + 1
-            melt_expr = _melt_gibbs(**melt_kwargs)
-            melt_correction = melt_expr - melt_expr.subs({v.T: T_melt})
-            melt_correction -= melt_expr.diff(v.T).subs({v.T: T_melt}) * (
-                v.T - T_melt
-            )
-            this_res = (
-                solid_expr.subs({v.T: T_melt})
-                + solid_expr.diff(v.T).subs({v.T: T_melt}) * (v.T - T_melt)
-                + melt_correction
-            )
-            res.append(
-                (
-                    this_res,
-                    se.And(
-                        v.T >= critical_temperatures[i - 1],
-                        v.T < critical_temperatures[i],
-                    ),
-                )
-            )
-            continue
         # Don't need to include  Xiong parameters because pycalphad includes the Xiong model in its calculations
         this_res = 0
         lower = critical_temperatures[i - 1]
         positive_weighted_branch = weighted_einstein is not None and 0 <= lower < 10000.
         if positive_weighted_branch:
             this_res += weighted_einstein
+            if crossover is not None:
+                this_res += crossover
         if "bcm" in list(model_dict.keys()):
             bcm_kwargs["T_arr"] = critical_temperatures[i] - 1.0
             bcm_expr = _bent_cable_gibbs(**bcm_kwargs)
@@ -1017,10 +1128,6 @@ def create_espei_custom_refstate_stable(model_dict):
             linear_kwargs["T_arr"] = critical_temperatures[i] - 1.0
             linear_expr = _linear_gibbs(**linear_kwargs)
             this_res = this_res + linear_expr
-        if "melt" in list(model_dict.keys()):
-            melt_kwargs["T_arr"] = critical_temperatures[i] - 1.0
-            melt_expr = _melt_gibbs(**melt_kwargs)
-            this_res = this_res + melt_expr
         if "offset" in list(model_dict.keys()):
             offset_kwargs["T_arr"] = critical_temperatures[i] - 1.0
             offset_expr = _offset_gibbs(**offset_kwargs)
@@ -1028,64 +1135,43 @@ def create_espei_custom_refstate_stable(model_dict):
 
         for expression, coefficients, bounds in symbolic_terms:
             symbolic_expr = _symbolic_gibbs(
-                critical_temperatures[i] - 1.0,
+                critical_temperatures[i] if melt else critical_temperatures[i] - 1.0,
                 Cp_expression=expression,
                 coefficients=coefficients,
                 temp_bounds=bounds,
                 ret_expr=True,
             )
             this_res = this_res + symbolic_expr
-        if this_res != 0:
-            if "melt" in model_dict and critical_temperatures[i] == T_melt:
-                solid_expr = this_res
-            res.append(
-                tuple(
-                    (
-                        this_res,
-                        se.And(
-                            v.T > lower if positive_weighted_branch and lower == 0
-                            else v.T >= lower,
-                            v.T < critical_temperatures[i],
-                        ),
-                    ),
-                )
-            )
+        # The same spectrum persists through melting. Keep it out of the
+        # affine matching calculation, just like the native Einstein term.
+        branch = this_res
+        if quadrature is not None and 0 <= lower < 10000:
+            branch += quadrature
+        if branch != 0:
+            res.append((
+                branch,
+                se.And(
+                    v.T > lower if (positive_weighted_branch or quadrature is not None) and lower == 0
+                    else v.T >= lower,
+                    v.T < critical_temperatures[i],
+                ),
+            ))
+    if melt:
+        # Match the integrated solid branch's G and dG/dT. Native terms
+        # are present on both sides and do not enter these affine constants.
+        above = _melt_gibbs(T_melt, **melt["coefficients"])
+        difference = se.sympify(this_res) - above
+        anchor_G = difference.subs({v.T: T_melt})
+        anchor_slope = difference.diff(v.T).subs({v.T: T_melt})
+        if not all(math.isfinite(float(value)) for value in (anchor_G, anchor_slope)):
+            raise ValueError("melt could not match finite solid enthalpy and entropy.")
+        if quadrature is not None:
+            above += quadrature
+        res.append((
+            above + (anchor_G - anchor_slope * T_melt) + anchor_slope * v.T,
+            se.And(v.T >= T_melt, v.T < 10000.0),
+        ))
     res.append((0, True))
 
     sympy_expr = se.Piecewise(*res)
     return sympy_expr
-
-
-def upsert_custom_refstate_json(
-    refstate_file, element, Cp_fits, phase=None, model_dict=None
-):
-    if os.path.exists(refstate_file):
-        with open(refstate_file, "r") as f:
-            custom_refstate = json.load(f)
-    else:
-        custom_refstate = {}
-
-    if phase is not None:
-        element_key = f"{element}-{phase}"
-    else:
-        element_key = element
-
-    # Need to update the functions used to create the reference state
-    if not isinstance(Cp_fits, np.float64):
-        custom_refstate[element_key] = {
-            "Cp_fits.x": Cp_fits.x.tolist(),
-            "Cp_fits.RSE": float(Cp_fits.fun),
-        }
-    else:
-        custom_refstate[element_key] = {"Cp_fits.x": None, "Cp_fits.RSE": Cp_fits}
-    stringified_dict = {}
-    if model_dict is not None:
-        for key, value in model_dict.items():
-            if key in ["symbolic", "two-state"]:
-                for key1, value1 in value.items():
-                    if key1 == "expression":
-                        value[key1] = str(value1)
-
-            custom_refstate[element_key][key] = value
-    write_json_atomic(refstate_file, custom_refstate, indent=True)
-    return True

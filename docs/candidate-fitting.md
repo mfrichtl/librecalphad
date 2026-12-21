@@ -44,6 +44,12 @@ software versions. Provenance must be supplied explicitly but its completeness
 is not validated; an empty mapping is not a claim of reproducibility. Do not include
 credentials or sensitive absolute paths.
 
+The Cp adapter records `xiong_convention: "xiong-2012-eq13"` when fitting or
+evaluating an `xiong` model. This denotes the correction in
+[pycalphad #752](https://github.com/pycalphad/pycalphad/pull/752); it is not a
+coefficient or a fit option. Preserve earlier bundles as historical evidence and
+use their recorded software for exact replay.
+
 ## Outcome rules
 
 | Supplied numerical evidence | Optimizer | Outcome |
@@ -150,6 +156,23 @@ fitter's units. Only scalar numeric named coefficients are adapted; symbolic mod
 definitions are retained as expression text, not evaluated as coefficient values.
 Expression-valued offsets and other nonnumeric coefficients are rejected explicitly.
 Expressions must be trusted inputs, as in the existing symbolic fitter.
+
+### Cp model selection
+
+Before fitting, record the physical basis for the selected model and for each
+contribution in the assessment's model-selection document. Name the
+phase/endmember, the mechanism each term represents, and the evidence that
+supports using that form over the intended temperature range. Distinguish
+physics-based terms from effective approximations and state the limits of the
+approximation. Explain why relevant alternatives were not selected.
+
+Lower residuals and optimizer convergence can help compare physically defensible
+models, but neither justifies a model or term on its own. Leave unsupported
+models or terms out by default. If the rationale or range of applicability is
+ambiguous, or an unsupported term seems necessary, ask the user before
+proceeding. This is an assessment requirement, not a check performed by the
+fitting adapter. The selection document does not replace the equation in the
+fit report.
 
 ### Symbolic Cp coefficient binding
 
@@ -360,7 +383,7 @@ remains the backend's solver-coordinate metric, not a recomputed physical-coordi
 metric or an acceptance threshold. Verbose output displays the normalized dimensionless
 norm. Nelder–Mead's scalar `fun`, return format, settings, and default path are unchanged.
 
-This is a **local** solver: moving magnetic/melting branches can remain nonsmooth,
+This is a **local** solver: moving magnetic or other fitted branch boundaries can remain nonsmooth,
 and convergence does not establish adequate coverage, identifiability, physical
 validity, thermodynamic export parity, or acceptance. No superiority or default
 change is claimed before the separately reviewed comparative benchmark.
@@ -378,15 +401,9 @@ unscaled/scaled Nelder–Mead and scaled TRF comparisons on caller-declared case
   helpers. Predictions are evaluated using returned **named coefficient values**,
   not reconstructed from optimizer-vector indices or `variable_values` caches.
   This is numerical reuse, not independent thermodynamic validation.
-- Predictions correspond to the **exact objective rows**, including legacy
-  synthetic melt targets, rather than a separate validation grid. Rows are sorted
-  by temperature before preprocessing. Melt preprocessing uses the **initial**
-  `T_melt` cutoff, even when that parameter is later optimized. The eleven appended
-  targets include the duplicated final point. These choices are recorded, not fixed
-  by this step; they should be reviewed separately before changing the objective.
-- The supplied `liquid_Cp` still causes the backend to fix the melt constant to
-  `liquid_Cp - 3*R` when a lattice model is present (otherwise `liquid_Cp`). The
-  initial and returned configurations both remain available for inspection.
+- Predictions correspond to the **exact objective rows**, sorted by temperature.
+  For `melt` these are only the caller-selected solid observations at or below
+  the fixed join. The high-temperature anchor is a post-fit constraint.
 - Symbolic Cp coefficients are name-bound as described above. Helper-level
   numerical sanitization (such as `nan_to_num` in some model functions) is
   unchanged. Finite predictions do not prove that intermediate calculations were
@@ -398,13 +415,129 @@ unscaled/scaled Nelder–Mead and scaled TRF comparisons on caller-declared case
   retained. Backend/configuration exceptions propagate; they are not disguised as
   successful fits or automatically retried with different settings.
 
+### Chen–Sundman solid continuation
+
+`melt` implements the metastable continuation of the same solid phase in
+[Chen and Sundman (2001)](https://doi.org/10.1007/s11669-001-0027-9),
+Eqs. (4)–(5). Supply a fixed positive join `T_melt`, a fixed finite anchor
+`T_high > T_melt`, and the total liquid reference `liquid_Cp` at `T_high` in
+the same molar basis as the solid data. For example, a model block is:
+
+```python
+models = {
+    "einstein": {"theta": [420., "fix"]},
+    "symbolic_excess": {
+        "expression": "a*T + b*T**4",
+        "a": [0.006, "fit"],
+        "b": [2e-12, "fix"],
+        "temp_bounds": [0., 1000.],
+    },
+    "melt": {
+        "T_melt": [1000., "fix"],
+        "T_high": [2400., "fix"],
+        "liquid_Cp": [46., "fix"],
+    },
+}
+```
+
+Here the temperatures and Einstein temperature are in K, `liquid_Cp` is in
+J/(mol·K), and `a` and `b` are in J/(mol·K²) and J/(mol·K⁵), respectively.
+The numbers illustrate the instructions; use reviewed inputs for an assessment.
+The optimizer uses the same relative residual norm on the retained solid rows:
+
+$$
+\left\|\mathbf r\right\|_2,\qquad
+r_i=\frac{C_p(T_i)-C_{p,i}^{\mathrm{obs}}}{C_{p,i}^{\mathrm{obs}}}
+\quad (C_{p,i}^{\mathrm{obs}}\ne0,\ T_i\le T_m).
+$$
+
+Rows have equal weight; observed zero remains an exact zero constraint.
+If every solid coefficient is fixed, no optimization is performed. The
+continuation adds no synthetic targets or optimized coefficients.
+
+Let \(F(T)\) be the replaceable symbolic part of the solid \(C_p\), and
+\(P(T)\) the persistent lattice (Einstein or Debye quadrature), Xiong and/or equal-degeneracy two-state
+contributions. The two-state expression is a Gibbs difference. The model
+uses \(P+F\) below the join and \(P+q\) above it:
+
+$$
+q(T) = A + B(T_m/T)^6 + C(T_m/T)^{12}.
+$$
+
+$$
+q(T_m)=F(T_m^-),\qquad
+q'(T_m)=F'(T_m^-),\qquad
+q(T_h)=C_p^{\mathrm{liq}}(T_h)-P(T_h).
+$$
+
+\(A,B,C\) have units of heat capacity. They are derived from the returned
+solid fit, recorded as named fixed values, and verified for fixed evaluation
+and Gibbs export. At the exact join both branches agree to numerical precision;
+the objective uses the solid branch and fixed prediction uses the upper branch
+as in XML. `melt_continuation` provenance records the constraints, derived
+values, and residuals. It is separate from the objective evidence.
+
+Use smooth analytic symbolic terms (arithmetic, powers, `exp` and `log`)
+and optional affine offsets. An active Xiong transition at the join is
+unsupported. `bcm`, `linear`, numerical Debye, and Holzapfel cannot be
+combined with `melt`. See the [Gibbs export rules](unary-reference-state-export.md#chen-sundman-gibbs-export)
+for the native window and mask requirements.
+
+Old recipes with fitted `T_melt`, lower-case `a`, `b`, `c`, or legacy
+`solid_enthalpy`/`solid_entropy` are rejected. Fit inputs cannot specify
+`A`, `B`, `C`. Historical bundles remain evidence for the code revision
+that produced them. This model neither blends below the join nor imposes
+solid–liquid equilibrium or latent heat.
+
+### Debye quadrature
+
+`debye_quadrature` approximates the normalized Debye acoustic spectrum by
+a fixed set of Einstein modes. Choose it instead of the other lattice blocks.
+The model treats harmonic lattice Cv as the lattice contribution to Cp;
+dilation, electronic and magnetic terms require separate justification.
+
+```python
+models = {"debye_quadrature": {"theta": [420., [150., 800.], "fit"], "order": 6}}
+result = fit_heat_capacity_candidate(
+    datasets, models, normalization_basis="per mole of atoms",
+    optimizer_backend="least-squares",
+    parameter_scales={"debye_quadrature": {"theta": 400.}},
+)
+```
+
+`theta` is the positive finite cutoff in K, with default fit bounds
+`(1e-6, 2500)` K. Use `[420., "fix"]` without a scale to hold it fixed.
+`order` is a required integer 1–64, not a coefficient, scale or instruction.
+It is preserved in model provenance and `prepare_fixed_energy_models`.
+Use `libreCalphad.models.debye_quadrature.debye_quadrature_modes(theta, order)`
+to inspect the derived `theta` and `weights` lists. For Gauss–Jacobi nodes
+and weights on [−1,1] with α=0, β=2:
+
+$$
+x_i=(z_i+1)/2,\quad w_i=3W_i/8,\quad \sum_i w_i=1,\quad
+u_i=x_i\Theta_D/T
+$$
+
+$$
+C_{\rm lat}=3R\sum_i w_i\frac{u_i^2 e^{-u_i}}{(1-e^{-u_i})^2}.
+$$
+
+This integrates the measure 3x² dx on [0,1]. Cp is zero at T=0 and
+approaches 3R at high T. Any finite order decays exponentially rather than
+as T³ at the cold end. Compare, for example, orders 3, 4, 6 and 8 against
+numerical `debye`, measured Cp and integrated entropy. Order one gives
+an oscillator at 0.75 ΘD. Do not infer model accuracy from order alone.
+The spectrum persists on both sides of `melt` and contributes its actual
+Cp at `T_high` to the anchor. See [Gibbs export](unary-reference-state-export.md#debye-quadrature).
+
 ### Adapter provenance
 
 The adapter records:
 
 - `caller`: detached caller metadata, isolated so it cannot overwrite generated
   evidence. No completeness or privacy policy is inferred from this metadata.
-- `normalization_basis` and `backend` identification.
+- `normalization_basis`, `backend` identification, and
+  `gas_constant_J_per_mol_K` (sourced from `pycalphad.variables.R`).
 - `optimizer_backend`: the requested numerical routine, including all-fixed runs.
 - `model_configuration`: original model instructions, including initial values and
   bounds; `fitted_model_configuration`: the returned legacy configuration, with any
@@ -420,6 +553,10 @@ The adapter records:
   `evaluation.model_evaluations` separately counts this named-coefficient prediction
   review (one, or zero when skipped because coefficients are nonfinite).
 - `optimizer_settings`: method and explicit options, or null for all-fixed runs.
+- `melt_continuation`, for a `melt` recipe: join and high-anchor inputs, the
+  derived \(A,B,C\), the replacement value and slope at the join, retained
+  Cp at the anchor, and residuals for the three constraints. A nonfinite solid
+  optimizer result records why derivation was skipped.
 - `optimizer_evidence`, only for a performed least-squares run: native reported cost,
   aligned residual vector, optimality with its solver-coordinate basis, reported
   Jacobian evaluation count (or null), and the objective-conversion convention.
@@ -451,19 +588,29 @@ Extra caller metadata must be convertible to this snapshot format.
 ```python
 from libreCalphad.fitting import save_candidate
 
-# From the repository root, for the Fe assessment in LC-steels.
-# The validation folder must exist; the new run directory must not.
-run_directory = save_candidate(
-    candidate, "libreCalphad/databases/LC-steels_validation/FE/fe-bcc-001"
-)
+# The parent must exist; the new run directory must not.
+run_directory = save_candidate(candidate, "review-runs/cp-001")
 ```
 
 `save_candidate(candidate, output_directory, *, temperature_breaks=(100., 300.,
-1000., 2000.), bound_proximity_fraction=0.01)` returns the directory as a `Path`.
+1000., 2000.), bound_proximity_fraction=0.01, prediction_breaks=(),
+model_equations=None)` returns the
+directory as a `Path`.
 It does **not** fit/re-fit, reconstruct expressions, reevaluate a model, discover
 plugins, update assessment inputs, or promote the candidate. It works for converged,
 non-converged, all-fixed, and invalid candidates. These controls affect reporting,
 not the fitting objective, parameters, or acceptance.
+
+Pass the assessment equation and its symbols, units, fixed/fitted values,
+ranges, and objective as plain text in `model_equations` to include them in
+both reports. The candidate snapshot is unchanged.
+
+For a known jump, pass its temperature in `prediction_breaks`, for example
+`prediction_breaks=(tc,)` for a fitted Xiong term. These finite, increasing
+breaks split only the plotted prediction line, leaving a row at the exact
+boundary on the lower-temperature branch. They are recorded in
+`diagnostics.json` and are separate from the residual bins in
+`temperature_breaks`. No temperatures or predictions are inferred.
 
 Each new directory contains:
 
@@ -492,6 +639,17 @@ assembled from the same supplied diagnostics and saved plots, without fitting,
 reconstructing models, reevaluating predictions, or changing candidate status.
 Unavailable evidence retains explicit placeholders in either format.
 
+Every fitting report must include the exact selected fitting equation in the
+report itself, including any piecewise branches or masks actually used. Fitting
+and model-review reports must also show the equations for all-fixed, baseline,
+corrected, and exported curves where applicable. Parameter names, plots, and
+links to code or to the selection document are not substitutes. Define the
+symbols, units, applicable ranges, and which parameters were fitted or fixed.
+Include the objective and weights when used, and state when no optimization was
+performed. If the generic bundle summaries do not show the model equations,
+provide a separate assessment report with the equations; do not treat the
+generic summaries alone as the fitting report or modify a completed bundle.
+
 Completed older bundles are immutable: do not add HTML to them or rewrite their
 manifests. To review an existing candidate in HTML, create a separate report-only
 directory from its hash-verified saved diagnostics and plot bytes, retain/copy the
@@ -511,7 +669,7 @@ conventions are not inferred; supply assessment-specific provenance explicitly.
 Saving duplicates the supplied input evidence in candidate/provenance snapshots;
 do not supply credentials or private paths as metadata.
 
-The separate [fixed two-state energy baseline](thermochemical-trials.md#fixed-two-state-energy-baseline-in-memory)
+The separate [fixed two-state energy baseline](energy-baselines.md)
 prepares named candidate coefficients for energy work and evaluates the two-state
 G/H/S/Cp contribution without refitting Cp, enabling export, or approving results.
 
@@ -519,9 +677,8 @@ G/H/S/Cp contribution without refitting Cp, enabling export, or approving result
 
 This is a **workflow policy**, not automatic behavior of fitting, `save_candidate`,
 trial, or integration APIs. Save new candidate artifacts in the appropriate
-`libreCalphad/databases/<database>_validation/` folder, under the existing assessment
-subfolder where applicable. For example, save an Fe BCC Cp bundle under
-`libreCalphad/databases/LC-steels_validation/FE/fe-bcc-001/`. Use a new run directory
+`<database>_validation/` folder of the assessment repository, under the existing
+assessment subfolder where applicable. Use a new run directory
 for each bundle, separate from source inputs. Do not commit generated results
 unless explicitly requested. This policy does not by itself authorize moving or
 deleting existing artifacts.
@@ -563,8 +720,7 @@ deleting existing artifacts.
   candidate-history cleanup targets. Ask before cleanup if scope, dependencies, or
   archival safety cannot be established.
 
-See [thermochemical trials](thermochemical-trials.md) for Gibbs review and
-[staged integration](endmember-integration.md) for separately authorized transfer.
+The `librecalphad-databases` repository owns Gibbs trials and staged integration.
 Retention does not change numerical outcomes, scientific acceptance, immutable
 bundle contents, or existing API no-overwrite/failure-preservation contracts.
 
@@ -598,8 +754,8 @@ guess observations or row alignment from arbitrary candidate provenance.
   distinguish outside, at/near lower/upper, and interior. Fixed parameters, missing
   bounds, unbounded bounds, and unavailable configuration remain `not_checked`.
   Backend-default/effective optimizer bounds are not recorded by the adapter, so
-  they are **not inferred or claimed checked**. Requested-fit parameters that the
-  backend fixed, such as a melt constant derived from `liquid_Cp`, are flagged.
+  they are **not inferred or claimed checked**. The report still recognizes
+  requested-fit parameters fixed by the backend in historical bundles.
 - **Objective comparison:** reported, adapter-recomputed, and diagnostic-recomputed
   norms are retained separately. Numerical differences are evidence, not an automatic
   acceptance policy. No optimizer outcome or objective value is silently rewritten.
@@ -649,88 +805,14 @@ and any written evidence remain for inspection. A marker (when successfully writ
 or a missing completion manifest identifies an incomplete run. A failure removing
 the marker also leaves the bundle incomplete even if a manifest exists. The saver
 never deletes/reuses such directories; retry in a new directory. Publication is not
-an all-or-nothing directory transaction. No full model loader or manifest-verification
-API is provided yet; readers should check completion markers and file hashes.
+an all-or-nothing directory transaction. `load_candidate_snapshot(directory)` verifies completion, listed file hashes,
+and numerical validity and returns the JSON snapshot without fitting or approving
+it. It accepts both Markdown-only and HTML review bundles. A numerically valid
+non-converged candidate still requires a separate downstream acknowledgment.
 
-## BCC Fe driver
 
-The assessment-specific `FE-fit-bcc.py` is a thin CLI around the fit-only adapter
-and review-bundle saver. From the repository root:
+## Assessment workflows
 
-```sh
-python3 libreCalphad/databases/LC-steels_validation/FE/FE-fit-bcc.py \
-  --datasets /path/to/ESPEI-datasets/datasets \
-  --models libreCalphad/databases/LC-steels_validation/FE/FE-params.json \
-  --output-dir libreCalphad/databases/LC-steels_validation/FE/fe-bcc-001
-```
-
-All paths are explicit and relative paths use the working directory, not the
-script directory. The output must be new and its parent must exist. Importing
-the driver or requesting `--help` performs no fitting, source-data reads, scientific
-imports, plugin discovery, or assessment writes. `main()` owns CLI execution.
-
-The driver reads only the `BCC_A2` section of the selected settings file, preserves
-its values/instructions, and requires any configured Xiong `p` to be fixed at
-`0.37`. It rejects a conflicting setting rather than overriding it. No magnetic,
-melt, or other model is inserted when absent. Numerical models/optimizer defaults
-remain the reusable fitter's responsibility; no offsets are calibrated here.
-
-### Narrow dataset-reader contract
-
-- Recursively read `*.json` files in sorted path order and select exact
-  `phases: ["BCC_A2"]`, `components: ["FE", "VA"]`, `output: "CPM"` matches.
-  This preserves the former exact-list selection, including component order.
-  Non-dataset JSON and nonmatching records are ignored, not fitted.
-- `disabled` must be boolean on matching records; true records are skipped before
-  validating their numerical payload. No tags file is applied automatically.
-- Selected records must declare a manual solver with exactly one `FE:VA`
-  configuration, two positive finite site ratios, a nonempty reference, one
-  positive finite pressure, and finite nonnegative temperatures. CPM values have
-  shape `(1, number_of_temperatures, 1)`. A scalar temperature is converted to a
-  one-item sequence; numeric strings/numbers are converted to floats, like ESPEI
-  numeric cleaning. Nonfinite Cp observations are retained so the fitter can
-  classify/save an invalid candidate, not silently excluded.
-- Malformed JSON anywhere in the selected tree is an input error; malformed
-  selected records are errors, not silently dropped. This is a narrow unary CPM
-  reader, **not full ESPEI schema validation or a replacement dataset loader**.
-  It imports neither ESPEI nor the reference plugin and performs no unit,
-  site-ratio, molar-basis, reference-state, or pressure correction. Other supplied
-  fields are retained as metadata; Cp models depend on temperature only.
-
-The default `--normalization-basis` explicitly declares supplied experimental Cp
-without unit/site-ratio conversion or independent normalization verification.
-Override that declaration if a more specific basis has been established. A basis
-string is not validation or a conversion request.
-
-Caller provenance records the explicit phase/ordered target, selection,
-dataset count, relative dataset filenames, selected-file SHA-256 hashes, and the
-settings filename/hash. Absolute input-root paths are not discovered or saved.
-The adapter additionally captures the selected numeric data and model configuration.
-
-### Exit status
-
-- **0:** converged candidate or valid all-fixed evaluation, with a completed review
-  bundle. Neither outcome is scientific approval.
-- **1:** non-converged or invalid candidate, saved with diagnostics/plots first.
-- **2:** argument, selected-input, known backend, or output-writing error. No bundle
-  is claimed complete on failure; a failed save may retain partial marked evidence.
-
-There is no `--export` switch or fall-through into promotion. Shared
-`_fitted_params.json`, `_fit_diagnostics.json`, `FE-params.json`, existing plots,
-registries, SER metadata, and databases remain unchanged. The export-audit runner
-expects an explicitly selected model dictionary, not `candidate.json`; no automatic
-registry mapping or audit-plan rewrite is performed by a candidate run.
-
-The combined BCC and FCC assessment scripts have been retired. Use the fit-only
-drivers for candidate generation and invoke thermochemical review separately.
-See the [FE assessment README](../libreCalphad/databases/LC-steels_validation/FE/README.md)
-for assessment-specific usage and audit-input guidance.
-
-## Separate thermochemical review trial
-
-After Cp review, the explicitly invoked [unary thermochemical trial](thermochemical-trials.md)
-can generate disposable LCRefState/native databases, jointly calibrate affine H/S
-offsets using declared GM/HM/SM references, and evaluate DH/DS increments without
-changing the Cp candidate. It does not run as part of fitting/saving and does not
-promote results to live files. Non-convergence requires explicit acknowledgment,
-not an automatic override of the saved optimizer status.
+The Fe/C drivers and their narrow dataset readers live in `librecalphad-databases`.
+That repository also owns disposable LCRefState/native generation, review,
+and scoped integration. Those steps never run as part of fitting or saving.

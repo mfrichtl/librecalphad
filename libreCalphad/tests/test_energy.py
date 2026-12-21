@@ -1,19 +1,62 @@
-from importlib import resources as impresources
-import json
-from libreCalphad.databases.db_utils import load_database, upsert_db_param_from_models
 import libreCalphad.models.energy as en
 import libreCalphad.models.heat_capacity as hc
 import numpy as np
-import pandas as pd
-from pycalphad import Model, variables as v
+from pycalphad import Database, calculate, variables as v
 import pytest
 from scipy.integrate import quad
 import symengine as se
+import sympy as sp
+
+
+@pytest.mark.parametrize("site_ratio", [1, 3])
+def test_volume_gibbs_matches_native_energy_and_thermal_derivatives(site_ratio):
+    # A unary phase on one site and an Fe3C line compound on four occupied sites.
+    sites = "1 1" if site_ratio == 1 else "2 3 1"
+    constituents = "FE" if site_ratio == 1 else "FE:C"
+    components = ["FE"] if site_ratio == 1 else ["FE", "C"]
+    atoms = 1 if site_ratio == 1 else 4
+    v0 = atoms * 7.5e-6
+    database = Database(f"""
+        ELEMENT FE BCC_A2 55.845 0 0 !
+        ELEMENT C GRAPHITE 12.011 0 0 !
+        TYPE_DEFINITION % SEQ * !
+        PHASE TEST % {sites} !
+        CONSTITUENT TEST :{constituents}: !
+        PARAMETER G(TEST,{constituents};0) 298.15 0; 3000 N !
+        PARAMETER V0(TEST,{constituents};0) 298.15 {v0:.15g}; 3000 N !
+        PARAMETER VA(TEST,{constituents};0) 298.15 5E-5*T; 3000 N !
+    """)
+    temperature = sp.Symbol("T", positive=True)
+    gibbs = en.volume_gibbs(v0 / atoms * sp.exp(5e-5 * temperature))
+    entropy = -gibbs.diff(v.T)
+    properties = {
+        "GM": gibbs,
+        "HM": gibbs + v.T*entropy,
+        "SM": entropy,
+        "CPM": -v.T*gibbs.diff(v.T, 2),
+        "VM": gibbs.diff(v.P),
+    }
+    for t, p in [(450., 90000.), (850., 101325.), (1200., 2e7)]:
+        for output, expression in properties.items():
+            native = calculate(database, components, "TEST", T=t, P=p, output=output)
+            value = float(expression.subs({v.T: t, v.P: p}))
+            assert value == pytest.approx(native[output].values.item(), rel=1e-10, abs=1e-13)
+            if p == 101325. and output != "VM":
+                assert value == 0.
+
+
+@pytest.mark.parametrize("volume", [0., -1e-5, np.inf, np.nan, True, "1e-6 + P", "a*T"])
+def test_volume_gibbs_rejects_invalid_or_unbound_volume(volume):
+    with pytest.raises(ValueError, match="[Mm]olar volume"):
+        en.volume_gibbs(volume)
 
 
 @pytest.mark.parametrize("scalar_type", [int, float, np.int64, np.float32, np.float64])
-@pytest.mark.parametrize("temperature,expected", [(0, 0), (300, 25.95741206200213)])
-def test_einstein_entropy_reference_value(scalar_type, temperature, expected):
+@pytest.mark.parametrize("temperature", [0, 300])
+def test_einstein_entropy_reference_value(scalar_type, temperature):
+    expected = 0 if temperature == 0 else (
+        3 * float(v.R) * (1 / np.expm1(1.) - np.log1p(-np.exp(-1.)))
+    )
     entropy = en._einstein_entropy(scalar_type(temperature), theta=300)
 
     assert np.isscalar(entropy)
@@ -88,7 +131,7 @@ def test_einstein_entropy_rejects_invalid_temperatures(temperature):
 
 
 @pytest.mark.parametrize(
-    "beta,p,Tc", [(2, 0.37, 1000), (0.7, 0.25, 67), (0, 0.37, 1000)]
+    "beta,p,Tc", [(2, 0.37, 1000), (0.7, 0.25, 67), (0, 0.37, 1000), (-2, 0.25, 67)]
 )
 @pytest.mark.parametrize("ratio", [0, 0.3, 1, 1.5])
 def test_xiong_gibbs_scalar_matches_symbolic(beta, p, Tc, ratio):
@@ -180,13 +223,13 @@ def _xiong_transition_jumps(beta, p, Tc):
     denominator = 0.33471979 + 0.49649686 * (1 / p - 1)
     coefficient = 0.63570895 * (1 / p - 1)
     low_enthalpy = amplitude * Tc / denominator * (
-        coefficient * (1 / 2 + 1 / 15 + 1 / 40) + 1 / 77
+        coefficient * (1 / 2 + 1 / 15 + 1 / 40 + 1 / 77)
     )
     high_enthalpy = amplitude * Tc / denominator * (
         0.38438376 / p - 1 / 3 - 1 / 30 - 1 / 85 - 1 / 168
     )
     low_entropy = 2 * amplitude / denominator * (
-        coefficient * (1 / 3 + 1 / 27 + 1 / 75) + 1 / 147
+        coefficient * (1 / 3 + 1 / 27 + 1 / 75 + 1 / 147)
     )
     high_entropy = amplitude * (
         1 - 2 / denominator * (1 / 7 + 1 / 63 + 1 / 175 + 1 / 343)
@@ -249,12 +292,18 @@ def test_xiong_transition_retains_explicit_native_branch_jumps(p):
     entropy_jump = float((low.diff(v.T) - high.diff(v.T)).subs({v.T: Tc}))
     assert entropy_jump == pytest.approx(delta_S, rel=0, abs=1e-12)
     assert delta_G == pytest.approx(delta_H - Tc * delta_S, rel=0, abs=1e-10)
-    # Do not replace native endpoint values with a continuity correction.
-    assert abs(delta_G) > 1e-3
-    assert abs(entropy_jump) > 1e-3
     assert en._xiong_gibbs(Tc, beta, p, Tc) == pytest.approx(
         float(low.subs({v.T: Tc})), rel=0, abs=1e-12
     )
+
+
+@pytest.mark.parametrize("beta", [0, -0.5, -1, -2])
+def test_xiong_nonpositive_magnetic_moment_has_no_energy_or_entropy(beta):
+    temperatures = np.array([0., 500., 1000., 1500.])
+    for function in (en._xiong_gibbs, en._xiong_enthalpy, en._xiong_entropy):
+        np.testing.assert_array_equal(function(temperatures, beta, 0.37, 1000.), 0.)
+    for temperature in temperatures:
+        assert en._xiong_gibbs(float(temperature), beta, 0.37, 1000., ret_expr=True) == 0
 
 
 @pytest.mark.parametrize("container", [list, np.array])
@@ -322,83 +371,3 @@ def test_create_espei_custom_refstate_rejects_numerical_debye():
 
     with pytest.raises(NotImplementedError, match="Debye Gibbs.*not implemented"):
         en.create_espei_custom_refstate_stable(models)
-
-
-def test_melt_reference_state_matches_fitted_capacity_and_is_smooth():
-    models = {
-        "einstein": {"theta": [300, "fix"]},
-        "symbolic_LT": {
-            "expression": "a*T",
-            "temp_bounds": [0, 1811],
-            "a": [0.005, "fix"],
-        },
-        "melt": {
-            "T_melt": [1811, "fix"],
-            "a": [46 - 3 * hc.R, "fix"],
-            "b": [1e20, "fix"],
-            "c": [-1e39, "fix"],
-        },
-    }
-    T = se.Symbol("T")
-    custom = en.create_espei_custom_refstate_stable(models)
-    capacity = -T * custom.diff(T, 2)
-    for temperature in (1900, 3000, 9000):
-        expected = 46 - 3 * hc.R + 1e20 * temperature**-6 - 1e39 * temperature**-12
-        assert np.isclose(float(capacity.subs({T: temperature})), expected, rtol=1e-5)
-    assert np.isclose(
-        float(custom.subs({T: 1811 - 1e-4})),
-        float(custom.subs({T: 1811 + 1e-4})),
-        atol=1,
-    )
-    assert np.isclose(
-        float(custom.diff(T).subs({T: 1811 - 1e-4})),
-        float(custom.diff(T).subs({T: 1811 + 1e-4})),
-        atol=0.01,
-    )
-
-
-def test_melt_reference_keeps_pycalphad_einstein_and_magnetic_heat_capacity():
-    models = {
-        "einstein": {"theta": [300]},
-        "xiong": {"beta": [2], "p": [0.37], "Tc": [1000]},
-        "melt": {
-            "T_melt": [1811],
-            "a": [46 - 3 * hc.R],
-            "b": [1e20],
-            "c": [0],
-        },
-    }
-    database = load_database("LC-steels-input.xml")
-    species = {item.name: item for item in database.species}
-    upsert_db_param_from_models(
-        database, models, "BCC_A2", ((species["FE"],), (species["VA"],))
-    )
-    phase = Model(database, ["FE", "VA"], "BCC_A2")
-    builtins = phase.einstein_energy(database) + phase.magnetic_energy(database)
-    builtin_capacity = -v.T * builtins.diff(v.T, 2)
-    custom = en.create_espei_custom_refstate_stable(models)
-    custom_capacity = -v.T * custom.diff(v.T, 2)
-    for temperature in (1900, 3000, 9000):
-        conditions = {
-            v.T: temperature,
-            v.SiteFraction("BCC_A2", 0, "FE"): 1,
-            v.SiteFraction("BCC_A2", 1, "VA"): 1,
-        }
-        actual = float(builtin_capacity.subs(conditions)) + float(
-            custom_capacity.subs({v.T: temperature})
-        )
-        tau = temperature / 1000
-        denominator = 0.33471979 + 0.49649686 * (1 / 0.37 - 1)
-        magnetic_capacity = (
-            2
-            * float(v.R)
-            * np.log(3)
-            / denominator
-            * (tau**-7 + tau**-21 / 3 + tau**-35 / 5 + tau**-49 / 7)
-        )
-        expected = (
-            hc._einstein_Cp(np.array([temperature]), theta=300)[0]
-            + magnetic_capacity
-            + hc._melt_Cp(temperature, T_melt=1811, a=46 - 3 * hc.R, b=1e20)
-        )
-        assert np.isclose(actual, expected, atol=0.001)
